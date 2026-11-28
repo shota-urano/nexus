@@ -6,6 +6,7 @@ import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { fetchHome } from "../../client/home";
 import type { Home } from "../../contracts/home";
 import { formatListDate } from "../../ui/list-date";
+import { NewsImage } from "../../ui/kinds/news/news-image";
 import { useReduceMotion } from "../../ui/motion";
 import { ChatSheet } from "../chat/chat-sheet";
 import { FeatureCards, type LeaveStep } from "./feature-cards";
@@ -29,6 +30,7 @@ import { HOME_MESSAGES } from "./messages";
 // - 動きを減らす設定（NFR-008）のときは、HUD の回転とカードの移動を動かさずに切り替える。
 // - 画像（右上の惑星の飾り、ロゴ、記事の写真が無いときの代わりの絵）は BD-03 SCR-001 3.2 のとおり
 //   Codex（gpt-image）が作ったもの（`public/img/home/`。プロンプトも同じ場所）。惑星は機能を持たない。
+//   記事の写真が無いか読み込めないときの代わりの絵は、テーマごとの絵（M08 の `NewsImage`。CR-025）。
 
 type Phase = "loading" | "ready" | "failed" | "unauthorized";
 
@@ -46,9 +48,6 @@ export const LEAVE_STEP_MS: Readonly<Record<LeaveStep, number>> = {
 const ENGLISH_INDEX = FEATURES.findIndex(
   (feature) => feature.key === "english",
 );
-
-// 記事の写真が無いときの代わりの絵。
-const PICK_FALLBACK_IMAGE = "/img/home/news_fallback_001.png";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
@@ -179,24 +178,11 @@ function Pickup({ home }: { home: Home | null }) {
               href={`/news?article=${pick.contentId}`}
               className="flex min-h-11 items-center gap-3 rounded-2xl border border-[#81899533] bg-[linear-gradient(125deg,#252831,#141b27)] p-2"
             >
-              {pick.imageUrl === null ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={PICK_FALLBACK_IMAGE}
-                  alt=""
-                  data-testid="pick-fallback"
-                  className="h-[72px] w-24 shrink-0 rounded-xl border border-white/10 bg-[#0b0f17] object-cover"
-                />
-              ) : (
-                // 画像は記事のサイトにあり、Next.js の画像の最適化を通さない（RD-12 T12）。
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={pick.imageUrl}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="h-[72px] w-24 shrink-0 rounded-xl border border-white/10 object-cover"
-                />
-              )}
+              <NewsImage
+                imageUrl={pick.imageUrl}
+                theme={pick.theme}
+                className="h-[72px] w-24 shrink-0 rounded-xl border border-white/10 object-cover"
+              />
               <span className="min-w-0">
                 <span className="inline-flex rounded-full border border-[#e9a75a9a] bg-[#6c4c272b] px-2 py-0.5 text-[10px] text-[#ffc077]">
                   {pick.theme}

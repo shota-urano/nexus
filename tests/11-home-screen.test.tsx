@@ -397,18 +397,24 @@ describe("画像と飾り（BD-03 SCR-001 3.2）", () => {
     await screen.findByRole("link", { name: "文型" });
   });
 
-  it("写真の無い記事には代わりの絵を出す", async () => {
+  it("写真の無い記事と、写真を読み込めない記事には、テーマの代わりの絵を出す（TC157。CR-025）", async () => {
     render(<HomeScreen now={NOW} />);
     const pickup = await screen.findByRole("region", {
       name: "今日のピックアップ",
     });
     const links = await within(pickup).findAllByRole("link");
-    expect(links[0].querySelector("img")?.getAttribute("src")).toBe(
-      "https://example.com/a.png",
+    const photo = links[0].querySelector("img");
+    expect(photo?.getAttribute("src")).toBe("https://example.com/a.png");
+    expect(photo?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    // テーマ「半導体」は対応に無いので、既定の絵。
+    expect(links[1].querySelector("img")?.getAttribute("src")).toBe(
+      "/img/news/news_default_001.png",
     );
-    expect(
-      within(links[1]).getByTestId("pick-fallback").getAttribute("src"),
-    ).toBe("/img/home/news_fallback_001.png");
+    // 記事のサイトが画像を返さなかったら、代わりの絵に替える。
+    fireEvent.error(photo as HTMLImageElement);
+    expect(links[0].querySelector("img")?.getAttribute("src")).toBe(
+      "/img/news/news_default_001.png",
+    );
   });
 });
 
