@@ -258,9 +258,8 @@ function MemoFollowupCard({
                   <li key={`${recall.text}-${recall.source}`}>
                     {recall.text}
                     {recall.connection !== "" && (
-                      <span className="text-hud-muted">
-                        {" "}
-                        — つながり: {recall.connection}
+                      <span className="block text-hud-muted">
+                        つながり: {recall.connection}
                       </span>
                     )}
                     {recall.source !== "" && (
