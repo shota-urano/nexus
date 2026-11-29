@@ -5,6 +5,7 @@ import {
   createSenderKeys,
   type SenderKeys,
 } from "../../../server/auth/sender-key";
+import { type Captures, createCaptures } from "../../../server/captures";
 import { type Chat, createChat } from "../../../server/chat";
 import { createContents, type Contents } from "../../../server/contents";
 import { createHomeView, type HomeView } from "../../../server/home";
@@ -69,6 +70,8 @@ export interface WebContext {
   research: ResearchView;
   // 本質の一覧、教材、完了、4コマの画像（DD-01 M36。FN-031〜FN-033。CR-026）。
   essence: EssenceLearning;
+  // チャットからの書き残し（DD-01 M37。FN-043、FN-044。CR-031）。
+  captures: Captures;
   clock: Clock;
 }
 
@@ -112,6 +115,7 @@ export function createWebContext(
     const home = createHomeView({ db, clock });
     const research = createResearchView({ db, clock });
     const essence = createEssenceLearning({ db, clock });
+    const captures = createCaptures({ db, clock });
     return {
       logger,
       devices,
@@ -128,6 +132,7 @@ export function createWebContext(
       home,
       research,
       essence,
+      captures,
       clock,
     };
   } catch (error) {

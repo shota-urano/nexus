@@ -22,6 +22,8 @@ export const SENDER_INTERFACES = {
   "brain-harness": ["IF-001"],
   sharpen: ["IF-002", "IF-003", "IF-006"],
   "brain-research": ["IF-005"],
+  // brain-harness の書き残しを書き足す処理。書き残しを読み、受け取りを返すだけ（CR-031）。
+  "brain-capture": ["IF-013"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Sender = keyof typeof SENDER_INTERFACES;

@@ -2,7 +2,7 @@
 id: DD-04
 name: API 詳細設計書
 phase: 詳細設計
-version: 1.7
+version: 1.8
 updated: 2026-11-29
 ---
 
@@ -21,6 +21,7 @@ updated: 2026-11-29
 - 1.5: X-04 CR-021（2026-11-27 RD-01 SH01 が承認）で、CR-020 の API の定義（`postResearchReport`、`listResearchTopics`、`getResearchReport` と、その schema、`Home` の `research`）を `openapi.yaml` から外し、それぞれを作る実装単位（仕様書 05、11、14）で足すことにした。この書類の CR-020 の表と決定は変えない。
 - 1.6: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、`markApproachSeen` を足した。`postResearchReport` の求め（`ResearchReportPayload`、`ApproachPayload`）に任意の `steps`、`stepChangesMd`、`no`、`step` を足し、方法の件数の上限を外す。`getResearchReport` の応答（`ResearchReportDetail`、`Approach`）に `steps`、`stepChangesMd`、`no`、`step`、`seen` を足す。`openapi.yaml` は CR-021 の決まりどおり、実装単位（仕様書 05、14）で直す。
 - 1.7: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、本質の operation（`listEssenceSets`、`getEssenceSet`、`putEssenceAnswer`、`getEssenceImage`、`putEssenceImage`、`putEssenceGrading`）を足し、`postEnglishSet`、`getEnglishSetForSender`、`getEnglishResult` に `lane=liberal`（本質）を、`getHome` に `essence` と MSG-052 を足した（`openapi.yaml`）。
+- 1.8: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、書き残しの operation（`postCapture`、`listCapturesForSender`、`markCapturesTaken`）を足した（`openapi.yaml`）。`postQuestion` は3つのコマンドで始まる文を 400 で断る。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -67,6 +68,9 @@ updated: 2026-11-29
 | `listResearchTopics` | GET `/api/app/research/topics` | 端末に公開（CR-020） | List（続きを持たない。課題は年に十数件） | E03、E08、E16 |
 | `getResearchReport` | GET `/api/app/research/reports/{contentId}` | 端末に公開（CR-020） | Get（その週の週報と、同じ課題の週の一覧） | E03、E05、E08、E16 |
 | `markApproachSeen` | POST `/api/app/research/reports/{contentId}/approaches/{no}/seen` | 端末に公開（CR-024） | 独自（方法を確かめた日時を一度だけ入れる。`markOpened` と同じ考え方） | E03、E04、E05、E08、E16 |
+| `postCapture` | POST `/api/app/captures` | 端末に公開（CR-031） | Create（書き残しを1件作る。AI に渡さない） | E01、E03、E04、E05、E07、E08、E16 |
+| `listCapturesForSender` | GET `/api/captures` | 配信元に公開（CR-031。使う連携 IF-013） | List（まだ渡していないものを古い順に100件まで。続きは受け取りを返した後に読む） | E03、E08、E16 |
+| `markCapturesTaken` | POST `/api/captures/taken` | 配信元に公開（CR-031。使う連携 IF-013） | 独自（渡した日時を一度だけ入れる。何度送っても同じ） | E01、E02、E03、E08、E16 |
 | `listEssenceSets` | GET `/api/app/essence/sets` | 端末に公開（CR-026） | List | E01、E03、E08、E16 |
 | `getEssenceSet` | GET `/api/app/essence/sets/{contentId}` | 端末に公開（CR-026） | Get（完了の前は問題の `answerMd` が null） | E03、E05、E08、E16 |
 | `putEssenceAnswer` | PUT `/api/app/essence/sets/{contentId}/answer` | 端末に公開（CR-026） | Update（答えを丸ごと置き換える。返った採点は残す） | E01、E03、E04、E05、E08、E16 |
@@ -74,7 +78,7 @@ updated: 2026-11-29
 | `putEssenceImage` | PUT `/api/learning/sets/{date}/image?lane=liberal` | 配信元に公開（CR-026。使う連携 IF-002） | Update（日付の画像を置き換える。本文は画像の中身） | E01、E02、E03、E05、E08、E16 |
 | `putEssenceGrading` | PUT `/api/learning/sets/{date}/grading` | 配信元に公開（CR-026。使う連携 IF-006） | Update（日付の採点を置き換える） | E01、E02、E03、E05、E08、E16 |
 
-- 端末の API の道は `/api/app/` で始め、今の cerebellum の形に合わせた配信元の道（`/api/inbox/`、`/api/learning/`）と重ならないようにした。IF-005 の道（`/api/research/`）は NEXUS が新しく決めた配信元の道で、`/api/app/` と重ならない（CR-020）。
+- 端末の API の道は `/api/app/` で始め、今の cerebellum の形に合わせた配信元の道（`/api/inbox/`、`/api/learning/`）と重ならないようにした。IF-005 の道（`/api/research/`）と IF-013 の道（`/api/captures`。CR-031）は NEXUS が新しく決めた配信元の道で、`/api/app/` と重ならない（CR-020）。
 - 構成要素の間だけの API は無い（1章）。
 
 ## 3. 共通の決まり
@@ -255,6 +259,9 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `listResearchTopics` | FN-026、SCR-010-A01 | 本人 | ENT-001、ENT-006、ENT-014、ENT-015 |
 | `getResearchReport` | FN-027、SCR-010-A02、SCR-011-A01、SCR-011-A03、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-014、ENT-015 |
 | `markApproachSeen` | FN-027、SCR-011-A02（CR-024） | 本人 | ENT-006、ENT-015 |
+| `postCapture` | FN-043、SCR-006-A09 | 本人 | ENT-001、ENT-023 |
+| `listCapturesForSender` | IF-013、FN-044 | 配信元 brain-capture | ENT-013、ENT-023 |
+| `markCapturesTaken` | IF-013、FN-044 | 配信元 brain-capture | ENT-013、ENT-023 |
 | `listEssenceSets` | FN-031、SCR-012-A01、SCR-012-A03 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `getEssenceSet` | FN-032、SCR-012-A02、SCR-013-A01、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `putEssenceAnswer` | FN-033、SCR-013-A07 | 本人 | ENT-006、ENT-016、ENT-017 |
@@ -262,7 +269,7 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `putEssenceImage` | IF-002 3.3、FN-030 | 配信元 sharpen | ENT-001、ENT-013、ENT-016 |
 | `putEssenceGrading` | IF-006、FN-029 | 配信元 sharpen | ENT-001、ENT-013、ENT-016、ENT-017 |
 
-- BD-06 の API の連携 IF-001〜IF-003、IF-005、IF-006 は、全てこの表にある。IF-004 は API でないので 4.2 に書いた。
+- BD-06 の API の連携 IF-001〜IF-003、IF-005、IF-006、IF-013 は、全てこの表にある。IF-004 は API でないので 4.2 に書いた。
 - BD-03 のデータを変えるアクション（SCR-003-A01〜A04、SCR-005-A01、A07、A08、A12、SCR-006-A03〜A07、SCR-011-A01、A04〜A07）は、全てこの表にある。SCR-011-A02 と A08 は画面の中の動きとブラウザで開くだけである（CR-020）。SCR-005-A04〜A06、A10、A11 は答えと採点を画面の中に預けるだけで、API を呼ばない（BD-02 FN-010、FN-011。A11 は `getEnglishSet` の前の答えを初めの値にする）。SCR-001-A02、A03、SCR-003-A07、SCR-005-A02、A03 は画面の中の動きか遷移だけである。
 - `getHealth` は BD-01 6章 監視の「状態を返す API」で、FN に対応しない。
 - BD-02 の FN-002、FN-021、FN-022、FN-024、FN-028 は API を持たない（AI Runner、定期ジョブ、管理のコマンド、送信のコマンド。DD-01。FN-028 は IF-005 を呼ぶ側）。FN-010、FN-011 は画面の中だけで動く。

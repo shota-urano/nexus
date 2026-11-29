@@ -227,6 +227,10 @@ async function loadRoutes() {
       await import("../src/app/api/learning/sets/[date]/image/route"),
     learningGrading:
       await import("../src/app/api/learning/sets/[date]/grading/route"),
+    // チャットからの書き残し（CR-031）。
+    captures: await import("../src/app/api/app/captures/route"),
+    capturesForSender: await import("../src/app/api/captures/route"),
+    capturesTaken: await import("../src/app/api/captures/taken/route"),
   };
 }
 
@@ -237,6 +241,8 @@ interface Seed {
   KB: string;
   KS: string;
   KR: string;
+  // brain-capture の鍵（CR-031）。
+  KC: string;
   registrationCode: string;
   A1: number;
   E1: number;
@@ -351,6 +357,7 @@ function seedD1(db: Database, logDir: string): Seed {
   const KB = senderKeys.issue("brain-harness").key;
   const KS = senderKeys.issue("sharpen").key;
   const KR = senderKeys.issue("brain-research").key;
+  const KC = senderKeys.issue("brain-capture").key;
   const registrationCode = createDevices({ db, clock }).add("android").code;
 
   // 英語: 2026-11-30 の E2（完了済み）、2026-12-01 の E1（未完了）。
@@ -510,6 +517,7 @@ function seedD1(db: Database, logDir: string): Seed {
     KB,
     KS,
     KR,
+    KC,
     registrationCode,
     A1,
     E1,
@@ -1444,6 +1452,119 @@ const CASES: Record<string, OperationCases> = {
     failure: "afterSenderKey",
     cases: senderReadCases("set"),
   },
+  // ---- 書き残し（CR-031） ----
+  postCapture: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.captures.POST(
+            request(s, "POST", "/api/app/captures", {
+              ...call,
+              body: json(body),
+            }),
+          );
+      const memo = (s: Server) => ({
+        kind: "memo",
+        text: "分かりやすい",
+        target: { kind: "article", contentId: s.seed.A1 },
+      });
+      return [
+        {
+          status: 201,
+          label: "A1 の /memo",
+          call: (s: Server) => post(memo(s))(s),
+        },
+        {
+          status: 400,
+          label: "対象の無い /memo",
+          call: post({ kind: "memo", text: "一言" }),
+        },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: post({ kind: "try", text: "試す" }, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post({ kind: "try", text: "試す" }, OTHER_ORIGIN),
+        },
+        {
+          status: 404,
+          label: "無い内容",
+          call: post({
+            kind: "memo",
+            text: "一言",
+            target: { kind: "page", contentId: MISSING_ID },
+          }),
+        },
+      ];
+    })(),
+  },
+  listCapturesForSender: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const get = (bearer: (s: Server) => string) => (s: Server) =>
+        s.routes.capturesForSender.GET(
+          request(s, "GET", "/api/captures", {
+            cookie: null,
+            bearer: bearer(s),
+          }),
+        );
+      return [
+        {
+          status: 200,
+          label: "brain-capture の鍵",
+          call: get((s) => s.seed.KC),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: get((s) => s.seed.KB),
+        },
+      ];
+    })(),
+  },
+  markCapturesTaken: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const post =
+        (body: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.capturesTaken.POST(
+            request(s, "POST", "/api/captures/taken", {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+          );
+      const KC = (s: Server) => s.seed.KC;
+      return [
+        {
+          status: 200,
+          label: "番号1",
+          call: post(json({ captureIds: [1] }), KC),
+        },
+        {
+          status: 400,
+          label: "空の並び",
+          call: post(json({ captureIds: [] }), KC),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: post(json({ captureIds: [1] }), (s) => s.seed.KB),
+        },
+        {
+          status: 413,
+          label: "16 KiB を超える本文",
+          call: post(oversized({ captureIds: [1] }, 16 * 1024), KC),
+        },
+      ];
+    })(),
+  },
   // ---- 本質（CR-026） ----
   listEssenceSets: {
     failure: "afterDeviceKey",
@@ -1838,7 +1959,8 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     expect([...OPERATIONS.keys()].sort()).toEqual(Object.keys(CASES).sort());
     // CR-026 で本質の6つ（listEssenceSets、getEssenceSet、putEssenceAnswer、getEssenceImage、
     // putEssenceImage、putEssenceGrading）を足した。
-    expect(OPERATIONS.size).toBe(36);
+    // CR-031 で書き残しの3つ（postCapture、listCapturesForSender、markCapturesTaken）を足した。
+    expect(OPERATIONS.size).toBe(39);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

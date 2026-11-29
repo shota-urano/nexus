@@ -137,6 +137,19 @@ export const MESSAGES = {
     kind: "error",
     text: "{日付} の Essence のセットはありません。",
   },
+  // MSG-054〜MSG-056 はチャットからの書き残し（CR-031）。
+  "MSG-054": {
+    kind: "error",
+    text: "内容を開いてから /memo を書いてください。",
+  },
+  "MSG-055": {
+    kind: "error",
+    text: "/{コマンド} の後に、残すことを書いてください。",
+  },
+  "MSG-056": {
+    kind: "error",
+    text: "残せませんでした。書いた文は欄に残っています。もう一度送ってください。",
+  },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;
