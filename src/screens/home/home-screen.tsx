@@ -337,7 +337,7 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
             src="/img/home/logo_001.png"
             alt=""
             aria-hidden="true"
-            className="size-10 shrink-0 object-contain drop-shadow-[0_0_10px_#ef9e4c66]"
+            className="size-12 shrink-0 object-contain md:size-14 drop-shadow-[0_0_10px_#ef9e4c66]"
           />
           <div>
             <h1 className="text-[22px] font-bold tracking-[7px]">NEXUS</h1>

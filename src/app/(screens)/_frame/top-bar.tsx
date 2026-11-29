@@ -33,7 +33,7 @@ export function TopBar({
           src="/img/home/logo_001.png"
           alt=""
           aria-hidden="true"
-          className="size-10 shrink-0 object-contain drop-shadow-[0_0_10px_#ef9e4c66]"
+          className="size-12 shrink-0 object-contain md:size-14 drop-shadow-[0_0_10px_#ef9e4c66]"
         />
       </Link>
       <h1 className="flex-1 truncate text-base font-semibold">
