@@ -1,3 +1,4 @@
+import { parseCaptureCommand } from "../../../contracts/capture";
 import {
   createConversationBodySchema,
   postQuestionBodySchema,
@@ -25,6 +26,8 @@ import { formatMessage } from "../../../server/shared/messages";
 // 1. 3章 P01 で端末の鍵とオリジンを確かめる。
 // 2. 本文の形と、`text` が 1〜4,000 文字であることを確かめる（2章 C05）。外れたら 400 と MSG-019。
 //    会話ID の形が違えば、会話が無いとして 404 と MSG-019。
+//    `/memo`、`/try`、`/neta` で始まる文は書き残し（`postCapture`）なので、AI に渡さずに 400 と MSG-019
+//    （RD-03 R30、NFR-016。CR-031。画面は書き残しの API に送るので、ここに届くのは画面の誤り）。
 // 3. M18 で受け、202 で本人の発言と作成中の AI の発言を返す。同じ会話に作成中の応答があれば、
 //    409 `reply_in_progress` と作成中の AI の発言を返す（DD-04 3.2、DD-06 E06）。
 
@@ -169,7 +172,7 @@ export function postQuestion(
         body = undefined;
       }
       const parsed = postQuestionBodySchema.safeParse(body);
-      if (!parsed.success) {
+      if (!parsed.success || parseCaptureCommand(parsed.data.text) !== null) {
         logInvalid(logger, QUESTION_TARGET, requestId);
         return errorResponse(400, "bad_request", "MSG-019");
       }

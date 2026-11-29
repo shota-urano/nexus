@@ -24,6 +24,12 @@ import {
   QUESTION_MAX_CHARS,
   type QuestionTarget,
 } from "../../contracts/chat";
+import { postCapture } from "../../client/capture";
+import {
+  type Capture,
+  type CaptureKind,
+  parseCaptureCommand,
+} from "../../contracts/capture";
 import { BottomSheet } from "../../ui/bottom-sheet";
 import { EmptyState } from "../../ui/empty-state";
 import { formatListDate } from "../../ui/list-date";
@@ -47,12 +53,30 @@ import { CHAT_MESSAGES } from "./messages";
 // - 応答の状態ごとに「止める」（作成中）、「送り直す」（失敗か中止）、「やめる」（失敗）を出し、
 //   押してから結果が出るまで押せなくする。
 // - 401（MSG-020）のときは何も出さない。全面の知らせは M01 の枠が出す。
+// - 書き残し（CR-031。BD-03 SCR-006-O05、O06、A08、A09）: 欄の文が `/memo`、`/try`、`/neta` で始まるときは、
+//   質問として送らず（AI に渡さず）`postCapture` で書き残しにする。`/memo` は出している会話の対象を添え、
+//   対象が無ければ送らずに MSG-054 を出す。コマンドの後に文が無ければ送らずに MSG-055 を出す。
+//   残したら会話の中に「残した」の行を出す（会話の発言にしないので、面を開き直すと出ない。Q-113 の答え）。
+//   欄の文が `/` で始まり空白を含まないあいだ、欄の上にコマンドの候補を出し、押すと欄に入れる（Q-115 の答え）。
 
 const SHEET_TITLE = "AI チャット";
 // 前の会話の選択肢に出す、最初の質問の書き出しの長さ（文字）。
 const SNIPPET_CHARS = 30;
 
 type Phase = "loading" | "ready" | "failed" | "unauthorized";
+
+// 書き残しのコマンドの候補（BD-03 SCR-006-O05）。
+const CAPTURE_COMMANDS: { kind: CaptureKind; hint: string }[] = [
+  { kind: "memo", hint: "読んでいる内容と一言を残す" },
+  { kind: "try", hint: "試したいことを残す" },
+  { kind: "neta", hint: "面白いものを残す" },
+];
+
+const CAPTURE_LABELS: Record<CaptureKind, string> = {
+  memo: "メモ",
+  try: "試したいこと",
+  neta: "ネタ",
+};
 
 interface ConversationOption {
   conversation: Conversation;
@@ -146,6 +170,8 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
   const [openNotice, setOpenNotice] = useState<"MSG-011" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
+  // この面で残した書き残し（O06。会話の発言にしない）。
+  const [captures, setCaptures] = useState<Capture[]>([]);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const [creating, setCreating] = useState(false);
@@ -370,8 +396,53 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
     }
   }
 
+  // A09: 書き残す（CR-031）。AI に渡さない。
+  async function sendCapture(kind: CaptureKind, body: string) {
+    if (sendingRef.current) return;
+    setError(null);
+    if (body === "") {
+      setError(CHAT_MESSAGES["MSG-055"].replace("{コマンド}", kind));
+      return;
+    }
+    const captureTarget = current?.conversation.target ?? target;
+    if (kind === "memo" && captureTarget === null) {
+      setError(CHAT_MESSAGES["MSG-054"]);
+      return;
+    }
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      const result = await postCapture(
+        captureTarget === null
+          ? { kind, text: body }
+          : { kind, text: body, target: captureTarget },
+        unmountRef.current.signal,
+      );
+      if (result.status === "ok") {
+        setCaptures((previous) => [...previous, result.value]);
+        setText("");
+      } else if (result.status === "memo_without_content") {
+        setError(CHAT_MESSAGES["MSG-054"]);
+      } else if (result.status === "rejected") {
+        setError(CHAT_MESSAGES["MSG-019"]);
+      } else if (result.status === "failed") {
+        setError(CHAT_MESSAGES["MSG-056"]);
+      }
+    } catch (caught) {
+      if (!isAbortError(caught)) setError(CHAT_MESSAGES["MSG-056"]);
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
   // A04: 質問を送る。
   async function send() {
+    const command = parseCaptureCommand(text);
+    if (command !== null) {
+      await sendCapture(command.kind, command.text);
+      return;
+    }
     if (current === null || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
@@ -485,8 +556,16 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
   if (phase === "unauthorized") return null;
 
   const conversation = current?.conversation ?? null;
+  const isCommand = parseCaptureCommand(text) !== null;
+  // 書き残しは会話を使わないので、作成中の応答があっても送れる。
   const canSend =
-    current !== null && text !== "" && !sending && writingId === null;
+    text !== "" &&
+    !sending &&
+    (isCommand || (current !== null && writingId === null));
+  // O05: 欄の文が `/` で始まり空白を含まないあいだ、打った文字に合うコマンドを出す。
+  const suggestions = /^\/\S*$/.test(text)
+    ? CAPTURE_COMMANDS.filter((command) => `/${command.kind}`.startsWith(text))
+    : [];
 
   return (
     <div className="flex h-full flex-col">
@@ -557,6 +636,17 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
             ))}
           </ol>
         )}
+        {captures.length > 0 && (
+          <ol aria-label="残した書き残し" className="mt-2 flex flex-col gap-2">
+            {captures.map((capture) => (
+              <CaptureItem
+                key={capture.captureId}
+                capture={capture}
+                thisYear={thisYear}
+              />
+            ))}
+          </ol>
+        )}
       </div>
 
       <form
@@ -570,6 +660,24 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
           <p role="alert" className="pb-2 text-sm text-hud-warn">
             {error}
           </p>
+        )}
+        {suggestions.length > 0 && (
+          <ul aria-label="コマンドの候補" className="flex flex-col gap-1 pb-2">
+            {suggestions.map((command) => (
+              <li key={command.kind}>
+                <button
+                  type="button"
+                  onClick={() => setText(`/${command.kind} `)}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-hud-line bg-hud-field px-3 text-left text-sm"
+                >
+                  <span className="font-bold text-hud-amber">
+                    /{command.kind}
+                  </span>
+                  <span className="text-hud-muted">{command.hint}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
         <div className="flex items-end gap-2">
           <textarea
@@ -660,6 +768,33 @@ function MessageItem({
             />
           )}
         </div>
+      )}
+    </li>
+  );
+}
+
+// O06: 残した書き残し。AI の応答と見分けられるよう、枠と印を変える（CR-031）。
+function CaptureItem({
+  capture,
+  thisYear,
+}: {
+  capture: Capture;
+  thisYear: number;
+}) {
+  return (
+    <li
+      data-testid="capture-item"
+      className="max-w-bubble self-end rounded-hud border border-dashed border-hud-amber/60 px-2.5 py-2 text-sm"
+    >
+      <p className="pb-1 text-xs text-hud-muted">
+        残した（/{capture.kind}・{CAPTURE_LABELS[capture.kind]}）　
+        {formatDateTime(capture.createdAt, thisYear)}
+      </p>
+      <p className="whitespace-pre-wrap">{capture.text}</p>
+      {capture.contentTitle !== null && (
+        <p className="pt-1 text-xs text-hud-muted">
+          開いていた内容: {capture.contentTitle}
+        </p>
       )}
     </li>
   );
