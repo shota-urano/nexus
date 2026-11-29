@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ContentStateApiContext,
   markOpened,
@@ -290,25 +290,119 @@ describe("TC26 既読の A1 に setRead true をもう一度（FN-005、DD-06 E0
   });
 });
 
+// DB の接続で動かした文を、その時の busy_timeout と、SQLITE_BUSY で失敗したかと一緒に記録する（TC126）。
+// busy_timeout が 0 より大きいときに SQLITE_BUSY で失敗した文は、その時間だけ書き込みの権利を待った文。
+// 経過時間でなく、この数で「待ちは1回」を確かめる（CI の速さに左右されないように。2026-11-29 本人）。
+interface StatementCall {
+  sql: string;
+  busyTimeout: number;
+  busy: boolean;
+}
+
+function isSqliteBusy(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { code, errcode } = error as { code?: unknown; errcode?: unknown };
+  return (
+    code === "ERR_SQLITE_ERROR" &&
+    typeof errcode === "number" &&
+    (errcode & 0xff) === 5
+  );
+}
+
+function recordStatementCalls(target: Database): {
+  calls: StatementCall[];
+  restore: () => void;
+} {
+  const calls: StatementCall[] = [];
+  const originalPrepare = target.prepare.bind(target);
+  const originalExec = target.exec.bind(target);
+  const busyTimeout = (): number =>
+    Number(
+      Object.values(
+        originalPrepare("PRAGMA busy_timeout").get() as Record<string, unknown>,
+      )[0],
+    );
+  function record<T>(sql: string, run: () => T): T {
+    const call = { sql, busyTimeout: busyTimeout(), busy: false };
+    calls.push(call);
+    try {
+      return run();
+    } catch (error) {
+      call.busy = isSqliteBusy(error);
+      throw error;
+    }
+  }
+  const prepareSpy = vi
+    .spyOn(target, "prepare")
+    .mockImplementation((sql: string) => {
+      const statement = originalPrepare(sql);
+      return new Proxy(statement, {
+        get(object, property) {
+          const value = Reflect.get(object, property, object);
+          if (
+            typeof value === "function" &&
+            (property === "run" ||
+              property === "get" ||
+              property === "all" ||
+              property === "iterate")
+          ) {
+            return (...args: unknown[]) =>
+              record(sql, () => value.apply(object, args));
+          }
+          return typeof value === "function" ? value.bind(object) : value;
+        },
+      });
+    });
+  // PRAGMA busy_timeout の切り替えは記録しない（書き込みの権利を待たない）。
+  const execSpy = vi
+    .spyOn(target, "exec")
+    .mockImplementation((sql: string) =>
+      /^\s*PRAGMA\s+busy_timeout\b/iu.test(sql)
+        ? originalExec(sql)
+        : record(sql, () => originalExec(sql)),
+    );
+  return {
+    calls,
+    restore() {
+      prepareSpy.mockRestore();
+      execSpy.mockRestore();
+    },
+  };
+}
+
 describe("TC126 別の接続が書き込みの権利を持つあいだに setRead（DD-05 1章、DD-06 E08）", () => {
   it("約 5 秒待った後に 500 internal を返し、ログの code が DB_UNAVAILABLE", async () => {
     const other = openDatabase(databasePath(dir));
+    const recorder = recordStatementCalls(db);
     try {
       other.exec("BEGIN IMMEDIATE");
       const started = Date.now();
       const response = await callRead(A1, { isRead: true });
       const elapsed = Date.now() - started;
       other.exec("ROLLBACK");
+      recorder.restore();
 
       expect(response.status).toBe(500);
       expect(await response.json()).toMatchObject({
         error: { code: "internal", messageId: "MSG-003" },
       });
-      // P01 の last_used_at の更新は待たないので、待つのは setRead の 5 秒の1回だけ。
-      // 2回待てば 10 秒以上になる。上限の 9 秒は、GitHub Actions の macOS のランナーで
-      // 単独で回しても 7.1〜7.9 秒かかった（2026-11-27、PR #34）ことによる余裕で、10 秒とは重ならない。
+      // 書き込みの権利を待ったのは、setRead の P04 の1文の 5 秒の1回だけ。
+      // P01 の last_used_at の更新は busy_timeout 0 で動かし、待たずに失敗する（2回待てば約 10 秒になる）。
+      const waits = recorder.calls.filter(
+        (call) => call.busy && call.busyTimeout > 0,
+      );
+      expect(waits).toHaveLength(1);
+      expect(waits[0]).toMatchObject({ busyTimeout: 5_000 });
+      expect(waits[0].sql).toMatch(/content_state/u);
+      expect(
+        recorder.calls.filter((call) => call.busy && call.busyTimeout === 0),
+      ).toEqual([
+        expect.objectContaining({
+          sql: expect.stringMatching(/^UPDATE device SET last_used_at/u),
+        }),
+      ]);
+      // busy_timeout が効いて、実際に待ったこと（遅くなる側には落ちない下限だけを見る）。
       expect(elapsed).toBeGreaterThanOrEqual(4_500);
-      expect(elapsed).toBeLessThan(9_000);
       const lines = logLines();
       expect(
         lines.find(
@@ -336,6 +430,7 @@ describe("TC126 別の接続が書き込みの権利を持つあいだに setRea
       >;
       expect(Object.values(timeout)[0]).toBe(5_000);
     } finally {
+      recorder.restore();
       if (other.isOpen) other.close();
     }
   }, 15_000);
