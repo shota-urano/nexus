@@ -431,6 +431,8 @@ describe("ホームの表示 getHome（FN-020）", () => {
       notices: ["MSG-015", "MSG-016", "MSG-052"],
       research: { unreadCount: 0 },
       essence: null,
+      memoFollowupCount: 0,
+      memoFollowupConversationId: null,
     });
   });
 

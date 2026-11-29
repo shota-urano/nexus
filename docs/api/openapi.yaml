@@ -422,6 +422,27 @@ paths:
         '401': { $ref: '#/components/responses/DeviceUnauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/app/conversations/{conversationId}/captures:
+    get:
+      operationId: listConversationCaptures
+      tags: [app]
+      summary: 会話に残した書き残しと、/memo のメモの続き。AI に渡す文脈には入れない（FN-045。CR-032）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      responses:
+        '200':
+          description: 書いた順に200件まで
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/ConversationCapture' } }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
   /api/app/conversations/{conversationId}/questions:
     post:
       operationId: postQuestion
@@ -830,6 +851,125 @@ paths:
         '401': { $ref: '#/components/responses/SenderUnauthorized' }
         '413': { $ref: '#/components/responses/SenderTooLarge' }
         '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/app/memo-followups/{captureId}/restatement:
+    put:
+      operationId: putMemoRestatement
+      tags: [app]
+      summary: 本人の言い直しか概念なしを残す。AI に渡さない（FN-046。CR-032）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CaptureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PutRestatementBody' }
+      responses:
+        '200':
+          description: 言い直した後のメモの続き
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoFollowup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 言い直せない段（MSG-057）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/captures/{captureId}/candidates:
+    put:
+      operationId: putMemoCandidates
+      tags: [sender]
+      summary: 概念の候補を受け取る（IF-014、FN-047。CR-032）
+      security: [{ senderKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CaptureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemoCandidatesPayload' }
+      responses:
+        '200': { $ref: '#/components/responses/MemoStage' }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '404': { $ref: '#/components/responses/MemoNotFound' }
+        '409': { $ref: '#/components/responses/MemoWrongStage' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/captures/{captureId}/recall:
+    put:
+      operationId: putMemoRecall
+      tags: [sender]
+      summary: 想起と投稿の下書きを受け取る（IF-014、FN-047。CR-032）
+      security: [{ senderKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CaptureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemoRecallPayload' }
+      responses:
+        '200': { $ref: '#/components/responses/MemoStage' }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '404': { $ref: '#/components/responses/MemoNotFound' }
+        '409': { $ref: '#/components/responses/MemoWrongStage' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/captures/restatements:
+    get:
+      operationId: listMemoRestatements
+      tags: [sender]
+      summary: まだ受け取っていない言い直しを返す（IF-014、FN-048。CR-032）
+      security: [{ senderKey: [] }]
+      responses:
+        '200':
+          description: 言い直した日時の古い順に100件まで
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/MemoRestatementForSender' } }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/captures/restatements/taken:
+    post:
+      operationId: markMemoRestatementsTaken
+      tags: [sender]
+      summary: 受け取った言い直しに受け取った日時を入れる（IF-014、FN-048。CR-032）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [captureIds]
+              properties:
+                captureIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: 受け取った日時を入れた件数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [takenCount]
+                properties:
+                  takenCount: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
   /api/research/reports:
     post:
       operationId: postResearchReport
@@ -961,6 +1101,12 @@ components:
       required: true
       description: en は英語、liberal は本質（CR-026）
       schema: { type: string, enum: [en, liberal] }
+    CaptureId:
+      name: captureId
+      in: path
+      required: true
+      description: 書き残しの番号（CR-032）
+      schema: { $ref: '#/components/schemas/Id' }
     LaneLiberal:
       name: lane
       in: query
@@ -1000,6 +1146,26 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     SenderUnauthorized:
       description: 鍵が無い、正しくない、取り消した、その連携を使えない（MSG-032）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    MemoStage:
+      description: 受け取った。今の段を返す（CR-032）
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [captureId, state]
+            properties:
+              captureId: { $ref: '#/components/schemas/Id' }
+              state: { $ref: '#/components/schemas/MemoFollowupState' }
+    MemoNotFound:
+      description: その番号の /memo が無い（MSG-059）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    MemoWrongStage:
+      description: 今の段では受け取れない（MSG-058）
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1044,7 +1210,7 @@ components:
           properties:
             code:
               type: string
-              enum: [bad_request, unauthorized, forbidden_origin, not_found, reply_in_progress, payload_too_large, internal]
+              enum: [bad_request, unauthorized, forbidden_origin, not_found, reply_in_progress, state_conflict, payload_too_large, internal]
             message: { type: string, description: MSG の文言（差し込む値を入れたもの） }
             messageId: { $ref: '#/components/schemas/MessageIdText' }
             rejected:
@@ -1087,8 +1253,10 @@ components:
         nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
     Home:
       type: object
-      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence]
+      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId]
       properties:
+        memoFollowupCount: { type: integer, minimum: 0, description: 言い直し待ちのメモの続きの数（ホームの「メモの続き」。CR-032） }
+        memoFollowupConversationId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: ホームの「メモの続き」を押すと開く会話。一番古い言い直し待ちの /memo を残した会話。無ければ null（CR-032） }
         essence:
           description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
           oneOf:
@@ -1596,6 +1764,7 @@ components:
         kind: { $ref: '#/components/schemas/CaptureKind' }
         text: { type: string, minLength: 1, maxLength: 4000, description: コマンドの後の本人の文 }
         target: { $ref: '#/components/schemas/QuestionTarget' }
+        conversationId: { $ref: '#/components/schemas/Id', description: 残した会話。会話の中に出すための記録で、AI に渡す文脈には入れない（CR-032）。無い会話なら 404 }
     Capture:
       type: object
       required: [captureId, kind, text, createdAt, contentTitle]
@@ -1626,6 +1795,78 @@ components:
         text: { type: string }
         createdAt: { $ref: '#/components/schemas/DateTime' }
         content: { oneOf: [{ $ref: '#/components/schemas/CaptureContent' }, { type: 'null' }] }
+    MemoFollowupState: { type: string, enum: [awaiting_candidates, awaiting_restatement, awaiting_recall, done], description: メモの続きの状態（BD-07 4.2。CR-032） }
+    MemoRecall:
+      type: object
+      additionalProperties: false
+      required: [text, connection, source]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500 }
+        connection: { type: string, maxLength: 500 }
+        source: { type: string, maxLength: 500 }
+    ConversationCapture:
+      type: object
+      required: [captureId, kind, text, createdAt, contentTitle, followup]
+      description: 会話の中の書き残し（CR-032）。/memo には followup が付く
+      properties:
+        captureId: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/CaptureKind' }
+        text: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        contentTitle: { oneOf: [{ type: string }, { type: 'null' }] }
+        followup: { oneOf: [{ $ref: '#/components/schemas/MemoFollowup' }, { type: 'null' }] }
+    MemoFollowup:
+      type: object
+      required: [captureId, memoText, contentTitle, createdAt, state, candidates, restatement, noConcept, restatementTaken, recalls, draftMd, completedAt]
+      properties:
+        captureId: { $ref: '#/components/schemas/Id' }
+        memoText: { type: string }
+        contentTitle: { oneOf: [{ type: string }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        state: { $ref: '#/components/schemas/MemoFollowupState' }
+        candidates: { oneOf: [{ type: array, items: { type: string } }, { type: 'null' }] }
+        restatement: { oneOf: [{ type: string }, { type: 'null' }] }
+        noConcept: { type: boolean }
+        restatementTaken: { type: boolean }
+        recalls: { oneOf: [{ type: array, items: { $ref: '#/components/schemas/MemoRecall' } }, { type: 'null' }] }
+        draftMd: { oneOf: [{ type: string }, { type: 'null' }] }
+        completedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    PutRestatementBody:
+      description: 言い直しの文（1〜1,000文字、改行なし）か、概念なし（CR-032）
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [text]
+          properties:
+            text: { type: string, minLength: 1, maxLength: 1000 }
+        - type: object
+          additionalProperties: false
+          required: [noConcept]
+          properties:
+            noConcept: { type: boolean, const: true }
+    MemoCandidatesPayload:
+      type: object
+      additionalProperties: false
+      required: [candidates]
+      properties:
+        candidates: { type: array, minItems: 1, maxItems: 3, items: { type: string, minLength: 1, maxLength: 300 } }
+    MemoRecallPayload:
+      type: object
+      additionalProperties: false
+      required: [recalls, draftMd]
+      properties:
+        recalls: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/MemoRecall' } }
+        draftMd: { oneOf: [{ type: string, minLength: 1, maxLength: 4000 }, { type: 'null' }], description: 概念なしのときは null }
+    MemoRestatementForSender:
+      type: object
+      required: [captureId, restatement, noConcept, restatedAt, memoText, contentTitle]
+      properties:
+        captureId: { $ref: '#/components/schemas/Id' }
+        restatement: { oneOf: [{ type: string }, { type: 'null' }] }
+        noConcept: { type: boolean }
+        restatedAt: { $ref: '#/components/schemas/DateTime' }
+        memoText: { type: string }
+        contentTitle: { oneOf: [{ type: string }, { type: 'null' }] }
     ResearchStatus: { type: string, enum: [active, ended], description: 課題の状態（BD-07 4.2。CR-020） }
     ApproachMark: { type: string, enum: [added, more_sources, disputed], description: 方法の印（BD-07 4.2。CR-020） }
     ResearchStepStatus: { type: string, enum: [done, doing, current, todo], description: 段の状態（BD-07 4.2。CR-024） }

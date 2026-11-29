@@ -21,6 +21,8 @@ export type ApiErrorCode =
   | "forbidden_origin"
   | "not_found"
   | "reply_in_progress"
+  // 段が違う（メモの続き。CR-032）。
+  | "state_conflict"
   | "payload_too_large"
   | "internal";
 

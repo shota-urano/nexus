@@ -2,8 +2,8 @@
 id: DD-06
 name: 例外処理・エラー設計書
 phase: 詳細設計
-version: 1.2
-updated: 2026-11-28
+version: 1.3
+updated: 2026-11-29
 ---
 
 # DD-06 例外処理・エラー設計書（NEXUS）
@@ -16,6 +16,7 @@ updated: 2026-11-28
 - 1.0: 詳細設計の完了判定（X-05 PG03。2026-11-25 RD-01 SH01。進める）で承認した。
 - 1.1: X-04 CR-020（2026-11-27 RD-01 SH01 が承認）で、IF-005 と送信のコマンドの扱いを E01〜E03、E05、E08、E16 に足し、送信のコマンドがつながらないときの E18 を足した。MSG-046〜MSG-050 を対応に足した。 6章の E16 の行の「（RV17-02、RV18-01）」を「（X-05 RV17-02、X-05 RV18-01）」と書き直した（X-01 を集め直したとき、dscheck x01 が DD-06 の番号と読んだため。意味は変えない）。
 - 1.2: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、E02 から IF-005 の方法の件数を外し、E05 に `markApproachSeen` を足した。
+- 1.3: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、E05 と E06 にメモの続きの断り（409 `state_conflict`、MSG-057〜MSG-059）を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 方針
@@ -37,7 +38,7 @@ updated: 2026-11-28
 | E03 | 鍵が通らない | 端末の鍵、配信元の鍵、登録コードが照合値で見つからない、取り消した、期限を過ぎた、その連携を使えない（DD-02 3章 P01、P02、FN-023） | `AUTH_DENIED` | 端末: 401 と MSG-020。登録の URL: `/?notice=MSG-021` へ移す。配信元: 401 と MSG-032 | 止める。配信元は断った記録を作る | 警告 |
 | E04 | 送り元のオリジンが違う | データを変える端末の API で `Origin` が NEXUS のオリジンと違うか無い（BD-10 T17） | `ORIGIN_DENIED` | 403 `forbidden_origin` と MSG-019 | 止める | 警告 |
 | E05 | 対象が無い | 内容 ID、会話 ID、発言 ID、日付、端末の名前、配信元で、行が見つからない | `NOT_FOUND` | `getArticle` は MSG-002。`getResearchReport` と `markApproachSeen` は MSG-048（CR-020、CR-024）。英語の教材と会話と発言は MSG-019。`createConversation` は対象の無い会話にして MSG-011。IF-003 は MSG-035 か MSG-036（DD-02 FN-013）。管理のコマンドは MSG-042 | 止める | 情報 |
-| E06 | 状態が合わない | DD-05 3章の条件付き更新で更新した行が 0（許されない遷移、同時の操作）。同じ会話に作成中の応答がある | `STATE_CONFLICT` | `postQuestion` は 409 `reply_in_progress` と作成中の発言。`retryReply`、`stopReply`、`dismissReply`、`setRead`、`setSaved` は 200 と今の状態（BD-02 3章 許されない遷移）。AI Runner は何もしない | 止める（取り消すものが無い） | 情報 |
+| E06 | 状態が合わない | DD-05 3章の条件付き更新で更新した行が 0（許されない遷移、同時の操作）。同じ会話に作成中の応答がある | `STATE_CONFLICT` | `postQuestion` は 409 `reply_in_progress` と作成中の発言。`retryReply`、`stopReply`、`dismissReply`、`setRead`、`setSaved` は 200 と今の状態（BD-02 3章 許されない遷移）。メモの続きの段が違えば 409 `state_conflict` で、端末は MSG-057、配信元は MSG-058（CR-032）。AI Runner は何もしない | 止める（取り消すものが無い） | 情報 |
 | E07 | 業務の規則違反 | ○△× の無い問題か、セットに無い問題番号がある（FN-012）。同じ名前の端末がある（FN-023）。配信元の名前が値に無い（FN-024） | `RULE_VIOLATION` | FN-012 は 400 と MSG-005。管理のコマンドは MSG-043 か MSG-044 と終了コード 1 | 止める | 情報 |
 | E08 | DB が使えない | `node:sqlite` が `SQLITE_BUSY`（5 秒待っても書けない。DD-05 1章）、`SQLITE_FULL`、`SQLITE_IOERR`、`SQLITE_CORRUPT`、`SQLITE_CANTOPEN` を返す | `DB_UNAVAILABLE` | 端末: 500 `internal`。画面は操作ごとの MSG（MSG-003、MSG-007、MSG-019）。配信元: 500 と MSG-045（`postResearchReport` は MSG-046。CR-020）（IF-001）。バッチ: MSG-039 か MSG-041 と終了コード 2 | 止めてトランザクションを戻す | エラー |
 | E09 | AI の時間の上限 | 実行を始めてから 5 分を超えた（NFR-017） | `AI_TIMEOUT` | 4章の送り直しの後も失敗したら、質問は MSG-012、記事の関係の判定はログに MSG-037、ホームに MSG-017 | AI Runner が CLI を止める。4章の自動の送り直し | 警告 |
@@ -104,8 +105,8 @@ updated: 2026-11-28
 | E02 | MSG-034、MSG-049 | BD-02 FN-001・FN-007・FN-025 の大きさが上限を超える、FN-028 の送る前の確かめ | - |
 | E03 | MSG-020、MSG-021、MSG-032 | BD-02 1章、FN-001・FN-007・FN-013・FN-023・FN-025 の鍵の異常、BD-09 MSG-020・MSG-021 | - |
 | E04 | MSG-019 | BD-10 T17 | - |
-| E05 | MSG-002、MSG-011、MSG-019、MSG-035、MSG-036、MSG-042、MSG-047、MSG-048 | BD-02 FN-004・FN-009・FN-013・FN-014・FN-023・FN-026・FN-027 | - |
-| E06 | MSG-014（止めたとき）、なし（今の状態を返す） | BD-02 FN-005・FN-006・FN-015・FN-016 の同時に操作されたとき、BD-02 3章 許されない遷移 | - |
+| E05 | MSG-002、MSG-011、MSG-019、MSG-035、MSG-036、MSG-042、MSG-047、MSG-048、MSG-059 | BD-02 FN-004・FN-009・FN-013・FN-014・FN-023・FN-026・FN-027・FN-046・FN-047 | - |
+| E06 | MSG-014（止めたとき）、なし（今の状態を返す）、MSG-057、MSG-058 | BD-02 FN-005・FN-006・FN-015・FN-016 の同時に操作されたとき、BD-02 3章 許されない遷移、FN-046・FN-047（CR-032） | - |
 | E07 | MSG-005、MSG-043、MSG-044 | BD-02 FN-012・FN-023・FN-024 | - |
 | E08 | MSG-003、MSG-007、MSG-019、MSG-039、MSG-041、MSG-045、MSG-046 | BD-02 FN-001・FN-025（置き換えの途中で失敗）、FN-005・FN-006（変えられなかった）、FN-012（MSG-007）、各一覧の読み込めなかった、BD-02 5.3 | BD-11 M04、BD-11 M05 |
 | E09、E10、E11 | MSG-012、MSG-017、MSG-037 | BD-02 FN-002・FN-015 の異常系、BD-06 IF-004 の例外条件と再送と重複 | BD-11 M02 |

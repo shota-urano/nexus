@@ -5,17 +5,20 @@ import { toDbError } from "../db/errors";
 import { inWriteTransaction } from "../db/transaction";
 import { kindChat } from "../kinds";
 import {
+  conversationExists,
   findCaptureContent,
   insertCaptureRow,
   listPendingCaptureRows,
   markCaptureTaken,
 } from "../repositories/capture";
+import { insertMemoFollowupRow } from "../repositories/memo-followup";
 import type { Clock } from "../shared/clock";
 import { formatDateTime } from "../shared/datetime";
 import { NexusError } from "../shared/errors";
 
 // チャットからの書き残し（DD-01 M37。DD-02 FN-043、FN-044。CR-031）。
-// 書き残しは AI に渡さず、会話（ENT-007、ENT-008）にも入れない（RD-03 R30）。AI の実行の待ち行列（M20）を
+// 書き残しは AI に渡さず、会話の発言（ENT-008）にしない（RD-03 R30）。残した会話は、会話の中に出すために
+// 書き残しの側に持つ（CR-032。Q-113 の答えの変更）。AI に渡す文脈は発言だけから作るので、書き残しは入らない。AI の実行の待ち行列（M20）を
 // 呼ばない。内容の写しは、AI チャットに渡す内容と同じ組み立て（M14 の種類ごとの操作）で DB から作り、
 // 端末が送った文のうち使うのは選んだ語句と文だけにする。
 
@@ -55,11 +58,12 @@ export interface CaptureForSender {
 
 export interface Captures {
   // 書き残しを残す（FN-043）。`/memo` で内容が無ければ RULE_VIOLATION（MSG-054）、
-  // 開いている内容が見つからなければ NOT_FOUND を投げる。
+  // 開いている内容か、残す会話が見つからなければ NOT_FOUND を投げる。
   add(
     kind: CaptureKind,
     text: string,
     target: QuestionTarget | null,
+    conversationId?: number | null,
   ): CaptureSaved;
   // まだ渡していない書き残し（FN-044 手順 1）。
   listPending(): CaptureForSender[];
@@ -95,7 +99,7 @@ export function createCaptures(deps: { db: Database; clock: Clock }): Captures {
   const { db, clock } = deps;
 
   return {
-    add(kind, text, target) {
+    add(kind, text, target, conversationId = null) {
       if (kind === "memo" && target === null) {
         throw new NexusError("RULE_VIOLATION", "内容を開かずに /memo", {
           msg: "MSG-054",
@@ -105,6 +109,12 @@ export function createCaptures(deps: { db: Database; clock: Clock }): Captures {
       const bodyText = text.trim();
       try {
         return inWriteTransaction(db, () => {
+          if (
+            conversationId !== null &&
+            !conversationExists(db, conversationId)
+          ) {
+            throw new NexusError("NOT_FOUND", "書き残しを残す会話が無い");
+          }
           const copy = target === null ? null : copyOf(db, target);
           const captureId = insertCaptureRow(db, {
             kind,
@@ -112,7 +122,10 @@ export function createCaptures(deps: { db: Database; clock: Clock }): Captures {
             contentId: copy?.contentId ?? null,
             contentCopyJson: copy === null ? null : JSON.stringify(copy),
             createdAt,
+            conversationId,
           });
+          // `/memo` は、続き（候補 → 言い直し → 想起と下書き）を候補待ちで作る（DD-02 FN-043 手順 4。CR-032）。
+          if (kind === "memo") insertMemoFollowupRow(db, captureId);
           return {
             captureId,
             kind,

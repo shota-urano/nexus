@@ -10,12 +10,12 @@ import { errorResponse } from "./errors";
 import { readJsonBody, type SenderApiContext, senderApi } from "./sender-api";
 
 // チャットからの書き残しの API（DD-01 M11。DD-02 FN-043、FN-044、DD-04。CR-031）。
-//   `postCapture`         POST `/api/app/captures`        端末。本文 `{ kind, text, target? }`
+//   `postCapture`         POST `/api/app/captures`        端末。本文 `{ kind, text, target?, conversationId? }`
 //   `listCapturesForSender` GET  `/api/captures`          brain-capture（IF-013）。まだ渡していない書き残し
 //   `markCapturesTaken`   POST `/api/captures/taken`      brain-capture（IF-013）。本文 `{ captureIds }`
 // 書き残しは AI に渡さない。AI の待ち行列も会話も触らない（RD-03 R30）。
 // - `postCapture`: 3章 P01 で端末の鍵とオリジンを確かめる。本文の形が違えば 400 と MSG-019。
-//   `/memo` で対象が無ければ 400 と MSG-054。対象の内容が無ければ 404 と MSG-019。失敗は 500 と MSG-056。
+//   `/memo` で対象が無ければ 400 と MSG-054。対象の内容か会話が無ければ 404 と MSG-019（会話は CR-032）。失敗は 500 と MSG-056。
 // - IF-013: 3章 P02 で brain-capture の鍵を確かめる（使う連携 IF-013）。通らなければ 401 と MSG-032。
 //   受け取りの本文の形が違えば 400 と MSG-033。
 
@@ -58,10 +58,18 @@ export function postCapture(
         });
         return errorResponse(400, "bad_request", "MSG-019");
       }
-      const { kind, text, target } = parsed.data;
-      return Response.json(context.captures.add(kind, text, target ?? null), {
-        status: 201,
-      });
+      const { kind, text, target, conversationId } = parsed.data;
+      return Response.json(
+        context.captures.add(
+          kind,
+          text,
+          target ?? null,
+          conversationId ?? null,
+        ),
+        {
+          status: 201,
+        },
+      );
     },
     { target: CAPTURE_TARGET, messages: { 500: "MSG-056" } },
   );

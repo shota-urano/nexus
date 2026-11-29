@@ -10,6 +10,10 @@ import {
   listHomePicks,
 } from "../repositories/home";
 import {
+  countAwaitingRestatement,
+  findOldestWaitingConversationId,
+} from "../repositories/memo-followup";
+import {
   findLatestEssenceForHome,
   hasContentOn,
 } from "../repositories/essence";
@@ -54,6 +58,9 @@ export interface Home {
     unreadCount: number;
   };
   // 本質のカードに出す値（CR-026）。一番新しい本質の教材。無ければ null。
+  // ホームの「メモの続き」に出す、言い直し待ちの数と、押すと開く会話（一番古い言い直し待ち。CR-032）。
+  memoFollowupCount: number;
+  memoFollowupConversationId: number | null;
   essence: {
     contentId: number;
     unitTitle: string;
@@ -91,6 +98,8 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
         const picks = listHomePicks(db, today, HOME_PICKS_LIMIT);
         const researchUnreadCount = countUnreadResearch(db);
         const essence = findLatestEssenceForHome(db);
+        const memoFollowupCount = countAwaitingRestatement(db);
+        const memoFollowupConversationId = findOldestWaitingConversationId(db);
 
         const notices: HomeNotice[] = [];
         if (jstHour(now) >= MISSING_DELIVERY_FROM_HOUR) {
@@ -112,6 +121,8 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
           notices,
           research: { unreadCount: researchUnreadCount },
           essence,
+          memoFollowupCount,
+          memoFollowupConversationId,
         };
       });
     },

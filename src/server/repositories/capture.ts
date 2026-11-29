@@ -13,13 +13,13 @@ export interface CaptureRow {
 
 export function insertCaptureRow(
   db: Database,
-  values: Omit<CaptureRow, "captureId">,
+  values: Omit<CaptureRow, "captureId"> & { conversationId: number | null },
 ): number {
   return Number(
     db
       .prepare(
-        `INSERT INTO capture (kind, body_text, content_id, content_copy_json, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO capture (kind, body_text, content_id, content_copy_json, created_at, conversation_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         values.kind,
@@ -27,6 +27,7 @@ export function insertCaptureRow(
         values.contentId,
         values.contentCopyJson,
         values.createdAt,
+        values.conversationId,
       ).lastInsertRowid,
   );
 }
@@ -85,4 +86,16 @@ export function findCaptureContent(
     title: String(row.title),
     url: (row.source_url as string | null) ?? null,
   };
+}
+
+// 会話があるか（DD-02 FN-043 手順 4。CR-032）。
+export function conversationExists(
+  db: Database,
+  conversationId: number,
+): boolean {
+  return (
+    db
+      .prepare("SELECT 1 AS found FROM conversation WHERE conversation_id = ?")
+      .get(conversationId) !== undefined
+  );
 }
