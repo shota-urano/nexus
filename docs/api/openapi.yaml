@@ -213,6 +213,93 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenOrigin' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/app/essence/sets:
+    get:
+      operationId: listEssenceSets
+      tags: [app]
+      summary: 本質の一覧（FN-031。CR-026）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 本質の教材の一覧（対象日の新しい順）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EssenceSetPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/essence/sets/{contentId}:
+    get:
+      operationId: getEssenceSet
+      tags: [app]
+      summary: 本質の教材（FN-032。CR-026）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      responses:
+        '200':
+          description: 教材と、前に完了した答えと、返った採点。完了の前は問題の answerMd が null
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EssenceSetDetail' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/essence/sets/{contentId}/answer:
+    put:
+      operationId: putEssenceAnswer
+      tags: [app]
+      summary: 本質の答えを残して完了する。○△× は付けない。前の答えは置き換え、返った採点は残す（FN-033。CR-026）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answers]
+              properties:
+                answers:
+                  type: array
+                  minItems: 1
+                  maxItems: 60
+                  items: { $ref: '#/components/schemas/EssenceAnswerItem' }
+      responses:
+        '200':
+          description: 残した答え
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EssenceAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/essence/sets/{contentId}/image:
+    get:
+      operationId: getEssenceImage
+      tags: [app]
+      summary: 本質の4コマの画像（FN-032。CR-026）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      responses:
+        '200':
+          description: 画像の中身
+          content:
+            image/jpeg:
+              schema: { type: string, contentMediaType: image/jpeg }
+            image/png:
+              schema: { type: string, contentMediaType: image/png }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
   /api/app/contents/inbox:
     get:
       operationId: listInbox
@@ -512,13 +599,16 @@ paths:
     post:
       operationId: postEnglishSet
       tags: [sender]
-      summary: 英語のセットを受け取る（IF-002、FN-007）
+      summary: 英語のセットか本質のセット（lane が liberal。CR-026）を受け取る（IF-002、FN-007）
       security: [{ senderKey: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/EnglishSetPayload' }
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/EnglishSetPayload'
+                - $ref: '#/components/schemas/EssenceSetPayload'
       responses:
         '200':
           description: 受け取った（MSG-031）
@@ -538,7 +628,7 @@ paths:
     get:
       operationId: getEnglishSetForSender
       tags: [sender]
-      summary: 英語のセットを読む（IF-003、FN-013）
+      summary: 英語のセットか本質のセット（lane が liberal。CR-026）を読む（IF-003、FN-013）
       security: [{ senderKey: [] }]
       parameters:
         - $ref: '#/components/parameters/SenderDate'
@@ -550,7 +640,9 @@ paths:
             application/json:
               schema:
                 allOf:
-                  - $ref: '#/components/schemas/EnglishSetPayload'
+                  - oneOf:
+                      - $ref: '#/components/schemas/EnglishSetPayload'
+                      - $ref: '#/components/schemas/EssenceSetPayload'
                   - type: object
                     required: [receivedAt]
                     properties:
@@ -558,7 +650,7 @@ paths:
         '400': { $ref: '#/components/responses/SenderBadRequest' }
         '401': { $ref: '#/components/responses/SenderUnauthorized' }
         '404':
-          description: その日付のセットが無い（MSG-036）
+          description: その日付のセットが無い（MSG-036。本質は MSG-053）
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -568,7 +660,7 @@ paths:
     get:
       operationId: getEnglishResult
       tags: [sender]
-      summary: 英語の答えを読む（IF-003、FN-013）
+      summary: 英語か本質（lane が liberal。CR-026）の答えを読む（IF-003、FN-013）
       security: [{ senderKey: [] }]
       parameters:
         - $ref: '#/components/parameters/SenderDate'
@@ -578,14 +670,87 @@ paths:
           description: 最後に完了した答え
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/EnglishResultForSender' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/EnglishResultForSender'
+                  - $ref: '#/components/schemas/EssenceResultForSender'
         '400': { $ref: '#/components/responses/SenderBadRequest' }
         '401': { $ref: '#/components/responses/SenderUnauthorized' }
         '404':
-          description: 答えがまだ無い（MSG-035）か、セットが無い（MSG-036）
+          description: 答えがまだ無い（MSG-035）か、セットが無い（MSG-036。本質は MSG-053）
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/learning/sets/{date}/image:
+    put:
+      operationId: putEssenceImage
+      tags: [sender]
+      summary: 本質の4コマの画像を受け取る（IF-002 3.3、FN-030。CR-026）
+      security: [{ senderKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/SenderDate'
+        - $ref: '#/components/parameters/LaneLiberal'
+      requestBody:
+        required: true
+        description: 画像の中身（2 MiB まで）
+        content:
+          image/jpeg:
+            schema: { type: string, contentMediaType: image/jpeg }
+          image/png:
+            schema: { type: string, contentMediaType: image/png }
+      responses:
+        '200':
+          description: 受け取った
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, receivedAt]
+                properties:
+                  date: { $ref: '#/components/schemas/Date' }
+                  receivedAt: { $ref: '#/components/schemas/DateTime' }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '404':
+          description: その日付の本質のセットが無い（MSG-053）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/learning/sets/{date}/grading:
+    put:
+      operationId: putEssenceGrading
+      tags: [sender]
+      summary: 本質の採点を受け取る（IF-006、FN-029。CR-026）
+      security: [{ senderKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/SenderDate'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EssenceGradingPayload' }
+      responses:
+        '200':
+          description: 受け取った。同じ日付の採点は置き換えた
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, gradedAt]
+                properties:
+                  date: { $ref: '#/components/schemas/Date' }
+                  gradedAt: { $ref: '#/components/schemas/DateTime' }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '404':
+          description: その日付の本質のセットが無い（MSG-053）か、答えが無い（MSG-035）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
         '500': { $ref: '#/components/responses/SenderInternal' }
   /api/research/reports:
     post:
@@ -716,7 +881,14 @@ components:
       name: lane
       in: query
       required: true
-      schema: { type: string, const: en }
+      description: en は英語、liberal は本質（CR-026）
+      schema: { type: string, enum: [en, liberal] }
+    LaneLiberal:
+      name: lane
+      in: query
+      required: true
+      description: 本質（CR-026）
+      schema: { type: string, const: liberal }
   responses:
     BadRequest:
       description: 入力の形が正しくない（MSG は DD-04 3.4）
@@ -778,7 +950,7 @@ components:
       maxLength: 2048
     Kind:
       type: string
-      description: 情報の種類（BD-07 4.2。今は news、english、research。research は CR-020）。種類を足すときに値が増えるので enum にしない（NFR-004。DD-01 M14）
+      description: 情報の種類（BD-07 4.2。今は news、english、research、essence。research は CR-020、essence は CR-026）。種類を足すときに値が増えるので enum にしない（NFR-004。DD-01 M14）
     RelationType: { type: string, enum: [follow_up, background, same_actor, related_topic] }
     ReplyState: { type: string, enum: [writing, done, failed, cancelled] }
     MessageIdText:
@@ -837,8 +1009,19 @@ components:
         nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
     Home:
       type: object
-      required: [newCount, unreadCount, learning, ai, picks, notices, research]
+      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence]
       properties:
+        essence:
+          description: 本質のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
+          oneOf:
+            - type: object
+              required: [contentId, unitTitle, isCompleted, isGraded]
+              properties:
+                contentId: { $ref: '#/components/schemas/Id' }
+                unitTitle: { type: string }
+                isCompleted: { type: boolean }
+                isGraded: { type: boolean }
+            - { type: 'null' }
         research:
           type: object
           required: [unreadCount]
@@ -876,8 +1059,8 @@ components:
               imageUrl: { oneOf: [{ $ref: '#/components/schemas/Url' }, { type: 'null' }] }
         notices:
           type: array
-          description: ホームのカードに出す知らせ（MSG-015、MSG-016、MSG-017）
-          items: { type: string, enum: [MSG-015, MSG-016, MSG-017] }
+          description: ホームのカードに出す知らせ（MSG-015、MSG-016、MSG-017、MSG-052。MSG-052 は CR-026）
+          items: { type: string, enum: [MSG-015, MSG-016, MSG-017, MSG-052] }
     GalaxyNode:
       type: object
       required: [contentId, title, theme, imageUrl, targetDate, isNew, isRead]
@@ -1200,6 +1383,131 @@ components:
               answer: { type: string, maxLength: 500 }
         feeling: { type: string, const: '' }
         completedAt: { $ref: '#/components/schemas/DateTime' }
+    EssenceSetPayload:
+      type: object
+      required: [date, lane, theme, lessonMd, problems]
+      description: 本質のセット（BD-06 IF-002 3.3。CR-026）。全体で 256 KiB まで。届いたものを原文として残す
+      properties:
+        date:
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - { type: string, const: today }
+        lane: { type: string, const: liberal }
+        theme: { type: string, minLength: 1 }
+        source: { type: string, enum: [theme, memo] }
+        lessonMd: { type: string, minLength: 1 }
+        problems:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            type: object
+            required: [no, questionMd, answerMd]
+            properties:
+              no: { type: integer, minimum: 1 }
+              kind: { type: string, const: quiz }
+              questionMd: { type: string, minLength: 1 }
+              answerMd: { type: string, minLength: 1 }
+        closingMd: { oneOf: [{ type: string }, { type: 'null' }] }
+    EssenceResultForSender:
+      type: object
+      required: [date, grades, feeling, completedAt, gradedAt]
+      description: 本質の答え（BD-06 IF-003。CR-026）。grade は sharpen の採点が返っているときだけ
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        grades:
+          type: array
+          items:
+            type: object
+            required: [no, answer]
+            properties:
+              no: { type: integer, minimum: 1 }
+              answer: { type: string, maxLength: 500 }
+              grade: { type: string, enum: [o, d, x] }
+        feeling: { type: string, const: '' }
+        completedAt: { $ref: '#/components/schemas/DateTime' }
+        gradedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    EssenceGradingPayload:
+      type: object
+      required: [lane, grades]
+      description: 本質の採点（BD-06 IF-006 3.2。CR-026）。全体で 64 KiB まで
+      properties:
+        lane: { type: string, const: liberal }
+        grades:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items: { $ref: '#/components/schemas/EssenceGrade' }
+    EssenceGrade:
+      type: object
+      required: [no, grade, feedbackMd]
+      properties:
+        no: { type: integer, minimum: 1 }
+        grade: { type: string, enum: [o, d, x] }
+        feedbackMd: { type: string, maxLength: 4000 }
+    EssenceAnswerItem:
+      type: object
+      additionalProperties: false
+      required: [no, answer]
+      properties:
+        no: { type: integer, minimum: 1 }
+        answer: { type: string, maxLength: 500 }
+    EssenceAnswer:
+      type: object
+      required: [contentId, answers, completedAt]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        answers: { type: array, items: { $ref: '#/components/schemas/EssenceAnswerItem' } }
+        completedAt: { $ref: '#/components/schemas/DateTime' }
+    EssenceGrading:
+      type: object
+      required: [grades, gradedAt]
+      properties:
+        grades: { type: array, items: { $ref: '#/components/schemas/EssenceGrade' } }
+        gradedAt: { $ref: '#/components/schemas/DateTime' }
+    EssenceSetSummary:
+      type: object
+      required: [contentId, unitTitle, targetDate, receivedAt, isNew, isRead, isSaved, isCompleted, isGraded]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        unitTitle: { type: string }
+        targetDate: { $ref: '#/components/schemas/Date' }
+        receivedAt: { $ref: '#/components/schemas/DateTime' }
+        isNew: { type: boolean }
+        isRead: { type: boolean }
+        isSaved: { type: boolean }
+        isCompleted: { type: boolean }
+        isGraded: { type: boolean }
+    EssenceSetPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/EssenceSetSummary' } }
+        nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
+    EssenceSetDetail:
+      type: object
+      required: [contentId, unitTitle, targetDate, lessonMd, problems, closingMd, hasImage, state, lastAnswer, grading]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        unitTitle: { type: string }
+        targetDate: { $ref: '#/components/schemas/Date' }
+        lessonMd: { type: string }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [no, questionMd, answerMd]
+            properties:
+              no: { type: integer, minimum: 1 }
+              questionMd: { type: string, minLength: 1 }
+              answerMd:
+                description: 答えの例と採点の観点。完了の前は null（DD-02 FN-032）
+                oneOf: [{ type: string, minLength: 1 }, { type: 'null' }]
+        closingMd: { oneOf: [{ type: string }, { type: 'null' }] }
+        hasImage: { type: boolean }
+        state: { $ref: '#/components/schemas/ContentState' }
+        lastAnswer: { oneOf: [{ $ref: '#/components/schemas/EssenceAnswer' }, { type: 'null' }] }
+        grading: { oneOf: [{ $ref: '#/components/schemas/EssenceGrading' }, { type: 'null' }] }
     ResearchStatus: { type: string, enum: [active, ended], description: 課題の状態（BD-07 4.2。CR-020） }
     ApproachMark: { type: string, enum: [added, more_sources, disputed], description: 方法の印（BD-07 4.2。CR-020） }
     ResearchStepStatus: { type: string, enum: [done, doing, current, todo], description: 段の状態（BD-07 4.2。CR-024） }

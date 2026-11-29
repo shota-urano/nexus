@@ -2,8 +2,8 @@
 id: DD-03
 name: DB 物理設計書
 phase: 詳細設計
-version: 1.2
-updated: 2026-11-28
+version: 1.3
+updated: 2026-11-29
 ---
 
 # DD-03 DB 物理設計書（NEXUS）
@@ -15,6 +15,7 @@ updated: 2026-11-28
 - 1.0: 詳細設計の完了判定（X-05 PG03。2026-11-25 RD-01 SH01。進める）で承認した。
 - 1.1: X-04 CR-020（2026-11-27 RD-01 SH01 が承認）で、`research_topic`（ENT-014）と `research_report`（ENT-015）と索引を足し、`delivery` と `sender_key` の `sender` の検査制約に `brain-research` を足した。外部キーの検査を止めて当てるマイグレーションの決まりと、`0002-research-report.sql` の中身を5章に足した（Q-088、Q-090、Q-096 の答え）。
 - 1.2: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、`research_report` の方法の件数の検査制約を外して `steps_json` と `step_changes_md` を足し、ENT-006 の確かめた方法の `research_approach_seen` を足した。マイグレーション `0003-research-roadmap.sql` を足した（Q-098〜Q-101 の答え）。
+- 1.3: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、`essence_set`（ENT-016。4コマの画像の列を含む）と `essence_answer`（ENT-017。返った採点の列を含む）と索引 `content_essence_date_uq` を足した。マイグレーション `0004-essence.sql` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -54,7 +55,9 @@ updated: 2026-11-28
 | `research_topic` | ENT-014 研究課題（CR-020） | なし | BD-07 2章 ENT-014 |
 | `research_report` | ENT-015 週報（CR-020） | なし | BD-07 2章 ENT-015 |
 | `research_approach_seen` | ENT-006 内容の状態の「確かめた方法」（CR-024） | 内容の状態の中の並びを、方法ごとの1行に分けた。方法の番号の重なりと「足すだけ」を制約で守り、週報の置き換えで消えないようにするため。`content_state` は種類によらない表なので、週報だけの列を足さない（NFR-004） | 週報1件に、今週足した方法の数まで（週に数件） |
-| `search_index` | 物理のみ（ENT-001、ENT-002、ENT-003、ENT-015 の検索の写し） | FN-018 の検索（大文字と小文字、全角と半角を区別せず、空白で区切った言葉を全て含む。Q-081 の答え）を、NFR-001 の時間に収めるため。FTS5 の仮想のテーブルにする（3章） | `content` と同じ数 |
+| `essence_set` | ENT-016 本質のセット（CR-026） | 4コマの画像を、別の表にせず同じ行の列（種類、中身の BLOB、受け取った日時）に持たせた。画像はセット1つに1枚までで、セットの無い日付の画像は受け取らない（BD-02 FN-030）ため | 約365件／年 |
+| `essence_answer` | ENT-017 本質の答え（CR-026） | なし | 約365件／年 |
+| `search_index` | 物理のみ（ENT-001、ENT-002、ENT-003、ENT-015、ENT-016 の検索の写し） | FN-018 の検索（大文字と小文字、全角と半角を区別せず、空白で区切った言葉を全て含む。Q-081 の答え）を、NFR-001 の時間に収めるため。FTS5 の仮想のテーブルにする（3章） | `content` と同じ数 |
 | `schema_migration` | 物理のみ | 当てたマイグレーションを残すため（5章） | マイグレーションの数 |
 | `job_lock` | 物理のみ | 定期ジョブの多重起動を防ぐ印（DD-05 4章。RV16-03） | 動いているジョブの数（0〜2 行） |
 
@@ -93,6 +96,30 @@ updated: 2026-11-28
 | `problems_json` | 問題の一覧 | TEXT | 不可 | なし | JSON の検査（1章）。検査制約 JSON の配列で、1〜60件 |
 | `reading_json` | 読む教材 | TEXT | 可 | なし | 空でなければ JSON の検査 |
 | `raw_payload_json` | 届いたセットの原文 | TEXT | 不可 | なし | JSON の検査 |
+
+#### `essence_set`（ENT-016。CR-026）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `content_id` | 内容ID | INTEGER | 不可 | なし | 主キー。外部キー `content`。削除と更新は拒否する |
+| `unit_title` | 単元の名前 | TEXT | 不可 | なし | 検査制約 空でない |
+| `lesson_body_md` | レッスン | TEXT | 不可 | なし | 検査制約 空でない |
+| `closing_md` | 締めの一言 | TEXT | 可 | なし | なし |
+| `problems_json` | 問題の一覧 | TEXT | 不可 | なし | JSON の検査（1章）。検査制約 JSON の配列で、1〜60件 |
+| `raw_payload_json` | 届いたセットの原文 | TEXT | 不可 | なし | JSON の検査 |
+| `image_media_type` | 4コマの画像の種類 | TEXT | 可 | なし | 検査制約 `image/jpeg` か `image/png` |
+| `image_data` | 4コマの画像の中身 | BLOB | 可 | なし | 検査制約 2,097,152 バイトまで |
+| `image_received_at` | 4コマの画像を受け取った日時 | TEXT | 可 | なし | 日時の検査。検査制約 画像の3つの列は全て空か全て空でない |
+
+#### `essence_answer`（ENT-017。CR-026）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `content_id` | 内容ID | INTEGER | 不可 | なし | 主キー。外部キー `essence_set`。削除と更新は拒否する |
+| `answers_json` | 答えの一覧 | TEXT | 不可 | なし | JSON の検査。検査制約 JSON の配列 |
+| `completed_at` | 完了した日時 | TEXT | 不可 | なし | 日時の検査 |
+| `grading_json` | 返った採点 | TEXT | 可 | なし | 空でなければ JSON の検査と、JSON の配列 |
+| `graded_at` | 採点した日時 | TEXT | 可 | なし | 日時の検査。検査制約 `grading_json` と `graded_at` は両方空か両方空でない |
 
 #### `article_relation`（ENT-004）
 
@@ -301,6 +328,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 |---|---|---|---|---|
 | 主キー | 2.2 の各テーブル | 2.2 の主キー | 一意 | - |
 | `content_english_date_uq` | `content` | `kind`、`target_date`（`kind` が `english` の行だけの部分の索引） | 一意 | BD-07 ENT-001 の一意（英語は種類と対象日で1つ）。FN-007 の置き換え |
+| `content_essence_date_uq` | `content` | `kind`、`target_date`（`kind` が `essence` の行だけの部分の索引） | 一意 | BD-07 ENT-001 の一意（本質は種類と対象日で1つ）。FN-007 の置き換え、FN-013、FN-029、FN-030 の日付で引く（CR-026） |
 | `content_kind_date_ix` | `content` | `kind`、`target_date` | - | FN-002（7日前までの記事）、FN-003（日付の図）、FN-008（教材の一覧） |
 | `content_received_ix` | `content` | `received_at` | - | FN-017、FN-018 の新しい順の並び、FN-020 |
 | `content_delivery_ix` | `content` | `delivery_id` | - | FN-022（受け取りの記録ID を空にする） |
@@ -354,12 +382,14 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `research_topic` | 年に十数件 | 約0.3 KB | 1 MB 未満 | BD-07 2章 ENT-014（CR-020） |
 | `research_report` | 年に最大 約160 | 最大 256 KiB（ふだんは約30 KB と置いた。確かめていない見積り） | 最大 約40 MB（ふだんは約5 MB） | BD-07 2章 ENT-015、BD-06 IF-005（CR-020） |
 | `research_approach_seen` | 年に最大 約500（課題3個で週に数件） | 約0.1 KB | 1 MB 未満 | BD-07 2章 ENT-006（CR-024） |
+| `essence_set` | 約365 | 約30 KB と、4コマの画像の約270 KB（新規レッスンの日だけ。週に4日） | 約70 MB | BD-07 2章 ENT-016（CR-026）。画像は2026-11-28 の JPEG で見積った |
+| `essence_answer` | 約365 | 約3 KB | 約1 MB | 1〜3問の答えと返しの文 |
 | `search_index` | 最大 約18,000 | 元の文の約3.7倍 | 最大 約150 MB | 元の文は `article` と `english_set` の文で約40 MB。倍率は、日本語と英語の混じった文 2,000件（約2.9 MB）を trigram で入れて測った（2026-11-24。DB は約10.9 MB で約3.7倍） |
 | 索引（主キー以外） | - | - | 約10 MB | 上の表の合計の数%と置いた |
 
 全体の容量と余裕:
 
-- 全体: 1年に最大で約390 MB 増える（ふだんの1日10件なら約250 MB）。BD-01 7章の約200 MB と検索の索引の「数倍」を合わせた見積りと食い違わない。
+- 全体: 1年に最大で約390 MB 増える（ふだんの1日10件なら約250 MB）。CR-026 の本質で約70 MB を足し、最大で約460 MB になる。BD-01 7章の約200 MB と検索の索引の「数倍」を合わせた見積りと食い違わない。
 - 余裕: 5年で約2 GB、バックアップ7日分（BD-02 5.3）で約14 GB。2026-11-23 の Mac mini の空き約400 GB（BD-01 7章）と別のディスクに対し、見込みの2倍の余裕を見ても足りる。DD-09 のストレージのパラメータは、この表を根拠にする。
 
 ## 5. スキーマの変更の手順（マイグレーション）
@@ -374,7 +404,8 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0002-research-report.sql` の中身（CR-020） | (1) `delivery` と `sender_key` を、`sender` の検査制約に `brain-research` を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える。索引 `delivery_date_ix`、`delivery_received_ix` も作り直す）。(2) `research_topic`、`research_report` と、3章の索引を作る。既存の行の値は変えない。件数は `delivery` が最大で約730件、`sender_key` が2件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
 | 戻すとき | 戻すためのファイルは書かない。変える前に取ったバックアップを OP07 で戻す（利用者が1人で、戻す時点のデータの差を本人が判断できるため） |
 | `0003-research-roadmap.sql` の中身（CR-024） | 1行目に `-- nexus:foreign-keys-off` と書く。(1) `research_report` を、`approaches_json` の件数の検査制約を外し、`steps_json` と `step_changes_md`（どちらも空を許す）を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える。索引 `research_report_week_uq` も作り直す）。写した行の `steps_json` と `step_changes_md` は空にする。(2) `research_approach_seen` を作る。件数は `research_report` が数十件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
-| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
+| `0004-essence.sql` の中身（CR-026） | `essence_set`、`essence_answer` と、3章の索引 `content_essence_date_uq` を作る。既存の表は変えないので、外部キーの検査は止めない |
+| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応
 

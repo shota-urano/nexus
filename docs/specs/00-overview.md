@@ -4,7 +4,7 @@
 
 ## 1. プロダクト概要
 
-NEXUS は、AI（brain-harness、sharpen）から届くニュースと英語の教材と調査の週報（CR-020）を、本人1人が iPad と Android で読み、探し、AI に質問する PWA である（RD-01）。本人の Mac mini で動き、Tailscale の中だけから使う（BD-01）。
+NEXUS は、AI（brain-harness、sharpen）から届くニュースと英語の教材と調査の週報（CR-020）と本質の教材（CR-026）を、本人1人が iPad と Android で読み、探し、AI に質問する PWA である（RD-01）。本人の Mac mini で動き、Tailscale の中だけから使う（BD-01）。
 
 ## 2. システム全体像
 
@@ -13,7 +13,7 @@ flowchart LR
   PWA[画面 PWA<br/>06・07・08・09・10・11] -- HTTPS --> TS[Tailscale Serve<br/>13]
   TS --> WEB[Web サーバ<br/>03・05・07〜11]
   BH[brain-harness] -- IF-001 --> WEB
-  SP[sharpen] -- IF-002・IF-003 --> WEB
+  SP[sharpen] -- IF-002・IF-003・IF-006 --> WEB
   BR[brain-harness の研究ループ] -- IF-005 送信のコマンド 05 --> WEB
   WEB --> DB[(DB<br/>01・02)]
   RUN[AI Runner<br/>04・10] --> DB
@@ -40,6 +40,7 @@ flowchart LR
 | 12 | [`12-batch.md`](./12-batch.md) | 定期ジョブの入口（M27）、BAT-001（FN-021）、BAT-002（FN-022） | Backend | 05 |
 | 13 | [`13-release.md`](./13-release.md) | launchd と CLI の設定の雛形、運用の手順書、契約のテスト、総合テスト、受入テスト、配信元の改修 | Backend、（人間） | 11、12 |
 | 14 | [`14-research.md`](./14-research.md) | 研究課題の一覧（FN-026）と週報（FN-027）の API と画面（SCR-010、SCR-011）、ホームの Research のセグメント（SCR-001）、道 `/research`（CR-023 で 06 から移した）。CR-020。道のり（段と方法の木）と NEW の確かめ（`markApproachSeen`）は CR-024 | Frontend | 05、07、10、11 |
+| 15 | [`15-essence.md`](./15-essence.md) | 本質（sharpen の教養レーン）の受け取り（IF-002 の lane=liberal と4コマの画像）、sharpen が読む答え（IF-003）、採点の受け取り（IF-006）、本質の一覧と学習の API と画面（SCR-012、SCR-013）、ホームの本質のセグメント（SCR-001）。CR-026 | Backend、Frontend | 05、07、10、11 |
 
 - 「前提」は、先に終わっている必要がある仕様書の番号である（DD-11 1章）。
 
