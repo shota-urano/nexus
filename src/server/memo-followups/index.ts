@@ -1,4 +1,6 @@
+import type { CaptureKind } from "../../contracts/capture";
 import type {
+  ConversationCapture,
   MemoFollowup,
   MemoFollowupState,
   MemoRecall,
@@ -7,10 +9,11 @@ import type {
 import type { Database } from "../db/connection";
 import { toDbError } from "../db/errors";
 import { inReadTransaction, inWriteTransaction } from "../db/transaction";
+import { conversationExists } from "../repositories/capture";
 import {
   findMemoFollowupRow,
+  listConversationCaptureRows,
   listPendingRestatementRows,
-  listVisibleMemoFollowupRows,
   markRestatementTaken,
   type MemoFollowupRow,
   updateCandidates,
@@ -22,17 +25,13 @@ import { formatDateTime } from "../shared/datetime";
 import { NexusError } from "../shared/errors";
 
 // メモの続き（DD-01 M38。DD-02 FN-045〜FN-048。CR-032）。
-// AI を動かすのは brain-harness（`/memo` の M3、M5、M6）で、ここは受け取って見せ、本人の言い直しを渡すだけ。
+// AI を動かすのは brain-harness（`/memo` の M3、M5、M6）で、ここは受け取って会話の中に見せ、本人の言い直しを渡すだけ。
 // 本人の言い直しは AI に渡さず、言い換えない（前後の空白だけを除く）。AI の待ち行列（M20）を呼ばない。
 
-// 完了したものを Inbox に出す日数（Q-117 の AI の案）。
-export const DONE_VISIBLE_DAYS = 7;
-// Inbox に出す数の上限。
-export const MEMO_FOLLOWUPS_LIMIT = 50;
+// 会話の中に出す書き残しの数の上限（1つの会話で足りる数）。
+export const CONVERSATION_CAPTURES_LIMIT = 200;
 // 一度に渡す言い直しの数。
 export const RESTATEMENTS_PER_READ = 100;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 // `openapi.yaml` の `MemoRestatementForSender`。
 export interface MemoRestatementForSender {
@@ -53,7 +52,8 @@ export type SenderOutcome =
     };
 
 export interface MemoFollowups {
-  list(): MemoFollowup[];
+  // 会話の中の書き残しとメモの続き（FN-045）。会話が無ければ NOT_FOUND を投げる。
+  listForConversation(conversationId: number): ConversationCapture[];
   // 言い直し（FN-046）。無ければ NOT_FOUND、段が違えば STATE_CONFLICT（MSG-057）を投げる。
   restate(captureId: number, body: PutRestatementBody): MemoFollowup;
   putCandidates(captureId: number, candidates: string[]): SenderOutcome;
@@ -66,7 +66,7 @@ export interface MemoFollowups {
   ): SenderOutcome;
 }
 
-function titleOf(row: MemoFollowupRow): string | null {
+function titleOf(row: { contentCopyJson: string | null }): string | null {
   if (row.contentCopyJson === null) return null;
   const copy = JSON.parse(row.contentCopyJson) as { title?: string };
   return copy.title ?? null;
@@ -110,16 +110,25 @@ export function createMemoFollowups(deps: {
   };
 
   return {
-    list() {
-      const since = formatDateTime(
-        new Date(clock.now().getTime() - DONE_VISIBLE_DAYS * DAY_MS),
-      );
+    listForConversation(conversationId) {
       try {
-        return inReadTransaction(db, () =>
-          listVisibleMemoFollowupRows(db, since, MEMO_FOLLOWUPS_LIMIT).map(
-            toFollowup,
-          ),
-        );
+        return inReadTransaction(db, () => {
+          if (!conversationExists(db, conversationId)) {
+            throw new NexusError("NOT_FOUND", "会話が無い");
+          }
+          return listConversationCaptureRows(
+            db,
+            conversationId,
+            CONVERSATION_CAPTURES_LIMIT,
+          ).map((row) => ({
+            captureId: row.captureId,
+            kind: row.kind as CaptureKind,
+            text: row.bodyText,
+            createdAt: row.createdAt,
+            contentTitle: titleOf(row),
+            followup: row.followup === null ? null : toFollowup(row.followup),
+          }));
+        });
       } catch (error) {
         throw toDbError(error);
       }

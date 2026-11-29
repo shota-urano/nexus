@@ -36,8 +36,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let captureStatus = 201;
+// 残した書き残し（会話の書き残しを読む口が返す。CR-032）。
+let stored: unknown[] = [];
 
 function stub(target: QuestionTarget | null): void {
+  stored = [];
   fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -54,6 +57,9 @@ function stub(target: QuestionTarget | null): void {
     if (method === "GET" && url === "/api/app/conversations/1") {
       return jsonResponse({ conversation: conversation(target), messages: [] });
     }
+    if (method === "GET" && url === "/api/app/conversations/1/captures") {
+      return jsonResponse({ items: stored });
+    }
     if (method === "POST" && url === "/api/app/captures") {
       if (captureStatus !== 201) return jsonResponse({}, captureStatus);
       const body = JSON.parse(String(init?.body)) as {
@@ -61,16 +67,15 @@ function stub(target: QuestionTarget | null): void {
         text: string;
         target?: QuestionTarget;
       };
-      return jsonResponse(
-        {
-          captureId: 1,
-          kind: body.kind,
-          text: body.text,
-          createdAt: "2026-11-24T06:00:00.000+09:00",
-          contentTitle: body.target === undefined ? null : "記事の見出し",
-        },
-        201,
-      );
+      const saved = {
+        captureId: stored.length + 1,
+        kind: body.kind,
+        text: body.text,
+        createdAt: "2026-11-24T06:00:00.000+09:00",
+        contentTitle: body.target === undefined ? null : "記事の見出し",
+      };
+      stored.push({ ...saved, followup: null });
+      return jsonResponse(saved, 201);
     }
     return jsonResponse({}, 500);
   });
@@ -144,6 +149,7 @@ describe("TC170 AI チャットの書き残し（SCR-006-O05、O06、A08、A09�
       kind: "memo",
       text: "すごく分かりやすい",
       target: TARGET,
+      conversationId: 1,
     });
     expect(calls("POST", "/api/app/conversations/1/questions")).toHaveLength(0);
   });

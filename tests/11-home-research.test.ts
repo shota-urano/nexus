@@ -351,6 +351,7 @@ describe("TC102 openapi.yaml の Home に research（必須）がある（DD-04 
       notices: [],
       essence: null,
       memoFollowupCount: 0,
+      memoFollowupConversationId: null,
     };
     expect(validate(body)).toBe(false);
     expect(validate({ ...body, research: { unreadCount: -1 } })).toBe(false);

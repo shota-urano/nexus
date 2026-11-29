@@ -1,5 +1,13 @@
--- 0006: メモの続き（CR-032。ENT-024）のための表と索引（DD-03 2.2、3章、5章）。
--- 既存の `/memo` の書き残しには、候補待ちのメモの続きを作る（件数は数件で、1秒未満の見込み）。
+-- 0006: メモの続き（CR-032。ENT-024）のための表と索引、書き残しを残した会話（DD-03 2.2、3章、5章）。
+-- 既存の `/memo` の書き残しには、候補待ちのメモの続きを作る。既存の書き残しの会話は空のまま
+-- （件数は数件で、1秒未満の見込み）。
+
+-- ENT-023 書き残しに、残した会話を足す（会話の中に出すため。AI に渡す文脈には入れない。Q-117、Q-113 の答えの変更）
+ALTER TABLE capture ADD COLUMN conversation_id INTEGER
+  REFERENCES conversation (conversation_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+CREATE INDEX capture_conversation_ix ON capture (conversation_id)
+  WHERE conversation_id IS NOT NULL;
 
 -- ENT-024 メモの続き
 CREATE TABLE memo_followup (

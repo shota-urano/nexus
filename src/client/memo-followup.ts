@@ -1,24 +1,30 @@
 import {
+  type ConversationCapture,
+  conversationCaptureListSchema,
   type MemoFollowup,
   type PutRestatementBody,
-  memoFollowupListSchema,
   memoFollowupSchema,
 } from "../contracts/memo-followup";
 import { deviceFetch } from "./device-api";
 
-// 通信層 M09（DD-01 1.1）。メモの続きの端末の API（DD-04 `listMemoFollowups`、`putMemoRestatement`。CR-032）。
+// 通信層 M09（DD-01 1.1）。メモの続きの端末の API（DD-04 `listConversationCaptures`、`putMemoRestatement`。CR-032）。
 
-export type MemoFollowupListResult =
-  | { status: "ok"; value: MemoFollowup[] }
+export type ConversationCapturesResult =
+  | { status: "ok"; value: ConversationCapture[] }
   | { status: "unauthorized" }
   | { status: "failed" };
 
-export async function fetchMemoFollowups(
+// 会話の中の書き残しとメモの続き（`listConversationCaptures`。FN-045）。
+export async function fetchConversationCaptures(
+  conversationId: number,
   signal?: AbortSignal,
-): Promise<MemoFollowupListResult> {
+): Promise<ConversationCapturesResult> {
   let response: Response;
   try {
-    response = await deviceFetch("/api/app/memo-followups", { signal });
+    response = await deviceFetch(
+      `/api/app/conversations/${conversationId}/captures`,
+      { signal },
+    );
   } catch (error) {
     if (signal?.aborted) throw error;
     return { status: "failed" };
@@ -26,7 +32,9 @@ export async function fetchMemoFollowups(
   if (response.status === 401) return { status: "unauthorized" };
   if (!response.ok) return { status: "failed" };
   try {
-    const parsed = memoFollowupListSchema.safeParse(await response.json());
+    const parsed = conversationCaptureListSchema.safeParse(
+      await response.json(),
+    );
     return parsed.success
       ? { status: "ok", value: parsed.data.items }
       : { status: "failed" };

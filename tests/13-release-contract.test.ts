@@ -232,7 +232,8 @@ async function loadRoutes() {
     capturesForSender: await import("../src/app/api/captures/route"),
     capturesTaken: await import("../src/app/api/captures/taken/route"),
     // メモの続き（CR-032）。
-    memoFollowups: await import("../src/app/api/app/memo-followups/route"),
+    conversationCaptures:
+      await import("../src/app/api/app/conversations/[conversationId]/captures/route"),
     memoRestatement:
       await import("../src/app/api/app/memo-followups/[captureId]/restatement/route"),
     memoCandidates:
@@ -556,6 +557,10 @@ function seedD1(db: Database, logDir: string): Seed {
       owner(conversationId),
     );
   const C1 = conversation();
+  // メモの続きは C1 に残した書き残し（CR-032）。
+  db.prepare("UPDATE capture SET conversation_id = ? WHERE kind = 'memo'").run(
+    C1,
+  );
   // 409 の前提: 作成中の応答がある会話。
   const C2 = conversation();
   ai(C2, "writing", "");
@@ -1524,6 +1529,7 @@ const CASES: Record<string, OperationCases> = {
         kind: "memo",
         text: "分かりやすい",
         target: { kind: "article", contentId: s.seed.A1 },
+        conversationId: s.seed.C1,
       });
       return [
         {
@@ -1621,23 +1627,39 @@ const CASES: Record<string, OperationCases> = {
     })(),
   },
   // ---- メモの続き（CR-032） ----
-  listMemoFollowups: {
+  listConversationCaptures: {
     failure: "afterDeviceKey",
     cases: [
       {
         status: 200,
-        label: "メモの続き",
+        label: "C1 の書き残しとメモの続き",
         call: (s) =>
-          s.routes.memoFollowups.GET(
-            request(s, "GET", "/api/app/memo-followups"),
+          s.routes.conversationCaptures.GET(
+            request(s, "GET", `/api/app/conversations/${s.seed.C1}/captures`),
+            params({ conversationId: String(s.seed.C1) }),
           ),
       },
       {
         status: 401,
         label: "鍵なし",
         call: (s) =>
-          s.routes.memoFollowups.GET(
-            request(s, "GET", "/api/app/memo-followups", NO_COOKIE),
+          s.routes.conversationCaptures.GET(
+            request(
+              s,
+              "GET",
+              `/api/app/conversations/${s.seed.C1}/captures`,
+              NO_COOKIE,
+            ),
+            params({ conversationId: String(s.seed.C1) }),
+          ),
+      },
+      {
+        status: 404,
+        label: "無い会話",
+        call: (s) =>
+          s.routes.conversationCaptures.GET(
+            request(s, "GET", `/api/app/conversations/${MISSING_ID}/captures`),
+            params({ conversationId: String(MISSING_ID) }),
           ),
       },
     ],

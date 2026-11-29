@@ -10,13 +10,14 @@ import type {
 } from "../../../server/memo-followups";
 import { logLevelOf } from "../../../server/shared/errors";
 import type { Logger } from "../../../server/shared/logger";
+import type { ConversationRouteContext } from "./conversation";
 import { type DeviceApiContext, deviceApi } from "./device-api";
 import { errorResponse } from "./errors";
 import { readJsonBody, type SenderApiContext, senderApi } from "./sender-api";
 
 // メモの続きの API（DD-01 M11。DD-02 FN-045〜FN-048、DD-04。CR-032）。
 // 端末:
-//   `listMemoFollowups`  GET `/api/app/memo-followups`
+//   `listConversationCaptures` GET `/api/app/conversations/{conversationId}/captures`  会話の中の書き残しとメモの続き
 //   `putMemoRestatement` PUT `/api/app/memo-followups/{captureId}/restatement`  本文 `{ text }` か `{ noConcept: true }`
 // 配信元 brain-capture（IF-014）:
 //   `putMemoCandidates`          PUT  `/api/captures/{captureId}/candidates`
@@ -52,15 +53,35 @@ async function readCaptureId(
   return Number.isSafeInteger(value) ? value : null;
 }
 
-export function listMemoFollowups(
+export function listConversationCaptures(
   context: MemoFollowupApiContext,
-): (request: Request) => Promise<Response> {
-  const handle = deviceApi(
+): (
+  request: Request,
+  routeContext: ConversationRouteContext,
+) => Promise<Response> {
+  const target = "FN-045";
+  const { logger } = context.deviceApi;
+  return deviceApi<ConversationRouteContext>(
     context.deviceApi,
-    () => Response.json({ items: context.memoFollowups.list() }),
-    { target: "FN-045" },
+    async (_request, { requestId }, routeContext) => {
+      const { conversationId: text } = await routeContext.params;
+      const value = Number(text);
+      if (!ID_PATTERN.test(text) || !Number.isSafeInteger(value)) {
+        logger.log({
+          level: logLevelOf("NOT_FOUND"),
+          code: "NOT_FOUND",
+          msg: "MSG-019",
+          target,
+          requestId,
+        });
+        return errorResponse(404, "not_found", "MSG-019");
+      }
+      return Response.json({
+        items: context.memoFollowups.listForConversation(value),
+      });
+    },
+    { target },
   );
-  return (request) => handle(request, undefined);
 }
 
 export function putMemoRestatement(

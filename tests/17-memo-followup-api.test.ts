@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDeviceApiContext } from "../src/app/api/_entry/device-api";
 import {
-  listMemoFollowups,
+  listConversationCaptures,
   listMemoRestatements,
   markMemoRestatementsTaken,
   putMemoCandidates,
@@ -25,7 +25,7 @@ import { NOW, insertD1News, migrate } from "./fixtures/news";
 
 // 17-memo-followup の実装単位1: メモの続き（CR-032）。
 // `/memo` で候補待ちを作る（FN-043）、候補と想起の受信（FN-047）、言い直し（FN-046）、
-// 言い直しの提供（FN-048）、表示（FN-045）、ホームの数（FN-020）、下書きを消す（FN-022）。
+// 言い直しの提供（FN-048）、会話の中の表示（FN-045）、ホームの数と会話（FN-020）、下書きを消す（FN-022）。
 // 受け入れ基準は DD-10 TC171〜TC174。
 
 const ORIGIN = "http://localhost:48401";
@@ -37,6 +37,7 @@ let K1: string;
 let KC: string;
 let KB: string;
 let A1: number;
+let CONV: number;
 const clock = createFakeClock(NOW);
 
 beforeEach(() => {
@@ -48,6 +49,7 @@ beforeEach(() => {
   const keys = createSenderKeys({ db, clock });
   KC = keys.issue("brain-capture").key;
   KB = keys.issue("brain-harness").key;
+  CONV = conversationOf(A1);
   K1 = createSecret();
   db.prepare(
     "INSERT INTO device (device_name, device_key_hash, registered_at, last_used_at) VALUES ('ipad', ?, ?, ?)",
@@ -63,11 +65,25 @@ const logger = () =>
   createLogger({ process: "web", clock, dir: join(dir, "logs") });
 const followups = () => createMemoFollowups({ db, clock });
 
-function memo(text = "一言"): number {
-  return createCaptures({ db, clock }).add("memo", text, {
-    kind: "article",
-    contentId: A1,
-  }).captureId;
+function conversationOf(contentId: number | null): number {
+  const target =
+    contentId === null ? null : JSON.stringify({ kind: "article", contentId });
+  return Number(
+    db
+      .prepare(
+        "INSERT INTO conversation (target_content_id, question_target_json, started_at, last_spoken_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(contentId, target, NOW, NOW).lastInsertRowid,
+  );
+}
+
+function memo(text = "一言", conversationId: number | null = CONV): number {
+  return createCaptures({ db, clock }).add(
+    "memo",
+    text,
+    { kind: "article", contentId: A1 },
+    conversationId,
+  ).captureId;
 }
 
 async function body(response: Response) {
@@ -95,13 +111,25 @@ const senderContext = () => ({
   memoFollowups: followups(),
 });
 
-async function list() {
-  const response = await listMemoFollowups(deviceContext())(
-    new Request(`${ORIGIN}/api/app/memo-followups`, {
+async function listIn(conversationId: number | string) {
+  const response = await listConversationCaptures(deviceContext())(
+    new Request(`${ORIGIN}/api/app/conversations/${conversationId}/captures`, {
       headers: { cookie: `nexus_device=${K1}` },
     }),
+    { params: Promise.resolve({ conversationId: String(conversationId) }) },
   );
-  return (await response.json()) as { items: Record<string, unknown>[] };
+  return {
+    status: response.status,
+    items: ((await response.json()) as { items?: Record<string, unknown>[] })
+      .items,
+  };
+}
+
+// 会話の中の書き残しのメモの続き。
+async function list() {
+  return ((await listIn(CONV)).items ?? []).map(
+    (item) => item.followup as Record<string, unknown>,
+  );
 }
 
 async function restate(captureId: number, payload: unknown) {
@@ -177,7 +205,7 @@ const count = (sql: string) =>
 describe("TC171 メモの続きを一通り進める（FN-043、FN-045〜FN-048。RD-03 R34〜R36）", () => {
   it("/memo で候補待ちができ、候補 → 言い直し → 受け取り → 想起と下書き で完了する。AI の実行は増えない", async () => {
     const id = memo("満足化が分かりやすい");
-    expect((await list()).items[0]).toMatchObject({
+    expect((await list())[0]).toMatchObject({
       captureId: id,
       memoText: "満足化が分かりやすい",
       state: "awaiting_candidates",
@@ -236,12 +264,14 @@ describe("TC171 メモの続きを一通り進める（FN-043、FN-045〜FN-048�
       captureId: id,
       state: "done",
     });
-    expect((await list()).items[0]).toMatchObject({
+    expect((await list())[0]).toMatchObject({
       state: "done",
       recalls: recall.recalls,
       draftMd: recall.draftMd,
     });
+    // 発言にも AI の実行にもならない（AI に渡す文脈に入らない。NFR-016）。
     expect(count("SELECT COUNT(*) AS n FROM ai_run")).toBe(0);
+    expect(count("SELECT COUNT(*) AS n FROM message")).toBe(0);
     // 完了の後は受け取らない。
     expect((await send("recall", id, recall)).status).toBe(409);
   });
@@ -292,25 +322,44 @@ describe("TC172 メモの続きの断り（FN-046、FN-047）", () => {
   });
 });
 
-describe("TC173 Inbox の表示とホームの数（FN-045、FN-020。RD-03 R38）", () => {
-  it("完了して7日を過ぎたものは出さず、ホームは言い直し待ちの数を返す", async () => {
+describe("TC173 会話の中の表示とホームの数（FN-045、FN-043、FN-020。RD-03 R38、Q-117 の答え）", () => {
+  it("会話に残した書き残しを書いた順に返し、/memo だけに続きが付く。完了しても出し続け、ホームは一番古い言い直し待ちの会話を返す", async () => {
+    const captures = createCaptures({ db, clock });
     const done = memo("完了するもの");
     await send("candidates", done, { candidates: ["x"] });
     await restate(done, { noConcept: true });
     await taken([done]);
     await send("recall", done, { recalls: [], draftMd: null });
+    const tryId = captures.add("try", "試す", null, CONV).captureId;
+    const other = conversationOf(null);
+    const otherTry = captures.add("try", "別の会話", null, other).captureId;
     const waiting = memo("言い直し待ち");
     await send("candidates", waiting, { candidates: ["x"] });
 
-    expect(createHomeView({ db, clock }).getHome().memoFollowupCount).toBe(1);
-    expect((await list()).items.map((item) => item.captureId)).toEqual([
-      waiting,
-      done,
+    const home = createHomeView({ db, clock }).getHome();
+    expect(home.memoFollowupCount).toBe(1);
+    expect(home.memoFollowupConversationId).toBe(CONV);
+
+    clock.set("2027-01-09T08:00:00.000+09:00");
+    const { items } = await listIn(CONV);
+    expect(
+      items?.map((item) => [
+        item.captureId,
+        item.kind,
+        (item.followup as { state: string } | null)?.state ?? null,
+      ]),
+    ).toEqual([
+      [done, "memo", "done"],
+      [tryId, "try", null],
+      [waiting, "memo", "awaiting_restatement"],
     ]);
-    clock.set("2026-12-09T08:00:00.000+09:00");
-    expect((await list()).items.map((item) => item.captureId)).toEqual([
-      waiting,
+    expect((await listIn(other)).items?.map((i) => i.captureId)).toEqual([
+      otherTry,
     ]);
+    expect((await listIn(999)).status).toBe(404);
+    expect((await listIn("x")).status).toBe(404);
+    // 無い会話には残せない。
+    expect(() => captures.add("try", "残せない", null, 999)).toThrow();
   });
 });
 

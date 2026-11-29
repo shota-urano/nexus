@@ -60,20 +60,52 @@ export function findMemoFollowupRow(
   return row === undefined ? null : toRow(row);
 }
 
-// 完了していないものと、`doneSince` より後に完了したものを、書いた日時の新しい順に（FN-045）。
-export function listVisibleMemoFollowupRows(
+// 会話の中の書き残し（FN-045。CR-032）。`/memo` ならメモの続きの列も読む（無ければ空）。
+export interface ConversationCaptureRow {
+  captureId: number;
+  kind: string;
+  bodyText: string;
+  contentCopyJson: string | null;
+  createdAt: string;
+  followup: MemoFollowupRow | null;
+}
+
+// 会話に残した書き残しを、書いた順に `limit` 件まで。
+export function listConversationCaptureRows(
   db: Database,
-  doneSince: string,
+  conversationId: number,
   limit: number,
-): MemoFollowupRow[] {
+): ConversationCaptureRow[] {
   return db
     .prepare(
-      `SELECT ${COLUMNS} FROM memo_followup AS f JOIN capture AS c ON c.capture_id = f.capture_id
-        WHERE f.state <> 'done' OR f.completed_at > ?
-        ORDER BY c.capture_id DESC LIMIT ?`,
+      `SELECT c.capture_id, c.kind, c.body_text, c.content_copy_json, c.created_at,
+              f.state, f.candidates_json, f.restatement_text, f.no_concept, f.restated_at,
+              f.restatement_taken_at, f.recalls_json, f.draft_md, f.completed_at
+         FROM capture AS c LEFT JOIN memo_followup AS f ON f.capture_id = c.capture_id
+        WHERE c.conversation_id = ?
+        ORDER BY c.capture_id LIMIT ?`,
     )
-    .all(doneSince, limit)
-    .map(toRow);
+    .all(conversationId, limit)
+    .map((row) => ({
+      captureId: Number(row.capture_id),
+      kind: String(row.kind),
+      bodyText: String(row.body_text),
+      contentCopyJson: (row.content_copy_json as string | null) ?? null,
+      createdAt: String(row.created_at),
+      followup: row.state === null ? null : toRow(row),
+    }));
+}
+
+// 言い直し待ちのうち、一番古い `/memo` を残した会話（FN-020 のホームの「メモの続き」。CR-032）。
+export function findOldestWaitingConversationId(db: Database): number | null {
+  const row = db
+    .prepare(
+      `SELECT c.conversation_id FROM memo_followup AS f JOIN capture AS c ON c.capture_id = f.capture_id
+        WHERE f.state = 'awaiting_restatement' AND c.conversation_id IS NOT NULL
+        ORDER BY c.capture_id LIMIT 1`,
+    )
+    .get();
+  return row === undefined ? null : Number(row.conversation_id);
 }
 
 // まだ受け取られていない言い直しを、言い直した日時の古い順に（FN-048）。
@@ -157,7 +189,7 @@ export function clearDraftsCompletedBefore(
   );
 }
 
-// 言い直し待ちの数（FN-020 のホームの Inbox のカード）。
+// 言い直し待ちの数（FN-020 のホームの「メモの続き」）。
 export function countAwaitingRestatement(db: Database): number {
   return Number(
     (

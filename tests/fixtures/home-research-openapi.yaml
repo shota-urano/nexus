@@ -1,6 +1,6 @@
 # DD-04 の `Home`（`research` を足した形。CR-020、CR-021。コミット 1bf26ef の docs/api/openapi.yaml を正とする）。
 # CR-026 で Home に essence（必須。本質のカード）を足し、notices に MSG-052 を足した。
-# CR-032 で Home に memoFollowupCount（必須）を足した。
+# CR-032 で Home に memoFollowupCount と memoFollowupConversationId（必須）を足した。
 # tests/11-home-research.test.ts の TC102 が、docs/api/openapi.yaml の `Home` と形（description と summary を除く）を照らす。
 schemas:
   Home:
@@ -16,13 +16,19 @@ schemas:
         research,
         essence,
         memoFollowupCount,
+        memoFollowupConversationId,
       ]
     properties:
       memoFollowupCount:
         {
           type: integer,
           minimum: 0,
-          description: 言い直し待ちのメモの続きの数（Inbox のカード。CR-032）,
+          description: 言い直し待ちのメモの続きの数（ホームの「メモの続き」。CR-032）,
+        }
+      memoFollowupConversationId:
+        {
+          oneOf: [{ $ref: "#/components/schemas/Id" }, { type: "null" }],
+          description: ホームの「メモの続き」を押すと開く会話。一番古い言い直し待ちの /memo を残した会話。無ければ null（CR-032）,
         }
       essence:
         description: 本質のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）

@@ -1,25 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  fetchMemoFollowups,
-  putMemoRestatement,
-} from "../../client/memo-followup";
+import { useRef, useState } from "react";
+import { putMemoRestatement } from "../../client/memo-followup";
 import {
   type MemoFollowup,
   type MemoFollowupState,
   RESTATEMENT_MAX_CHARS,
 } from "../../contracts/memo-followup";
-import { formatListDate } from "../../ui/list-date";
 
-// SCR-007 Inbox の先頭の「メモの続き」（DD-01 M05。BD-03 SCR-007-O05〜O10、I01、A04〜A08。CR-032）。
-// `/memo` の続きを状態ごとに出す。
-// - 候補待ち: 待っていることだけを出す（候補が届く前は言い直せない。Q-121 の AI の案）。
-// - 言い直し待ち: 一言、開いていた内容、候補（AI。概念にならない）を出し、言い直しの欄と「残す」
-//   「今回は概念なし」を置く。言い直しはそのまま送り、言い換えない。
-// - 想起・下書き待ち: 言い直しを出し、brain-harness が受け取る前は「打ち直す」を置く（Q-120 の AI の案）。
+// SCR-006 AI チャットの中のメモの続き（DD-01 M06。BD-03 SCR-006-O07〜O11、I02、A11〜A14。CR-032）。
+// `/memo` の「残した」の行の下に、続きを状態ごとに出す（本人回答 2026-11-29。Q-117）。
+// - 候補待ち: 待っていることだけを出す（候補が届く前は言い直せない。Q-121）。
+// - 言い直し待ち: 候補（AI。概念にならない）を出し、言い直しの欄と「残す」「今回は概念なし」を置く。
+//   言い直しはそのまま送り、言い換えない。
+// - 想起・下書き待ち: 言い直しを出し、brain-harness が受け取る前は「打ち直す」を置く（Q-120）。
 // - 完了: 言い直し、想起（最大3件）、投稿の下書きと「コピー」を出す。NEXUS は投稿しない。
-// 読めなければ節に MSG-019 を出す。メモの続きが1件も無ければ節を出さない。
+//   下書きが完了から30日で消えた後は、消したことを出す（概念なしは下書きが無いので出さない）。
+// 会話の記録として出すだけで、AI に渡す文脈には入れない（NFR-016）。
 
 export const MEMO_FOLLOWUP_MESSAGES = {
   "MSG-019": "内容を読み込めませんでした。もう一度開いてください。",
@@ -36,63 +33,7 @@ const STATE_LABELS: Record<MemoFollowupState, string> = {
 const buttonClass =
   "inline-flex min-h-11 items-center justify-center rounded-hud border border-hud-line px-3 text-sm disabled:opacity-50";
 
-function thisYearInJapan(): number {
-  return new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear();
-}
-
-export function MemoFollowupSection() {
-  const [items, setItems] = useState<MemoFollowup[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchMemoFollowups(controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted) return;
-        if (result.status === "ok") setItems(result.value);
-        else if (result.status === "failed") setFailed(true);
-      },
-      () => {
-        if (!controller.signal.aborted) setFailed(true);
-      },
-    );
-    return () => controller.abort();
-  }, []);
-
-  if (failed) {
-    return (
-      <p role="status" className="px-4 py-3 text-sm">
-        {MEMO_FOLLOWUP_MESSAGES["MSG-019"]}
-      </p>
-    );
-  }
-  if (items === null || items.length === 0) return null;
-  const replace = (next: MemoFollowup) =>
-    setItems((previous) =>
-      (previous ?? []).map((item) =>
-        item.captureId === next.captureId ? next : item,
-      ),
-    );
-  return (
-    <section
-      aria-label="メモの続き"
-      className="border-b border-hud-line px-4 pb-4"
-    >
-      <h2 className="py-2 text-sm font-bold">メモの続き</h2>
-      <ol className="flex flex-col gap-3">
-        {items.map((item) => (
-          <MemoFollowupCard
-            key={item.captureId}
-            item={item}
-            onChange={replace}
-          />
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-function MemoFollowupCard({
+export function MemoFollowupBlock({
   item,
   onChange,
 }: {
@@ -142,25 +83,17 @@ function MemoFollowupCard({
   };
 
   return (
-    <li
+    <section
+      aria-label="メモの続き"
       data-testid="memo-followup"
-      className="rounded-hud border border-hud-line bg-hud-veil p-3 text-sm"
+      className="mt-2 border-t border-dashed border-hud-amber/40 pt-2"
     >
       <p className="flex flex-wrap items-center gap-2 text-xs text-hud-muted">
-        <span className="font-bold text-hud-amber">/memo</span>
-        <span>
-          {formatListDate(item.createdAt.slice(0, 10), thisYearInJapan())}
-        </span>
+        <span className="font-bold text-hud-text">メモの続き</span>
         <span className="rounded-full border border-hud-line px-2">
           {STATE_LABELS[item.state]}
         </span>
       </p>
-      <p className="pt-1 whitespace-pre-wrap">{item.memoText}</p>
-      {item.contentTitle !== null && (
-        <p className="pt-1 text-xs text-hud-muted">
-          開いていた内容: {item.contentTitle}
-        </p>
-      )}
 
       {(item.state === "awaiting_candidates" ||
         item.state === "awaiting_recall") && (
@@ -272,6 +205,11 @@ function MemoFollowupCard({
               </ul>
             </section>
           )}
+          {item.draftMd === null && !item.noConcept && (
+            <p className="pt-2 text-xs text-hud-muted">
+              下書きは消しました（30日）
+            </p>
+          )}
           {item.draftMd !== null && (
             <section aria-label="投稿の下書き" className="pt-2">
               <h3 className="text-xs font-bold">
@@ -302,6 +240,6 @@ function MemoFollowupCard({
           {error}
         </p>
       )}
-    </li>
+    </section>
   );
 }

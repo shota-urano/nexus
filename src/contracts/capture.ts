@@ -40,6 +40,13 @@ export const postCaptureBodySchema = z
           text.trim() !== "" && countChars(text) <= CAPTURE_TEXT_MAX_CHARS,
       ),
     target: questionTargetSchema.optional(),
+    // 残した会話（CR-032）。会話の中に出すための記録で、AI に渡す文脈には入れない。
+    conversationId: z
+      .number()
+      .int()
+      .min(1)
+      .max(Number.MAX_SAFE_INTEGER)
+      .optional(),
   })
   .strict();
 

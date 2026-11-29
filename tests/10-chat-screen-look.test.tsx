@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe("面を開いたときの API の呼び出し（CR-017、DD-02 FN-014）", () => {
-  it("listConversations 1回と、一番新しい会話の getConversation 1回だけを呼び、前の会話の書き出しは firstQuestionText から取る", async () => {
+  it("listConversations 1回と、一番新しい会話の getConversation と書き残し（CR-032）の 1回ずつだけを呼び、前の会話の書き出しは firstQuestionText から取る", async () => {
     stubFetch({
       [LIST_KEY]: () =>
         jsonResponse({
@@ -122,6 +122,8 @@ describe("面を開いたときの API の呼び出し（CR-017、DD-02 FN-014�
           conversation: conversation({ firstQuestionText: "最初の質問" }),
           messages: [message(), aiMessage()],
         }),
+      "GET /api/app/conversations/1/captures": () =>
+        jsonResponse({ items: [] }),
       "GET /api/app/conversations/2": () =>
         jsonResponse({
           conversation: conversation({ conversationId: 2 }),
@@ -148,7 +150,11 @@ describe("面を開いたときの API の呼び出し（CR-017、DD-02 FN-014�
     expect(select.value).toBe("1");
     // 遅れて呼ぶ処理が残っていないかを見るため、少し待ってから数える。
     await new Promise((r) => setTimeout(r, 100));
-    expect(calledKeys()).toEqual([LIST_KEY, "GET /api/app/conversations/1"]);
+    expect(calledKeys()).toEqual([
+      LIST_KEY,
+      "GET /api/app/conversations/1",
+      "GET /api/app/conversations/1/captures",
+    ]);
   });
 });
 

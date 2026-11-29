@@ -25,16 +25,18 @@ import {
   type QuestionTarget,
 } from "../../contracts/chat";
 import { postCapture } from "../../client/capture";
-import {
-  type Capture,
-  type CaptureKind,
-  parseCaptureCommand,
-} from "../../contracts/capture";
+import { fetchConversationCaptures } from "../../client/memo-followup";
+import { type CaptureKind, parseCaptureCommand } from "../../contracts/capture";
+import type {
+  ConversationCapture,
+  MemoFollowup,
+} from "../../contracts/memo-followup";
 import { BottomSheet } from "../../ui/bottom-sheet";
 import { EmptyState } from "../../ui/empty-state";
 import { formatListDate } from "../../ui/list-date";
 import { QuestionTargetBadge } from "../../ui/question-target-badge";
 import { ReceivedText } from "../../ui/received-text";
+import { MemoFollowupBlock } from "./memo-followup";
 import { CHAT_MESSAGES } from "./messages";
 
 // SCR-006 AI チャット（DD-01 M06。BD-03 SCR-006、BD-02 FN-014〜FN-016、BD-09 5章）。
@@ -56,10 +58,16 @@ import { CHAT_MESSAGES } from "./messages";
 // - 書き残し（CR-031。BD-03 SCR-006-O05、O06、A08、A09）: 欄の文が `/memo`、`/try`、`/neta` で始まるときは、
 //   質問として送らず（AI に渡さず）`postCapture` で書き残しにする。`/memo` は出している会話の対象を添え、
 //   対象が無ければ送らずに MSG-054 を出す。コマンドの後に文が無ければ送らずに MSG-055 を出す。
-//   残したら会話の中に「残した」の行を出す（会話の発言にしないので、面を開き直すと出ない。Q-113 の答え）。
+//   残したら会話の中に「残した」の行を出す。書き残しは残した会話に結びつけて残し（`conversationId`）、
+//   会話を開くたびに `listConversationCaptures` で読んで、発言と書いた日時の順に並べる（CR-032。Q-113 の答えを
+//   変えた。閉じて開き直しても出る）。発言にはしないので、AI に渡す文脈には入らない（NFR-016）。
+// - メモの続き（CR-032。BD-03 SCR-006-O07〜O11、A10）: `/memo` の「残した」の行の下に続きを出す（M06 の
+//   `memo-followup.tsx`）。brain-harness を待っている続きがあるあいだは、間を空けて読み直す。
 //   欄の文が `/` で始まり空白を含まないあいだ、欄の上にコマンドの候補を出し、押すと欄に入れる（Q-115 の答え）。
 
 const SHEET_TITLE = "AI チャット";
+// brain-harness を待っているメモの続きがあるあいだ、会話の書き残しを読み直す間（ミリ秒）。
+export const CAPTURE_POLL_MS = 20000;
 // 前の会話の選択肢に出す、最初の質問の書き出しの長さ（文字）。
 const SNIPPET_CHARS = 30;
 
@@ -88,16 +96,29 @@ export function ChatSheet({
   open,
   onClose,
   target,
+  conversationId = null,
 }: {
   open: boolean;
   onClose: () => void;
   /** 質問の対象。ホームから開くときは null（対象の無い会話） */
   target: QuestionTarget | null;
+  /** 開いたときに出す会話（ホームの「メモの続き」から。CR-032）。null なら対象の一番新しい会話 */
+  conversationId?: number | null;
 }) {
   return (
     <BottomSheet open={open} title={SHEET_TITLE} onClose={onClose} tone="hud">
-      <ChatPanel target={target} />
+      <ChatPanel target={target} initialConversationId={conversationId} />
     </BottomSheet>
+  );
+}
+
+// 書き残しに、続きを待っているメモの続きがあるか（読み直す間を決める）。
+function waitsForHarness(captures: ConversationCapture[]): boolean {
+  return captures.some(
+    (capture) =>
+      capture.followup !== null &&
+      (capture.followup.state === "awaiting_candidates" ||
+        capture.followup.state === "awaiting_recall"),
   );
 }
 
@@ -163,15 +184,27 @@ function noticeTextOf(message: ChatMessage): string | null {
   return null;
 }
 
-function ChatPanel({ target }: { target: QuestionTarget | null }) {
+function ChatPanel({
+  target,
+  initialConversationId,
+}: {
+  target: QuestionTarget | null;
+  initialConversationId: number | null;
+}) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [options, setOptions] = useState<ConversationOption[]>([]);
   const [current, setCurrent] = useState<ConversationDetail | null>(null);
   const [openNotice, setOpenNotice] = useState<"MSG-011" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
-  // この面で残した書き残し（O06。会話の発言にしない）。
-  const [captures, setCaptures] = useState<Capture[]>([]);
+  // 出している会話に残した書き残しとメモの続き（O06〜O12。会話の発言にしない。CR-032）。
+  // どの会話の書き残しかも持ち、出している会話のものだけを出す。
+  const [captureState, setCaptureState] = useState<{
+    conversationId: number | null;
+    items: ConversationCapture[];
+  }>({ conversationId: null, items: [] });
+  // 書き残しを読み直す合図（残した後に増やす）。
+  const [captureReload, setCaptureReload] = useState(0);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const [creating, setCreating] = useState(false);
@@ -212,9 +245,22 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const target = JSON.parse(targetKey) as QuestionTarget | null;
+    let target = JSON.parse(targetKey) as QuestionTarget | null;
     const run = async () => {
       const selection = selectionRef.current;
+      // ホームの「メモの続き」から開いたときは、その会話を先に読み、その会話の対象で前の会話を並べる（CR-032）。
+      let chosen: ConversationDetail | null = null;
+      if (initialConversationId !== null) {
+        const opened = await fetchConversation(initialConversationId, signal);
+        if (opened.status === "unauthorized") {
+          setPhase("unauthorized");
+          return;
+        }
+        if (opened.status === "ok") {
+          chosen = opened.value;
+          target = chosen.conversation.target;
+        }
+      }
       const list = await fetchConversations(target?.contentId ?? null, signal);
       if (list.status !== "ok") {
         setPhase(list.status);
@@ -236,14 +282,17 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
       }
       // 選択肢の書き出しは firstQuestionText から取る（CR-017）。
       setOptions(items.map(optionOf));
-      // 一番新しい会話の発言だけを読んで出す。
-      const newest = await fetchConversation(items[0].conversationId, signal);
-      if (newest.status !== "ok") {
-        setPhase(newest.status);
-        return;
+      // 一番新しい会話の発言だけを読んで出す（ホームの「メモの続き」から開いたときは、その会話）。
+      if (chosen === null) {
+        const newest = await fetchConversation(items[0].conversationId, signal);
+        if (newest.status !== "ok") {
+          setPhase(newest.status);
+          return;
+        }
+        chosen = newest.value;
       }
       // 読むあいだに会話を選んだか作ったなら、そちらを出したままにする。
-      if (selectionRef.current === selection) setCurrent(newest.value);
+      if (selectionRef.current === selection) setCurrent(chosen);
       setPhase("ready");
       // 続きのページの会話も選べるよう、最後のページまで読む（DD-04 ページング）。
       let cursor = list.value.nextCursor;
@@ -277,7 +326,7 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
       setPhase("failed");
     });
     return () => controller.abort();
-  }, [targetKey]);
+  }, [targetKey, initialConversationId]);
 
   // 続きを受けられないときに、作成中の応答が終わるまで `getConversation` で読み直す（DD-04 3.5）。
   const pollConversation = useCallback(
@@ -347,6 +396,57 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
     return () => controller.abort();
   }, [conversationId, writingId, updateMessage, pollConversation]);
 
+  // 出している会話の書き残しを読む（CR-032）。前の会話の書き残しは出さない。
+  const captures =
+    captureState.conversationId === conversationId ? captureState.items : [];
+  const setCaptures = useCallback(
+    (
+      id: number,
+      change: (previous: ConversationCapture[]) => ConversationCapture[],
+    ) =>
+      setCaptureState((state) => ({
+        conversationId: id,
+        items: change(state.conversationId === id ? state.items : []),
+      })),
+    [],
+  );
+  const waiting = waitsForHarness(captures);
+  useEffect(() => {
+    if (conversationId === null) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const load = async () => {
+      const result = await fetchConversationCaptures(conversationId, signal);
+      if (signal.aborted) return;
+      if (result.status === "ok")
+        setCaptures(conversationId, () => result.value);
+    };
+    // 開いたとき（と残した後）に読み、brain-harness を待っているあいだは間を空けて読み直す。
+    const run = async () => {
+      await load();
+      while (waiting && !signal.aborted) {
+        await wait(CAPTURE_POLL_MS, signal);
+        await load();
+      }
+    };
+    run().catch(() => undefined);
+    return () => controller.abort();
+  }, [conversationId, captureReload, waiting, setCaptures]);
+
+  // メモの続きを言い直したら、その書き残しの続きを置き換える。
+  const replaceFollowup = useCallback(
+    (next: MemoFollowup) =>
+      setCaptureState((state) => ({
+        ...state,
+        items: state.items.map((capture) =>
+          capture.captureId === next.captureId
+            ? { ...capture, followup: next }
+            : capture,
+        ),
+      })),
+    [],
+  );
+
   // A02: 前の会話を選ぶ。
   async function selectConversation(id: number) {
     setError(null);
@@ -412,14 +512,27 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
     sendingRef.current = true;
     setSending(true);
     try {
+      const captureConversationId = current?.conversation.conversationId;
       const result = await postCapture(
-        captureTarget === null
-          ? { kind, text: body }
-          : { kind, text: body, target: captureTarget },
+        {
+          kind,
+          text: body,
+          ...(captureTarget === null ? {} : { target: captureTarget }),
+          ...(captureConversationId === undefined
+            ? {}
+            : { conversationId: captureConversationId }),
+        },
         unmountRef.current.signal,
       );
       if (result.status === "ok") {
-        setCaptures((previous) => [...previous, result.value]);
+        // すぐ出し、続き（`/memo` の候補待ち）は読み直して出す。
+        if (captureConversationId !== undefined) {
+          setCaptures(captureConversationId, (previous) => [
+            ...previous,
+            { ...result.value, followup: null },
+          ]);
+        }
+        setCaptureReload((count) => count + 1);
         setText("");
       } else if (result.status === "memo_without_content") {
         setError(CHAT_MESSAGES["MSG-054"]);
@@ -625,26 +738,24 @@ function ChatPanel({ target }: { target: QuestionTarget | null }) {
         )}
         {phase === "ready" && current !== null && (
           <ol className="flex flex-col gap-2">
-            {current.messages.map((message) => (
-              <MessageItem
-                key={message.messageId}
-                message={message}
-                thisYear={thisYear}
-                pending={pending.has(message.messageId)}
-                onAction={(action) => void act(message, action)}
-              />
-            ))}
-          </ol>
-        )}
-        {captures.length > 0 && (
-          <ol aria-label="残した書き残し" className="mt-2 flex flex-col gap-2">
-            {captures.map((capture) => (
-              <CaptureItem
-                key={capture.captureId}
-                capture={capture}
-                thisYear={thisYear}
-              />
-            ))}
+            {timelineOf(current.messages, captures).map((entry) =>
+              entry.type === "message" ? (
+                <MessageItem
+                  key={`m${entry.message.messageId}`}
+                  message={entry.message}
+                  thisYear={thisYear}
+                  pending={pending.has(entry.message.messageId)}
+                  onAction={(action) => void act(entry.message, action)}
+                />
+              ) : (
+                <CaptureItem
+                  key={`c${entry.capture.captureId}`}
+                  capture={entry.capture}
+                  thisYear={thisYear}
+                  onFollowupChange={replaceFollowup}
+                />
+              ),
+            )}
           </ol>
         )}
       </div>
@@ -773,18 +884,56 @@ function MessageItem({
   );
 }
 
+type TimelineEntry =
+  | { type: "message"; at: string; message: ChatMessage }
+  | { type: "capture"; at: string; capture: ConversationCapture };
+
+// 発言と書き残しを、送った日時と書いた日時の順に並べる（同じ日時なら発言が先）。
+function timelineOf(
+  messages: ChatMessage[],
+  captures: ConversationCapture[],
+): TimelineEntry[] {
+  const entries: TimelineEntry[] = [
+    ...messages.map((message) => ({
+      type: "message" as const,
+      at: message.sentAt,
+      message,
+    })),
+    ...captures.map((capture) => ({
+      type: "capture" as const,
+      at: capture.createdAt,
+      capture,
+    })),
+  ];
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) =>
+      a.entry.at === b.entry.at
+        ? a.index - b.index
+        : a.entry.at < b.entry.at
+          ? -1
+          : 1,
+    )
+    .map(({ entry }) => entry);
+}
+
 // O06: 残した書き残し。AI の応答と見分けられるよう、枠と印を変える（CR-031）。
+// `/memo` には、その下にメモの続き（O07〜O11）を出す（CR-032）。
 function CaptureItem({
   capture,
   thisYear,
+  onFollowupChange,
 }: {
-  capture: Capture;
+  capture: ConversationCapture;
   thisYear: number;
+  onFollowupChange: (next: MemoFollowup) => void;
 }) {
   return (
     <li
       data-testid="capture-item"
-      className="max-w-bubble self-end rounded-hud border border-dashed border-hud-amber/60 px-2.5 py-2 text-sm"
+      className={`self-end rounded-hud border border-dashed border-hud-amber/60 px-2.5 py-2 text-sm ${
+        capture.followup === null ? "max-w-bubble" : "w-full max-w-bubble"
+      }`}
     >
       <p className="pb-1 text-xs text-hud-muted">
         残した（/{capture.kind}・{CAPTURE_LABELS[capture.kind]}）　
@@ -795,6 +944,12 @@ function CaptureItem({
         <p className="pt-1 text-xs text-hud-muted">
           開いていた内容: {capture.contentTitle}
         </p>
+      )}
+      {capture.followup !== null && (
+        <MemoFollowupBlock
+          item={capture.followup}
+          onChange={onFollowupChange}
+        />
       )}
     </li>
   );

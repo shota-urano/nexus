@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { CAPTURE_KINDS } from "./capture";
 
 // 共有の型層 M10（DD-01 1.1、ADR-019）。メモの続き（CR-032。ENT-024）の形
-// （`docs/api/openapi.yaml` の `MemoFollowup`、`PutRestatementBody`、`MemoCandidatesPayload`、
-// `MemoRecallPayload`。DD-04、BD-06 IF-014 3.2）。
+// （`docs/api/openapi.yaml` の `MemoFollowup`、`ConversationCapture`、`PutRestatementBody`、
+// `MemoCandidatesPayload`、`MemoRecallPayload`。DD-04、BD-06 IF-014 3.2）。
 
 export const MEMO_FOLLOWUP_STATES = [
   "awaiting_candidates",
@@ -78,6 +79,17 @@ export const memoFollowupSchema = z.object({
 });
 export type MemoFollowup = z.infer<typeof memoFollowupSchema>;
 
-export const memoFollowupListSchema = z.object({
-  items: z.array(memoFollowupSchema),
+// 会話の中の書き残し（FN-045。`listConversationCaptures`）。`/memo` にはメモの続きが付く。
+export const conversationCaptureSchema = z.object({
+  captureId: z.number().int().min(1),
+  kind: z.enum(CAPTURE_KINDS),
+  text: z.string(),
+  createdAt: z.string(),
+  contentTitle: z.string().nullable(),
+  followup: memoFollowupSchema.nullable(),
+});
+export type ConversationCapture = z.infer<typeof conversationCaptureSchema>;
+
+export const conversationCaptureListSchema = z.object({
+  items: z.array(conversationCaptureSchema),
 });

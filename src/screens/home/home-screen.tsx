@@ -25,6 +25,8 @@ import { HOME_MESSAGES } from "./messages";
 //   動きを減らす設定のときは動かさず、押してすぐに移る。
 // - A04 今日のピックアップの記事を押すと、記事の案内（SCR-003）を全画面で開く。
 // - A05 中心の AI の印か「AI に質問」を押すと、対象の無い AI チャット（SCR-006）を開く。
+// - O12 言い直しを待っているメモの続きがあれば、「AI に質問」の上に「メモの続き」の数を出す（CR-032。
+//   Q-117 の答え）。A06 押すと、一番古い言い直し待ちの `/memo` を残した会話を AI チャットで開く。
 // - 0件のものは0か空にする（RD-03 R21）。
 // - 401（MSG-020）のときは何も出さない。全面の知らせは M01 の枠が出す。
 // - 動きを減らす設定（NFR-008）のときは、HUD の回転とカードの移動を動かさずに切り替える。
@@ -208,6 +210,10 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
   const [turn, setTurn] = useState(0);
   const [selected, setSelected] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
+  // AI チャットで開く会話（「メモの続き」から開いたとき。CR-032）。
+  const [chatConversationId, setChatConversationId] = useState<number | null>(
+    null,
+  );
   const [today] = useState(() => todayInJapan(now ?? new Date()));
   // 移る動き（A03）。移っている間は、押しても受けない。
   const [leaving, setLeaving] = useState<{
@@ -262,8 +268,18 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
 
   function openChat() {
     if (leavingRef.current) return;
+    setChatConversationId(null);
     setChatOpen(true);
   }
+
+  // A06: メモの続きの会話を開く（CR-032）。
+  function openMemoFollowup() {
+    if (leavingRef.current) return;
+    setChatConversationId(home?.memoFollowupConversationId ?? null);
+    setChatOpen(true);
+  }
+
+  const memoFollowupCount = home?.memoFollowupCount ?? 0;
 
   // A03 選んだ機能の画面へ移る。光 → カードの移動 → 広がる、の順に動かしてから移る。
   // 動きを減らす設定のときは、道（Link）のとおりにすぐ移る。
@@ -374,6 +390,24 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
           onOpenLearning={(event) => leave(ENGLISH_INDEX, event)}
         />
 
+        {memoFollowupCount > 0 && (
+          <button
+            type="button"
+            onClick={openMemoFollowup}
+            className="mt-5 flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[18px] border border-dashed border-[#ffb85c] bg-[#1b1d24] px-[18px] text-left text-sm"
+          >
+            <span>
+              <b className="text-base">メモの続き {memoFollowupCount}件</b>
+              <span className="block text-xs text-[#aab0c1]">
+                言い直しを待っています
+              </span>
+            </span>
+            <span aria-hidden="true" className="text-[#ffcf87]">
+              →
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={openChat}
@@ -406,6 +440,7 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
         open={chatOpen}
         onClose={() => setChatOpen(false)}
         target={null}
+        conversationId={chatConversationId}
       />
     </div>
   );
