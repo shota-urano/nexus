@@ -1,5 +1,7 @@
 import { ENGLISH_LANE } from "../../../server/kinds/english/ingest";
 import type { EnglishForSender } from "../../../server/kinds/english/provide";
+import { ESSENCE_LANE } from "../../../server/kinds/essence/ingest";
+import type { EssenceForSender } from "../../../server/kinds/essence/provide";
 import type { Clock } from "../../../server/shared/clock";
 import { daysBetween, formatDate } from "../../../server/shared/datetime";
 import { logLevelOf } from "../../../server/shared/errors";
@@ -15,6 +17,7 @@ import { type SenderApiContext, senderApi } from "./sender-api";
 //   2. セット: 無ければ 404 と MSG-036。あれば原文に `date` と `receivedAt` を足して返す。
 //   3. 答え: あれば返す。無ければ、セットがあれば 404 と MSG-035、セットも無ければ 404 と MSG-036。
 //   4. 読むだけなので `delivery` に行を作らない。
+// `lane` が `liberal` のときは本質のセットと答え（M36。CR-026）を同じ形で返す。セットが無ければ MSG-053。
 
 const TARGET = "FN-013";
 const DATE_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
@@ -22,6 +25,7 @@ const DATE_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export interface EnglishProvideContext extends SenderApiContext {
   logger: Logger;
   englishForSender: EnglishForSender;
+  essenceForSender: EssenceForSender;
   clock: Clock;
 }
 
@@ -29,7 +33,10 @@ export interface DateRouteContext {
   params: Promise<{ date: string }>;
 }
 
-type Resolved = { ok: true; date: string } | { ok: false; response: Response };
+type Lane = typeof ENGLISH_LANE | typeof ESSENCE_LANE;
+
+type Resolved =
+  { ok: true; date: string; lane: Lane } | { ok: false; response: Response };
 
 // `lane` と `date` を確かめ、`date` を日付にする。
 async function resolveRequest(
@@ -41,7 +48,7 @@ async function resolveRequest(
   const lane = new URL(request.url).searchParams.get("lane");
   const { date: rawDate } = await routeContext.params;
   const invalidItem =
-    lane !== ENGLISH_LANE
+    lane !== ENGLISH_LANE && lane !== ESSENCE_LANE
       ? "lane"
       : rawDate !== "today" &&
           !(DATE_PATTERN.test(rawDate) && daysBetween(rawDate, rawDate) === 0)
@@ -64,13 +71,13 @@ async function resolveRequest(
     };
   }
   const date = rawDate === "today" ? formatDate(context.clock.now()) : rawDate;
-  return { ok: true, date };
+  return { ok: true, date, lane: lane as Lane };
 }
 
 function notFound(
   context: EnglishProvideContext,
   requestId: string,
-  id: "MSG-035" | "MSG-036",
+  id: "MSG-035" | "MSG-036" | "MSG-053",
   date: string,
 ): Response {
   context.logger.log({
@@ -96,9 +103,17 @@ export function getEnglishSetForSender(
         requestId,
       );
       if (!resolved.ok) return resolved.response;
-      const set = context.englishForSender.readSet(resolved.date);
+      const essence = resolved.lane === ESSENCE_LANE;
+      const set = essence
+        ? context.essenceForSender.readSet(resolved.date)
+        : context.englishForSender.readSet(resolved.date);
       if (set === null) {
-        return notFound(context, requestId, "MSG-036", resolved.date);
+        return notFound(
+          context,
+          requestId,
+          essence ? "MSG-053" : "MSG-036",
+          resolved.date,
+        );
       }
       return Response.json(set);
     },
@@ -119,9 +134,17 @@ export function getEnglishResult(
         requestId,
       );
       if (!resolved.ok) return resolved.response;
-      const outcome = context.englishForSender.readResult(resolved.date);
+      const essence = resolved.lane === ESSENCE_LANE;
+      const outcome = essence
+        ? context.essenceForSender.readResult(resolved.date)
+        : context.englishForSender.readResult(resolved.date);
       if (!outcome.ok) {
-        const id = outcome.reason === "no_answer" ? "MSG-035" : "MSG-036";
+        const id =
+          outcome.reason === "no_answer"
+            ? "MSG-035"
+            : essence
+              ? "MSG-053"
+              : "MSG-036";
         return notFound(context, requestId, id, resolved.date);
       }
       return Response.json(outcome.result);

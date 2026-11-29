@@ -4,6 +4,7 @@
 // - 英語: 英語の学習 SCR-005 `/english/{contentId}`
 // - 週報: 課題の週報 SCR-011 `/research/{contentId}`（CR-020。BD-03 2章 遷移表）。色はデザインシステムの
 //   `--color-kind-research`（globals の @theme。本人の答え）を使う。
+// - 本質: 本質の学習 SCR-013 `/essence/{contentId}`（CR-026。BD-03 2章 遷移表）。色はホームの本質と同じ。
 
 interface KindDisplay {
   label: string;
@@ -26,6 +27,11 @@ const KIND_DISPLAYS: Record<string, KindDisplay> = {
     label: "週報",
     color: "var(--color-kind-research)",
     href: (contentId) => `/research/${contentId}`,
+  },
+  essence: {
+    label: "Essence",
+    color: "#f2a7c3",
+    href: (contentId) => `/essence/${contentId}`,
   },
 };
 

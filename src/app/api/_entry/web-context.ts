@@ -22,6 +22,14 @@ import {
   createEnglishForSender,
   type EnglishForSender,
 } from "../../../server/kinds/english/provide";
+import {
+  createEssenceLearning,
+  type EssenceLearning,
+} from "../../../server/kinds/essence/learning";
+import {
+  createEssenceForSender,
+  type EssenceForSender,
+} from "../../../server/kinds/essence/provide";
 import { type Clock, systemClock } from "../../../server/shared/clock";
 import { loadConfig } from "../../../server/shared/config";
 import { NexusError } from "../../../server/shared/errors";
@@ -44,6 +52,8 @@ export interface WebContext {
   senderKeys: SenderKeys;
   ingest: Ingest;
   englishForSender: EnglishForSender;
+  // sharpen とのやり取りのうち本質の分（DD-01 M36。CR-026）。
+  essenceForSender: EssenceForSender;
   // 端末の API の入口（DD-02 3章 P01）が使うもの。
   deviceApi: DeviceApiContext;
   contents: Contents;
@@ -57,6 +67,8 @@ export interface WebContext {
   home: HomeView;
   // 課題の一覧と週報（DD-01 M33。FN-026、FN-027。CR-020）。
   research: ResearchView;
+  // 本質の一覧、教材、完了、4コマの画像（DD-01 M36。FN-031〜FN-033。CR-026）。
+  essence: EssenceLearning;
   clock: Clock;
 }
 
@@ -86,6 +98,7 @@ export function createWebContext(
     const senderKeys = createSenderKeys({ db, clock });
     const ingest = createIngest({ db, clock, logger });
     const englishForSender = createEnglishForSender({ db });
+    const essenceForSender = createEssenceForSender({ db, clock });
     const deviceApi = createDeviceApiContext({
       clock,
       logger,
@@ -98,6 +111,7 @@ export function createWebContext(
     const chat = createChat({ db, clock });
     const home = createHomeView({ db, clock });
     const research = createResearchView({ db, clock });
+    const essence = createEssenceLearning({ db, clock });
     return {
       logger,
       devices,
@@ -105,6 +119,7 @@ export function createWebContext(
       senderKeys,
       ingest,
       englishForSender,
+      essenceForSender,
       deviceApi,
       contents,
       news,
@@ -112,6 +127,7 @@ export function createWebContext(
       chat,
       home,
       research,
+      essence,
       clock,
     };
   } catch (error) {

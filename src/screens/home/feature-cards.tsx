@@ -47,6 +47,16 @@ function summaryOf(key: FeatureKey, home: Home | null): ReactNode {
       return home.learning.isCompleted
         ? `${home.learning.learningTheme}（完了）`
         : home.learning.learningTheme;
+    case "essence":
+      // 本質の続き（SCR-001-O11。`getHome` の `essence`。CR-026）。
+      if (home === null || home.essence == null) return "Essence の続き";
+      return `${home.essence.unitTitle}（${
+        !home.essence.isCompleted
+          ? "未完了"
+          : home.essence.isGraded
+            ? "採点済み"
+            : "採点待ち"
+      }）`;
     case "research":
       // 未読の週報の数（SCR-001-O10。`getHome` の `research.unreadCount`）。
       return (

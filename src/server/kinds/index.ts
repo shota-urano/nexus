@@ -3,6 +3,8 @@ import { NexusError } from "../shared/errors";
 import type { MessageId } from "../shared/messages";
 import { englishChat } from "./english/chat";
 import { englishIngest } from "./english/ingest";
+import { essenceChat } from "./essence/chat";
+import { essenceIngest } from "./essence/ingest";
 import { newsChat } from "./news/chat";
 import { newsIngest } from "./news/ingest";
 import { researchChat } from "./research/chat";
@@ -55,6 +57,8 @@ const KINDS = new Map<string, KindIngest>([
   [englishIngest.kind, englishIngest satisfies KindIngest],
   // 週報（DD-01 M33。CR-020）。
   [researchIngest.kind, researchIngest satisfies KindIngest],
+  // 本質（DD-01 M36。CR-026）。
+  [essenceIngest.kind, essenceIngest satisfies KindIngest],
 ]);
 
 export function isKind(kind: string): boolean {
@@ -100,6 +104,8 @@ const CHAT_KINDS = new Map<string, KindChat>([
   [englishChat.kind, englishChat satisfies KindChat],
   // 週報（DD-01 M33。CR-020）。
   [researchChat.kind, researchChat satisfies KindChat],
+  // 本質（DD-01 M36。CR-026）。
+  [essenceChat.kind, essenceChat satisfies KindChat],
 ]);
 
 // 種類から AI チャットに渡す内容の組み立てを引く。一覧に無い種類は E16（プログラムの不具合）として断る。

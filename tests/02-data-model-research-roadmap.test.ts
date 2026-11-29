@@ -130,13 +130,13 @@ describe("TC154 0001 と 0002 だけの DB に、Web サーバの起動の処理
     dbs.push(db);
   });
 
-  it("0003-research-roadmap.sql の1行目が外部キーの検査を止める印で、schema_migration に 3 が残る", () => {
+  it("0003-research-roadmap.sql の1行目が外部キーの検査を止める印で、schema_migration に 3 が残る（後の版の 0004 も当たる。CR-026）", () => {
     const sql = readFileSync(
       join(MIGRATIONS_DIR, "0003-research-roadmap.sql"),
       "utf8",
     );
     expect(sql.split(/\r?\n/)[0]).toBe(MARKER);
-    expect(appliedVersion(db)).toBe(3);
+    expect(appliedVersion(db)).toBeGreaterThanOrEqual(3);
     expect(
       rows(db, "SELECT version, name FROM schema_migration WHERE version = 3"),
     ).toEqual([{ version: 3, name: "0003-research-roadmap.sql" }]);

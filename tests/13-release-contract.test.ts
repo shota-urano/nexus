@@ -13,6 +13,7 @@ import {
 } from "../src/server/db/connection";
 import { createIngest } from "../src/server/ingest";
 import { ENGLISH_KIND } from "../src/server/kinds/english/ingest";
+import { ESSENCE_KIND } from "../src/server/kinds/essence/ingest";
 import { RESEARCH_KIND } from "../src/server/kinds/research/ingest";
 import { createFakeClock } from "../src/server/shared/clock";
 import { createLogger } from "../src/server/shared/logger";
@@ -42,6 +43,11 @@ const HTTP_METHODS = ["get", "put", "post", "delete", "patch"] as const;
 const NEWS_BATCH_LIMIT_BYTES = 1024 * 1024;
 const ENGLISH_SET_LIMIT_BYTES = 256 * 1024;
 const RESEARCH_REPORT_LIMIT_BYTES = 256 * 1024;
+// 本質の4コマの画像は 2 MiB、採点は 64 KiB まで（BD-06 IF-002 3.3、IF-006 3.2。CR-026）。
+const ESSENCE_IMAGE_LIMIT_BYTES = 2 * 1024 * 1024;
+const ESSENCE_GRADING_LIMIT_BYTES = 64 * 1024;
+// JPEG の先頭の印（FF D8 FF）で始まる小さな本文。
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a]);
 const MISSING_ID = 999_999;
 
 // ---- 定義ファイル ----
@@ -209,6 +215,18 @@ async function loadRoutes() {
       await import("../src/app/api/app/research/reports/[contentId]/route"),
     approachSeen:
       await import("../src/app/api/app/research/reports/[contentId]/approaches/[no]/seen/route"),
+    // 本質（CR-026）。
+    essenceSets: await import("../src/app/api/app/essence/sets/route"),
+    essenceSet:
+      await import("../src/app/api/app/essence/sets/[contentId]/route"),
+    essenceAnswer:
+      await import("../src/app/api/app/essence/sets/[contentId]/answer/route"),
+    essenceImage:
+      await import("../src/app/api/app/essence/sets/[contentId]/image/route"),
+    learningImage:
+      await import("../src/app/api/learning/sets/[date]/image/route"),
+    learningGrading:
+      await import("../src/app/api/learning/sets/[date]/grading/route"),
   };
 }
 
@@ -227,6 +245,11 @@ interface Seed {
   E2_DATE: string;
   // 課題 rag-eval の1週目の週報（D2 の課題 B の1週目と同じ形。CR-020）。
   R1: number;
+  // 本質（CR-026）: 2026-12-01 の V1（完了済み、4コマあり）と 2026-11-30 の V2（未完了、4コマなし）。
+  V1: number;
+  V2: number;
+  V1_DATE: string;
+  V2_DATE: string;
   // A1 の会話（発言なし）。
   C1: number;
   // 作成中の応答がある会話。
@@ -289,6 +312,26 @@ const englishPayload = (date: string, theme: string) => ({
   ],
   closingMd: "また明日。",
   read: reading(date),
+});
+
+// 本質のセット（sharpen の教養レーン。BD-06 IF-002 3.3。CR-026）。
+const essencePayload = (date: string) => ({
+  date,
+  lane: "liberal",
+  theme: "教養 W04_D01: 合理的選択モデルと限定合理性",
+  source: "theme",
+  lessonMd: "**今日の問い**: いちばんよいものを選ぶべきか\n\n読み物の本文。",
+  problems: [
+    {
+      no: 1,
+      kind: "quiz",
+      questionMd: "## 問1 気づく（あとで採点）\n\n何を数えますか。",
+      answerMd: "**○ の答えの例**: 雨の日と晴れの日を数えて比べる。",
+      answerType: "text",
+      expected: "数えて比べる",
+    },
+  ],
+  closingMd: "どこまでなら十分かを決めてみてください。",
 });
 
 function seedD1(db: Database, logDir: string): Seed {
@@ -395,6 +438,40 @@ function seedD1(db: Database, logDir: string): Seed {
     "2026-11-30T21:15:00.000+09:00",
   );
 
+  // 本質: V1（2026-12-01。完了済み、4コマあり）と V2（2026-11-30。未完了）。CR-026。
+  const V1_DATE = "2026-12-01";
+  const V2_DATE = "2026-11-30";
+  for (const date of [V2_DATE, V1_DATE]) {
+    const set = essencePayload(date);
+    const outcome = ingest.receive(
+      "sharpen",
+      ESSENCE_KIND,
+      set,
+      JSON.stringify(set),
+    );
+    if (!outcome.ok)
+      throw new Error(`本質のセットを入れられない: ${JSON.stringify(outcome)}`);
+  }
+  const essenceId = (date: string) =>
+    Number(
+      db
+        .prepare(
+          "SELECT content_id FROM content WHERE kind = 'essence' AND target_date = ?",
+        )
+        .get(date)?.content_id,
+    );
+  const V1 = essenceId(V1_DATE);
+  const V2 = essenceId(V2_DATE);
+  run(
+    "INSERT INTO essence_answer (content_id, answers_json, completed_at) VALUES (?, ?, ?)",
+    V1,
+    JSON.stringify([{ no: 1, answer: "雨の日と晴れの日を数えて比べる" }]),
+    "2026-12-01T07:30:00.000+09:00",
+  );
+  db.prepare(
+    "UPDATE essence_set SET image_media_type = 'image/jpeg', image_data = ?, image_received_at = ? WHERE content_id = ?",
+  ).run(JPEG_BYTES, "2026-12-01T05:31:00.000+09:00", V1);
+
   // 会話: A1 の会話 C1（発言なし）。
   const SPOKEN_AT = "2026-11-30T21:00:00.000+09:00";
   const conversation = () =>
@@ -440,6 +517,10 @@ function seedD1(db: Database, logDir: string): Seed {
     E1_DATE,
     E2_DATE,
     R1,
+    V1,
+    V2,
+    V1_DATE,
+    V2_DATE,
     C1,
     C2,
     doneReply,
@@ -1363,6 +1444,257 @@ const CASES: Record<string, OperationCases> = {
     failure: "afterSenderKey",
     cases: senderReadCases("set"),
   },
+  // ---- 本質（CR-026） ----
+  listEssenceSets: {
+    failure: "afterDeviceKey",
+    cases: listCases(
+      (s, call, query) =>
+        s.routes.essenceSets.GET(
+          request(s, "GET", `/api/app/essence/sets${query}`, call),
+        ),
+      "",
+    ),
+  },
+  getEssenceSet: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "V1（完了済み、4コマあり）",
+        call: (s) =>
+          s.routes.essenceSet.GET(
+            request(s, "GET", `/api/app/essence/sets/${s.seed.V1}`),
+            params({ contentId: String(s.seed.V1) }),
+          ),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.essenceSet.GET(
+            request(s, "GET", `/api/app/essence/sets/${s.seed.V2}`, NO_COOKIE),
+            params({ contentId: String(s.seed.V2) }),
+          ),
+      },
+      {
+        status: 404,
+        label: "英語の教材の内容ID",
+        call: (s) =>
+          s.routes.essenceSet.GET(
+            request(s, "GET", `/api/app/essence/sets/${s.seed.E1}`),
+            params({ contentId: String(s.seed.E1) }),
+          ),
+      },
+    ],
+  },
+  getEssenceImage: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "V1 の4コマ",
+        call: (s) =>
+          s.routes.essenceImage.GET(
+            request(s, "GET", `/api/app/essence/sets/${s.seed.V1}/image`),
+            params({ contentId: String(s.seed.V1) }),
+          ),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.essenceImage.GET(
+            request(
+              s,
+              "GET",
+              `/api/app/essence/sets/${s.seed.V1}/image`,
+              NO_COOKIE,
+            ),
+            params({ contentId: String(s.seed.V1) }),
+          ),
+      },
+      {
+        status: 404,
+        label: "4コマの無い V2",
+        call: (s) =>
+          s.routes.essenceImage.GET(
+            request(s, "GET", `/api/app/essence/sets/${s.seed.V2}/image`),
+            params({ contentId: String(s.seed.V2) }),
+          ),
+      },
+    ],
+  },
+  putEssenceAnswer: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const answer =
+        (contentId: (s: Server) => number, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.essenceAnswer.PUT(
+            request(s, "PUT", `/api/app/essence/sets/${contentId(s)}/answer`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ contentId: String(contentId(s)) }),
+          );
+      const answers = { answers: [{ no: 1, answer: "数えて比べる" }] };
+      return [
+        {
+          status: 200,
+          label: "V2 を完了",
+          call: answer((s) => s.seed.V2, answers),
+        },
+        {
+          status: 400,
+          label: "answers が空",
+          call: answer((s) => s.seed.V2, { answers: [] }),
+        },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: answer((s) => s.seed.V2, answers, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: answer((s) => s.seed.V2, answers, OTHER_ORIGIN),
+        },
+        {
+          status: 404,
+          label: "無い教材",
+          call: answer(() => MISSING_ID, answers),
+        },
+      ];
+    })(),
+  },
+  putEssenceImage: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const put =
+        (
+          date: (s: Server) => string,
+          body: Uint8Array,
+          type: string,
+          bearer: (s: Server) => string,
+        ) =>
+        (s: Server) =>
+          s.routes.learningImage.PUT(
+            new Request(
+              `${ORIGIN}/api/learning/sets/${date(s)}/image?lane=liberal`,
+              {
+                method: "PUT",
+                headers: {
+                  authorization: `Bearer ${bearer(s)}`,
+                  "content-type": type,
+                },
+                body: new Blob([new Uint8Array(body)]),
+              },
+            ),
+            params({ date: date(s) }),
+          );
+      const KS = (s: Server) => s.seed.KS;
+      const V2_DATE = (s: Server) => s.seed.V2_DATE;
+      return [
+        {
+          status: 200,
+          label: "V2 の日付の JPEG",
+          call: put(V2_DATE, JPEG_BYTES, "image/jpeg", KS),
+        },
+        {
+          status: 400,
+          label: "種類が GIF",
+          call: put(V2_DATE, JPEG_BYTES, "image/gif", KS),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: put(V2_DATE, JPEG_BYTES, "image/jpeg", (s) => s.seed.KB),
+        },
+        {
+          status: 404,
+          label: "本質のセットの無い日付",
+          call: put(() => "2020-01-01", JPEG_BYTES, "image/jpeg", KS),
+        },
+        {
+          status: 413,
+          label: "2 MiB を超える画像",
+          call: put(
+            V2_DATE,
+            new Uint8Array(ESSENCE_IMAGE_LIMIT_BYTES + 1).fill(0xff),
+            "image/jpeg",
+            KS,
+          ),
+        },
+      ];
+    })(),
+  },
+  putEssenceGrading: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const put =
+        (
+          date: (s: Server) => string,
+          body: string,
+          bearer: (s: Server) => string,
+        ) =>
+        (s: Server) =>
+          s.routes.learningGrading.PUT(
+            request(s, "PUT", `/api/learning/sets/${date(s)}/grading`, {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+            params({ date: date(s) }),
+          );
+      const KS = (s: Server) => s.seed.KS;
+      const V1_DATE = (s: Server) => s.seed.V1_DATE;
+      const grading = {
+        lane: "liberal",
+        grades: [
+          { no: 1, grade: "o", feedbackMd: "数える判断と理由の両方あり。" },
+        ],
+      };
+      return [
+        {
+          status: 200,
+          label: "V1 の採点",
+          call: put(V1_DATE, json(grading), KS),
+        },
+        {
+          status: 400,
+          label: "grade が q",
+          call: put(
+            V1_DATE,
+            json({
+              ...grading,
+              grades: [{ no: 1, grade: "q", feedbackMd: "" }],
+            }),
+            KS,
+          ),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: put(V1_DATE, json(grading), (s) => s.seed.KB),
+        },
+        {
+          status: 404,
+          label: "本質のセットの無い日付",
+          call: put(() => "2020-01-01", json(grading), KS),
+        },
+        {
+          status: 413,
+          label: "64 KiB を超える本文",
+          call: put(
+            V1_DATE,
+            oversized(grading, ESSENCE_GRADING_LIMIT_BYTES),
+            KS,
+          ),
+        },
+      ];
+    })(),
+  },
   getEnglishResult: {
     failure: "afterSenderKey",
     cases: senderReadCases("result"),
@@ -1504,7 +1836,9 @@ afterAll(() => {
 describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 1章 実装との一致、DD-04 3.4、ADR-021）", () => {
   it("TC102 DD-04 2章の全ての operation（定義ファイルの全ての operationId）を確かめる", () => {
     expect([...OPERATIONS.keys()].sort()).toEqual(Object.keys(CASES).sort());
-    expect(OPERATIONS.size).toBe(30);
+    // CR-026 で本質の6つ（listEssenceSets、getEssenceSet、putEssenceAnswer、getEssenceImage、
+    // putEssenceImage、putEssenceGrading）を足した。
+    expect(OPERATIONS.size).toBe(36);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

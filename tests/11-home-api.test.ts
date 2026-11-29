@@ -121,6 +121,32 @@ function insertEnglish(targetDate: string, learningTheme: string): number {
   return contentId;
 }
 
+// sharpen が今日の英語と本質を送った（CR-026 で、sharpen の未着は今日の内容があるかで決める。BD-11 M01）。
+function insertSharpenToday(): void {
+  insertSenderDelivery("sharpen", "accepted");
+  insertEnglish(TODAY, "今日のテーマ");
+  insertEssence(TODAY);
+}
+
+function insertEssence(targetDate: string): number {
+  const contentId = Number(
+    db
+      .prepare(
+        "INSERT INTO content (kind, title, target_date, received_at) VALUES ('essence', ?, ?, ?)",
+      )
+      .run(`本質 ${targetDate}`, targetDate, `${targetDate}T05:30:00.000+09:00`)
+      .lastInsertRowid,
+  );
+  db.prepare(
+    "INSERT INTO essence_set (content_id, unit_title, lesson_body_md, problems_json, raw_payload_json) VALUES (?, ?, '本文', ?, '{}')",
+  ).run(
+    contentId,
+    `本質 ${targetDate}`,
+    JSON.stringify([{ no: 1, questionMd: "問", answerMd: "答" }]),
+  );
+  return contentId;
+}
+
 function complete(contentId: number): void {
   db.prepare(
     "INSERT INTO english_answer (content_id, answers_json, completed_at) VALUES (?, '[]', ?)",
@@ -293,7 +319,7 @@ describe("ホームの表示 getHome（FN-020）", () => {
 
   it("TC81 今日の brain-harness の受け取りが rejected だけなら、06:59 は notices が空、07:00 は MSG-015 だけ", async () => {
     insertSenderDelivery("brain-harness", "rejected");
-    insertSenderDelivery("sharpen", "accepted");
+    insertSharpenToday();
 
     clock.set("2026-12-01T06:59:59.999+09:00");
     expect((await home()).notices).toEqual([]);
@@ -302,17 +328,33 @@ describe("ホームの表示 getHome（FN-020）", () => {
     expect((await home()).notices).toEqual(["MSG-015"]);
   });
 
-  it("07:00 以後で、sharpen だけに今日の accepted が無ければ MSG-016 だけ。前の日の accepted は数えない", async () => {
+  it("07:00 以後で、今日の英語の教材が無ければ MSG-016、本質の教材が無ければ MSG-052。前の日の内容は数えない（CR-026。BD-11 M01）", async () => {
     insertSenderDelivery("brain-harness", "accepted");
     insertSenderDelivery("sharpen", "accepted", "2026-11-30");
+    insertEnglish("2026-11-30", "前の日のテーマ");
+    insertEssence("2026-11-30");
+    expect((await home()).notices).toEqual(["MSG-016", "MSG-052"]);
+  });
+
+  it("07:00 以後で、今日の本質が届いて英語が届いていなければ MSG-016 だけ（sharpen の受け取りの記録があっても。CR-026）", async () => {
+    insertSenderDelivery("brain-harness", "accepted");
+    insertSenderDelivery("sharpen", "accepted");
+    insertEssence(TODAY);
     expect((await home()).notices).toEqual(["MSG-016"]);
+  });
+
+  it("07:00 以後で、今日の英語が届いて本質が届いていなければ MSG-052 だけ（CR-026）", async () => {
+    insertSenderDelivery("brain-harness", "accepted");
+    insertSenderDelivery("sharpen", "accepted");
+    insertEnglish(TODAY, "今日のテーマ");
+    expect((await home()).notices).toEqual(["MSG-052"]);
   });
 
   describe("TC82 AI の失敗（Q-078 の答え。BD-11 M02）", () => {
     beforeEach(() => {
       // 未着の知らせを出さない。
       insertSenderDelivery("brain-harness", "accepted");
-      insertSenderDelivery("sharpen", "accepted");
+      insertSharpenToday();
     });
 
     it("(a) 23 時間前に failed の answer（attempt 1）で、attempt 2 が done なら MSG-017 なし", async () => {
@@ -379,21 +421,22 @@ describe("ホームの表示 getHome（FN-020）", () => {
     });
   });
 
-  it("TC83 空の DB では数は 0、learning は null、picks は空。7:00 以後なので notices は MSG-015 と MSG-016", async () => {
+  it("TC83 空の DB では数は 0、learning と essence は null、picks は空。7:00 以後なので notices は MSG-015、MSG-016、MSG-052", async () => {
     expect(await home()).toEqual({
       newCount: 0,
       unreadCount: 0,
       learning: null,
       ai: { writingCount: 0, hasFailure: false },
       picks: [],
-      notices: ["MSG-015", "MSG-016"],
+      notices: ["MSG-015", "MSG-016", "MSG-052"],
       research: { unreadCount: 0 },
+      essence: null,
     });
   });
 
   it("TC73 1時間前に失敗した応答を dismissReply でやめても、getHome の notices に MSG-017 が残る", async () => {
     insertSenderDelivery("brain-harness", "accepted");
-    insertSenderDelivery("sharpen", "accepted");
+    insertSharpenToday();
     const replyId = insertReply("failed");
     insertRun({
       purpose: "answer",

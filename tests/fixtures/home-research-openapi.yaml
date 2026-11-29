@@ -1,10 +1,23 @@
 # DD-04 の `Home`（`research` を足した形。CR-020、CR-021。コミット 1bf26ef の docs/api/openapi.yaml を正とする）。
+# CR-026 で Home に essence（必須。本質のカード）を足し、notices に MSG-052 を足した。
 # tests/11-home-research.test.ts の TC102 が、docs/api/openapi.yaml の `Home` と形（description と summary を除く）を照らす。
 schemas:
   Home:
     type: object
-    required: [newCount, unreadCount, learning, ai, picks, notices, research]
+    required:
+      [newCount, unreadCount, learning, ai, picks, notices, research, essence]
     properties:
+      essence:
+        description: 本質のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
+        oneOf:
+          - type: object
+            required: [contentId, unitTitle, isCompleted, isGraded]
+            properties:
+              contentId: { $ref: "#/components/schemas/Id" }
+              unitTitle: { type: string }
+              isCompleted: { type: boolean }
+              isGraded: { type: boolean }
+          - { type: "null" }
       research:
         type: object
         required: [unreadCount]
@@ -44,5 +57,5 @@ schemas:
               oneOf: [{ $ref: "#/components/schemas/Url" }, { type: "null" }]
       notices:
         type: array
-        description: ホームのカードに出す知らせ（MSG-015、MSG-016、MSG-017）
-        items: { type: string, enum: [MSG-015, MSG-016, MSG-017] }
+        description: ホームのカードに出す知らせ（MSG-015、MSG-016、MSG-017、MSG-052。MSG-052 は CR-026）
+        items: { type: string, enum: [MSG-015, MSG-016, MSG-017, MSG-052] }

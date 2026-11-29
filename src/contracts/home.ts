@@ -8,8 +8,13 @@ const URL_PATTERN = /^https?:\/\//;
 const id = z.number().int().min(1);
 const count = z.number().int().min(0);
 
-// ホームのカードに出す知らせ（BD-09 1.1。MSG-015〜MSG-017）。
-export const homeNoticeSchema = z.enum(["MSG-015", "MSG-016", "MSG-017"]);
+// ホームのカードに出す知らせ（BD-09 1.1。MSG-015〜MSG-017、MSG-052。MSG-052 は CR-026）。
+export const homeNoticeSchema = z.enum([
+  "MSG-015",
+  "MSG-016",
+  "MSG-017",
+  "MSG-052",
+]);
 
 export const homeSchema = z.object({
   newCount: count,
@@ -40,6 +45,17 @@ export const homeSchema = z.object({
   research: z.object({
     unreadCount: count,
   }),
+  // 本質のカードに出す値（DD-02 FN-020。CR-026）。サーバは必ず送る（`openapi.yaml` で必須）が、
+  // 画面は項目が無い応答を本質の教材が無いのと同じに扱う。
+  essence: z
+    .object({
+      contentId: id,
+      unitTitle: z.string(),
+      isCompleted: z.boolean(),
+      isGraded: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type HomeNotice = z.infer<typeof homeNoticeSchema>;

@@ -9,6 +9,10 @@ import {
   listAcceptedSendersOn,
   listHomePicks,
 } from "../repositories/home";
+import {
+  findLatestEssenceForHome,
+  hasContentOn,
+} from "../repositories/essence";
 import type { Clock } from "../shared/clock";
 import { formatDate, formatDateTime } from "../shared/datetime";
 
@@ -23,7 +27,7 @@ export const MISSING_DELIVERY_FROM_HOUR = 7;
 // 失敗を数える期間（Q-078 の答え。BD-11 M02）。
 export const FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export type HomeNotice = "MSG-015" | "MSG-016" | "MSG-017";
+export type HomeNotice = "MSG-015" | "MSG-016" | "MSG-017" | "MSG-052";
 
 // `openapi.yaml` の `Home`。
 export interface Home {
@@ -49,6 +53,13 @@ export interface Home {
   research: {
     unreadCount: number;
   };
+  // 本質のカードに出す値（CR-026）。一番新しい本質の教材。無ければ null。
+  essence: {
+    contentId: number;
+    unitTitle: string;
+    isCompleted: boolean;
+    isGraded: boolean;
+  } | null;
 }
 
 export interface HomeView {
@@ -79,12 +90,16 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
         const hasFailure = hasRecentUnrecoveredFailure(db, failureSince);
         const picks = listHomePicks(db, today, HOME_PICKS_LIMIT);
         const researchUnreadCount = countUnreadResearch(db);
+        const essence = findLatestEssenceForHome(db);
 
         const notices: HomeNotice[] = [];
         if (jstHour(now) >= MISSING_DELIVERY_FROM_HOUR) {
           const accepted = listAcceptedSendersOn(db, today);
           if (!accepted.has("brain-harness")) notices.push("MSG-015");
-          if (!accepted.has("sharpen")) notices.push("MSG-016");
+          // sharpen は英語と本質を同じ配信元で送るので、受け取りの記録でなく今日の内容で決める
+          // （本質が届いて英語が届かない日に、英語の未着が消えないように。CR-026。BD-11 M01）。
+          if (!hasContentOn(db, "english", today)) notices.push("MSG-016");
+          if (!hasContentOn(db, "essence", today)) notices.push("MSG-052");
         }
         if (hasFailure) notices.push("MSG-017");
 
@@ -96,6 +111,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
           picks,
           notices,
           research: { unreadCount: researchUnreadCount },
+          essence,
         };
       });
     },

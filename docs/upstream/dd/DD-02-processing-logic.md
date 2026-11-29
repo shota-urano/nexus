@@ -2,8 +2,8 @@
 id: DD-02
 name: 処理設計書（処理ロジック）
 phase: 詳細設計
-version: 1.4
-updated: 2026-11-28
+version: 1.5
+updated: 2026-11-29
 ---
 
 # DD-02 処理設計書（処理ロジック）（NEXUS）
@@ -17,6 +17,7 @@ updated: 2026-11-28
 - 1.2: X-04 CR-017（2026-11-26 RD-01 SH01 が承認）で、FN-014 の `listConversations` に、最初の質問の本文を添えることを足した。
 - 1.3: X-04 CR-020（2026-11-27 RD-01 SH01 が承認）で、FN-025〜FN-028（調査の週報）の処理を足した。FN-015 の渡す内容（3章 P07）、FN-018 と 3章 P08 の検索の本文、FN-020 の未読の週報の数、FN-024 と 3章 P02 の配信元に brain-research を足した。入力チェック C10、C11 を足した。Q-096 の答え（2026-11-27）の上限を使う。
 - 1.4: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、FN-025 に段の欄の確かめと残す列を足して方法の数の上限を外し、FN-027 に段と確かめた印（`markApproachSeen`）を、C10 と P07 に段の欄を足した（Q-098〜Q-101、Q-103 の答え）。
+- 1.5: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、FN-029〜FN-033（本質）の処理を足した。FN-007 に `lane` が `liberal` の本質のセット（M36）を、FN-013 に本質のセットと答えを、FN-020 に Essence のカードと、sharpen の未着を今日の内容で決める形（MSG-016、MSG-052）を、P07 に本質の渡す内容を足した。画面の名前は、2026-11-29 に本人が画面を見て「本質」から「Essence」に変えた（ほかの機能の名前にそろえる。中のコードの名前 essence はそのまま）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
 
@@ -52,7 +53,12 @@ updated: 2026-11-28
 | FN-026 課題の一覧の表示（CR-020） | 書く（読む条件だけ） | DD-01 M11（`listResearchTopics`） |
 | FN-027 週報の表示（CR-020） | 書く | DD-01 M11（`getResearchReport`、`markOpened`、`markApproachSeen`。CR-024） |
 | FN-028 週報の送信のコマンド（CR-020） | 書く | DD-01 M34 |
-| IF-001、IF-002、IF-003、IF-005 | FN-001、FN-007、FN-013、FN-025 の節に書く | DD-01 M11 |
+| FN-029 採点の受信（IF-006。CR-026） | 書く | DD-01 M11（`putEssenceGrading`） |
+| FN-030 4コマの画像の受信（IF-002 3.3。CR-026） | 書く | DD-01 M11（`putEssenceImage`） |
+| FN-031 Essence の一覧の表示（CR-026） | BD-02 のとおり（`content` と `essence_set` に `essence_answer` と `content_state` を外部結合し、対象日の新しい順に読み、3章 P03 で続きを返す） | DD-01 M11（`listEssenceSets`） |
+| FN-032 本質の教材と回答（CR-026） | 書く | DD-01 M11（`getEssenceSet`、`getEssenceImage`、`markOpened`）と M35 |
+| FN-033 本質の完了（CR-026） | 書く | DD-01 M11（`putEssenceAnswer`） |
+| IF-001、IF-002、IF-003、IF-005、IF-006 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030 の節に書く | DD-01 M11 |
 | IF-004 | 3章 P06、P07 と FN-002、FN-015 の節に書く | DD-01 M26 |
 
 ## 2. 処理ごとの定義
@@ -201,6 +207,7 @@ sequenceDiagram
    4. 3章 P08 で `search_index` を作り直す。
 5. M11 は 200 で `date`（日付にしたもの）と `receivedAt` を返し、ログに MSG-031 を出す。
 6. 鍵、形、大きさで断ったときと、手順 4 で失敗したときの `delivery` の扱いは FN-001 と同じ（`sender` は sharpen）。
+7. 本質のセット（CR-026）: M11 は本文の `lane` が `liberal` なら M14 から essence の操作を引く（ほかは english。英語の確かめが `lane` の誤りを断る）。M36 は `openapi.yaml` の `EssenceSetPayload` で形を確かめる（問題番号が整数で重ならない、問題は1〜60件、`kind` は無いか `quiz`、`read` は無い。`answerType`、`expected`、`choices` は確かめない）。外れたら 400 と MSG-033（外れた項目の名前。`read` があれば項目「read」）。手順 4 の `content` は `kind` essence で探し、`essence_set` の画像の列のほかを新しい値にする。`essence_answer` と画像の列と `content_state` は変えない。`problems_json` には問題の番号、問題文、解答だけを入れる（原文は `raw_payload_json` にそのまま残す）。検索の本文はレッスンの本文。
 
 ### FN-009 教材の表示
 
@@ -234,10 +241,11 @@ sequenceDiagram
 
 ### FN-013 答えの提供
 
-1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-003）。`lane` が `en` でなければ 400 と MSG-033。`date` が `today` なら日本時間の今日にする。
+1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-003）。`lane` が `en` か `liberal`（CR-026）でなければ 400 と MSG-033。`date` が `today` なら日本時間の今日にする。
 2. `getEnglishSetForSender`: M16 は `content`（`kind` english、`target_date` がその日）と `english_set` を読む。無ければ 404 と MSG-036。あれば `raw_payload_json` を JSON として読み、`date` をその日付に、`receivedAt` を `content.received_at` にして返す。
 3. `getEnglishResult`: M16 は `english_answer` を読む。あれば `date`、`grades`（`answers_json` のまま。置き換えた後のセットに無い問題番号も残す）、`feeling`（空の文字）、`completedAt` を返す。無ければ、セットがあれば 404 と MSG-035、セットも無ければ 404 と MSG-036。
 4. 読むだけなので `delivery` に行を作らない（BD-02 FN-013）。
+5. 本質（CR-026）: `lane` が `liberal` なら M36 が読む。セットは `content`（`kind` essence）と `essence_set` で、無ければ 404 と MSG-053。答えは `essence_answer` で、`grades` は `answers_json` の各問題の `no` と `answer` に、`grading_json` に同じ番号があればその `grade` を足したもの。`gradedAt` は `graded_at`（無ければ null）。答えが無ければ、セットがあれば 404 と MSG-035、無ければ 404 と MSG-053。
 
 ### FN-014 会話の選択
 
@@ -358,7 +366,8 @@ sequenceDiagram
 5. `ai.hasFailure`: `ai_run` の `state` failed で `finished_at` が今から24時間以内の行のうち、同じ求め（同じ `reply_message_id`、または同じ `relate_delivery_id`）の後の実行（`attempt` 2）が done のものを除いて、1件以上あるか（Q-078 の答え。BD-02 FN-020）。summarize の失敗も数える（目的は問わない）。
 6. `picks`: `kind` news で `target_date` が今日の記事を、`is_active` 1 の `article_relation` の数（どちらの向きも数える）の多い順、同じ数なら `received_at` の古い順に 3 件（RD-03 R21、Q-037 の答え）。
    `research.unreadCount`: `kind` research の `content` のうち、`content_state` が無いか `is_read` が 0 の数（BD-02 FN-020。CR-020）。週報は未着を出さない（RD-03 R21）。
-7. `notices`: 日本時間の今が 7:00 以後で、`delivery` に今日の `target_date` で `result` accepted の行が brain-harness に無ければ MSG-015、sharpen に無ければ MSG-016。`ai.hasFailure` が真なら MSG-017（BD-11 M01、M02）。
+   `essence`: `kind` essence の `content` のうち `target_date` が一番新しい行の内容ID と単元の名前。`isCompleted` は `essence_answer` があるか、`isGraded` はその `graded_at` が空でないか。無ければ null（CR-026）。
+7. `notices`: 日本時間の今が 7:00 以後で、`delivery` に今日の `target_date` で `result` accepted の行が brain-harness に無ければ MSG-015。sharpen は英語と本質を同じ配信元で送るので、`content` に今日の `target_date` の `kind` english が無ければ MSG-016、`kind` essence が無ければ MSG-052（CR-026）。`ai.hasFailure` が真なら MSG-017（BD-11 M01、M02）。
 8. 読めなければ 500。画面は HUD とカードを出し、数の場所に MSG-019 を出す。
 
 ### FN-021 データのバックアップ（BAT-001）
@@ -489,6 +498,37 @@ sequenceDiagram
 6. 200 なら、応答の `topicId`、`week`、`replaced` と MSG-031 を標準出力に出し、終了コード 0。4xx か 5xx なら、応答の `error.message`（MSG-032〜MSG-034、MSG-046）を標準エラー出力に出し、終了コード 1。つながらないか 30 秒を超えたら MSG-050（理由）を出し、終了コード 1。
 7. 自動で送り直さない（BD-02 FN-028）。鍵は引数と出力とログに出さない（NFR-019）。
 
+### FN-029 採点の受信（IF-006。CR-026）
+
+1. M11 は本文の大きさが 64 KiB を超えたら 413 と MSG-034（BD-06 IF-006 3.2）。3章 P02 で鍵を確かめる（使う連携 IF-006）。
+2. M11 は道の日付を確かめ（`today` なら日本時間の今日）、本文を JSON として読み、`openapi.yaml` の `EssenceGradingPayload` で確かめる（`lane` が `liberal`、`grades` が1〜60件、`no` が整数で重ならない、`grade` が o、d、x、`feedbackMd` が 4,000 文字まで）。外れたら 400 と MSG-033（外れた項目の名前）。
+3. M36 は1つの書き込みのトランザクションで、`content`（`kind` essence、`target_date` がその日）と `essence_set` と `essence_answer` を読む。セットが無ければ 404 と MSG-053、答えが無ければ 404 と MSG-035。`grades` の `no` に `problems_json` に無い番号があれば 400 と MSG-033（項目「grades」）。
+4. M36 は `essence_answer` の `grading_json` を届いた `grades` に、`graded_at` を今にする（前の採点は置き換える。RD-03 R28）。`answers_json` と `completed_at` は変えない。
+5. M11 は 200 で `date` と `gradedAt` を返し、ログに MSG-031 を出す。`delivery` に行を作らない。
+
+### FN-030 4コマの画像の受信（IF-002 3.3。CR-026）
+
+1. M11 は本文の大きさが 2 MiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-002）。
+2. M11 は `lane` が `liberal` か、道の日付が正しいかを確かめ、`Content-Type`（引数を除いて小文字にした値）が `image/jpeg` か `image/png` で、本文の先頭がその種類の印（JPEG は FF D8 FF、PNG は 89 50 4E 47 0D 0A 1A 0A）で始まるかを確かめる。外れたら 400 と MSG-033（項目「lane」「date」「image」）。
+3. M36 は1つの書き込みのトランザクションで、`content`（`kind` essence、`target_date` がその日）を探す。無ければ 404 と MSG-053。あれば `essence_set` の `image_media_type`、`image_data`、`image_received_at` を新しい値にする（前の画像は置き換える）。
+4. M11 は 200 で `date` と `receivedAt` を返し、ログに MSG-031 を出す。`delivery` に行を作らない。
+
+### FN-032 本質の教材と回答（CR-026）
+
+1. M11 は 3章 P01 で端末の鍵を確かめる。
+2. M36 は `content`（`kind` essence）、`essence_set`、`essence_answer`、`content_state` を内容ID で読む。無いか essence でなければ 404。画面は MSG-019 を出す。
+3. M36 は `problems_json` を読み、`essence_answer` が無いときは各問題の `answerMd` を null にして返す（考える前に答えを見せない。BD-02 FN-032）。`hasImage` は `image_data` が空でないか。`lastAnswer` と `grading`（`grading_json` があれば）を一緒に返す。
+4. `getEssenceImage`: M36 は `essence_set` の画像を内容ID で読み、`image_media_type` の種類で中身を返す（`Cache-Control: private, no-cache`、`X-Content-Type-Options: nosniff`）。画像が無ければ 404 と MSG-019。
+5. 画面（M35）は、教材を出した後に `markOpened` を呼ぶ（FN-009 の手順 4 と同じ）。4コマの画像は、レッスンの「今日の問い」の文字を含む段落の終わり（その後の最初の空行）で本文を分けた間に置く。無ければ本文の前に置く。画像を読み込めなければ画像の場所を出さない。
+
+### FN-033 本質の完了（CR-026）
+
+1. M11 は 3章 P01 で端末の鍵とオリジンを確かめ、本文を `openapi.yaml` の形（`answers` が1〜60件、`no` が整数、`answer` が 500 文字まで）で確かめる。外れたら 400 と MSG-019。
+2. M36 は1つの書き込みのトランザクションで、`essence_set` を内容ID で読む。無ければ 404。`answers` の問題番号が `problems_json` の問題番号と重なりなく全て一致しなければ 400 と MSG-019（BD-02 FN-033）。
+3. M36 は `essence_answer` の `answers_json` と `completed_at`（今）を置き換え（無ければ作る。`grading_json` と `graded_at` は変えない。RD-03 R29）、3章 P04 で `content_state` を既読にする。
+4. 置き換えの確認（MSG-006）は、`lastAnswer` があるときに画面が出し、「置き換える」を選んだときだけこの API を呼ぶ。
+5. 画面は残せたら教材を読み直し（`getEssenceSet`）、採点の段で答えの例と観点と、返った採点か「採点待ち」を出す。失敗したら 500 で、画面は MSG-007 を出し、答えは画面に預けたまま。400 と 403 は MSG-019。
+
 ### 入力チェック
 
 | 番号 | 項目 | 確かめること | 層・モジュール | 違反時 |
@@ -591,6 +631,7 @@ sequenceDiagram
    - ニュース（M15）: 記事の見出し、テーマ、案内の全体、元の記事の URL と、有効な関係のある記事の見出しと関係の種類。
    - 週報（M33。CR-020）: 課題名、何週目か、状態、現時点の答え、段の一覧（番号、中身、状態。CR-024）、方法の一覧（番号とぶら下がる段（CR-024）、見出し、そのためには、出典の URL、印、反対の意見）、段の変更の案（CR-024）、まだ分かっていないこと、今週の変化。段の欄が無い週報は今と同じ。対象の種類は `page` だけ（その週の週報の全体）。
    - 英語（M16）: 学習テーマと、対象の種類が `phrase` なら対象の文とその文の注と語句、`page` なら教材の本文と読む教材の英文と和訳。
+   - 本質（M36。CR-026）: 単元の名前、レッスンの本文、問題の番号と問題文。問題の解答（`answerMd`）は入れない（考える前に答えを見せない）。対象の種類は `page` だけ（教材の全体）。
    - 対象の無い会話: 対象の内容を入れない。
 4. relate と summarize の読む材料: FN-002 の手順 3、FN-015 の会話の要約の手順 2。
 5. 組み立てた全体が 9 MB を超えたら、組み立てずに失敗（理由「渡す内容が大きすぎる」）にする。標準入力の上限 10 MB（DD-04 4.2）を超えないためである。
@@ -616,20 +657,20 @@ sequenceDiagram
 | FN-004 | BD-02 FN-004 | DD-01 M11 | `content`、`article`、`article_relation`、`content_state`、`device` | 書く |
 | FN-005 | BD-02 FN-005 | DD-01 M11 | `content`、`content_state`、`device` | 書く |
 | FN-006 | BD-02 FN-006 | DD-01 M11 | `content`、`content_state`、`device` | 書く |
-| FN-007 | BD-02 FN-007、BD-06 IF-002 | DD-01 M11 | `delivery`、`content`、`english_set`、`search_index`、`sender_key` | 書く |
+| FN-007 | BD-02 FN-007、BD-06 IF-002 | DD-01 M11 | `delivery`、`content`、`english_set`、`essence_set`（CR-026）、`search_index`、`sender_key` | 書く |
 | FN-008 | BD-02 FN-008 | DD-01 M11 | `content`、`english_set`、`english_answer`、`content_state`、`device` | BD-02 のとおり |
 | FN-009 | BD-02 FN-009 | DD-01 M11 | `content`、`english_set`、`english_answer`、`content_state`、`device` | 書く |
 | FN-010 | BD-02 FN-010 | DD-01 M04 | なし | BD-02 のとおり |
 | FN-011 | BD-02 FN-011 | DD-01 M04 | なし | 書く |
 | FN-012 | BD-02 FN-012 | DD-01 M11 | `english_set`、`english_answer`、`content_state`、`device` | 書く |
-| FN-013 | BD-02 FN-013、BD-06 IF-003 | DD-01 M11 | `content`、`english_set`、`english_answer`、`sender_key` | 書く |
+| FN-013 | BD-02 FN-013、BD-06 IF-003 | DD-01 M11 | `content`、`english_set`、`english_answer`、`essence_set`、`essence_answer`（CR-026）、`sender_key` | 書く |
 | FN-014 | BD-02 FN-014 | DD-01 M11 | `conversation`、`message`、`content`、`ai_run`、`device` | 書く |
 | FN-015 | BD-02 FN-015、BD-06 IF-004 | DD-01 M11、DD-01 M24 | `conversation`、`message`、`ai_run`、`content`、`article`、`english_set`、`article_relation`、`research_report`、`research_topic`、`device` | 書く |
 | FN-016 | BD-02 FN-016 | DD-01 M11 | `message`、`ai_run`、`device` | 書く |
 | FN-017 | BD-02 FN-017 | DD-01 M11 | `content`、`content_state`、`device` | 書く |
 | FN-018 | BD-02 FN-018 | DD-01 M11 | `search_index`、`content`、`content_state`、`device` | 書く |
 | FN-019 | BD-02 FN-019 | DD-01 M11 | `content`、`content_state`、`device` | BD-02 のとおり |
-| FN-020 | BD-02 FN-020 | DD-01 M11 | `content`（週報の未読を含む）、`content_state`、`english_answer`、`article`、`article_relation`、`message`、`ai_run`、`delivery`、`device` | 書く |
+| FN-020 | BD-02 FN-020 | DD-01 M11 | `content`（週報の未読と、英語と本質の今日の内容を含む）、`content_state`、`english_answer`、`essence_set`、`essence_answer`（CR-026）、`article`、`article_relation`、`message`、`ai_run`、`delivery`、`device` | 書く |
 | FN-021（BAT-001） | BD-02 FN-021、5.3 BAT-001 | DD-01 M27 | DB の全体（写し） | 書く |
 | FN-022（BAT-002） | BD-02 FN-022、5.3 BAT-002 | DD-01 M27 | `ai_run`、`delivery`、`content` | 書く |
 | FN-023 | BD-02 FN-023 | DD-01 M30、DD-01 M11 | `device`、`registration_code` | 書く |
@@ -638,13 +679,19 @@ sequenceDiagram
 | FN-026 | BD-02 FN-026 | DD-01 M11 | `research_topic`、`research_report`、`content_state`、`device` | 書く |
 | FN-027 | BD-02 FN-027 | DD-01 M11 | `content`、`research_report`、`research_topic`、`content_state`、`research_approach_seen`（CR-024）、`device` | 書く |
 | FN-028 | BD-02 FN-028、BD-06 IF-005 | DD-01 M34 | なし（IF-005 を呼ぶだけ） | 書く |
+| FN-029 | BD-02 FN-029、BD-06 IF-006 | DD-01 M11 | `content`、`essence_set`、`essence_answer`、`sender_key` | 書く |
+| FN-030 | BD-02 FN-030、BD-06 IF-002 3.3 | DD-01 M11 | `content`、`essence_set`、`sender_key` | 書く |
+| FN-031 | BD-02 FN-031 | DD-01 M11 | `content`、`essence_set`、`essence_answer`、`content_state`、`device` | BD-02 のとおり |
+| FN-032 | BD-02 FN-032 | DD-01 M11 | `content`、`essence_set`、`essence_answer`、`content_state`、`device` | 書く |
+| FN-033 | BD-02 FN-033 | DD-01 M11 | `essence_set`、`essence_answer`、`content_state`、`device` | 書く |
+| IF-006 | BD-06 IF-006 | DD-01 M11 | FN-029 と同じ | FN-029 に書いた |
 | IF-001 | BD-06 IF-001 | DD-01 M11 | FN-001 と同じ | FN-001 に書いた |
 | IF-002 | BD-06 IF-002 | DD-01 M11 | FN-007 と同じ | FN-007 に書いた |
 | IF-003 | BD-06 IF-003 | DD-01 M11 | FN-013 と同じ | FN-013 に書いた |
 | IF-005 | BD-06 IF-005 | DD-01 M11 | FN-025 と同じ | FN-025 に書いた |
 | IF-004 | BD-06 IF-004 | DD-01 M26 | `ai_run`、`message` | 3章 P06、P07 に書いた |
 
-- BD-02 の FN-001〜FN-028、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-005 は、全て 1章の一覧にある。
+- BD-02 の FN-001〜FN-033、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006 は、全て 1章の一覧にある。
 - BD-02 の決定表は、BD-02 4章のとおり機能ごとには無く、業務ルールと異常系の表に書かれている。それらの結果は、各処理の手順と「結果とメッセージ」に対応させた。
 - BD-03 の入力チェック（SCR-002-I01、SCR-002-I02、SCR-005-I01、SCR-006-I01、SCR-008-I01）は、全て 2章の入力チェックの表にある。
 

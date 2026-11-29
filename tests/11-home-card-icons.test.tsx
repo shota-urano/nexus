@@ -77,9 +77,9 @@ describe("ホームのカードの機能のアイコン（BD-13 P01 の試作と
     }
   });
 
-  it("ホームの機能は試作と同じ7つである", () => {
+  it("ホームの機能は試作の7つに本質（CR-026。試作に無い）を足した8つである", () => {
     expect(FEATURES.map((f) => f.key).sort()).toEqual(
-      Object.keys(PROTOTYPE_KEY).sort(),
+      [...Object.keys(PROTOTYPE_KEY), "essence"].sort(),
     );
   });
 

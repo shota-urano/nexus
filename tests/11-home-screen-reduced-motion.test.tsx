@@ -27,7 +27,8 @@ const HOME: HomeWithResearch = {
 
 // HUD は7つのセグメント（14-research の実装単位5。CR-020。Q-095 の答えで7分割は試作のまま）。
 // 1つのセグメントの角度は 360 / 7 度。
-const STEP = 360 / 7;
+// HUD は8つのセグメント（CR-026）。
+const STEP = 360 / 8;
 
 // HUD の輪の回した角度（transform の rotate(角度 0 0)）を読む。
 function ringDegrees(): number {

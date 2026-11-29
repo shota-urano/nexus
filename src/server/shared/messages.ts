@@ -127,6 +127,16 @@ export const MESSAGES = {
     kind: "error",
     text: "NEXUS に送れませんでした（{理由}）。NEXUS が動いているかを確かめてから送り直してください。",
   },
+  // MSG-051〜MSG-053 は本質（CR-026）。
+  "MSG-051": { kind: "info", text: "Essence の教材はまだ届いていません。" },
+  "MSG-052": {
+    kind: "warning",
+    text: "今朝の Essence の教材がまだ届いていません。",
+  },
+  "MSG-053": {
+    kind: "error",
+    text: "{日付} の Essence のセットはありません。",
+  },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

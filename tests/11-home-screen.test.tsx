@@ -419,22 +419,22 @@ describe("画像と飾り（BD-03 SCR-001 3.2）", () => {
 });
 
 describe("HUD の角度（BD-03 SCR-001-A02）", () => {
-  // HUD は7つのセグメント（CR-020。Q-095 の答えで7分割は試作のまま）。1つのセグメントの角度は 360 / 7 度。
-  const STEP = 360 / 7;
+  // HUD は8つのセグメント（CR-020 で7つ、CR-026 で本質を足して8つ）。1つのセグメントの角度は 360 / 8 度。
+  const STEP = 360 / 8;
 
   it("指で1つ分の半分より多く回すと隣の機能を選び、離すとその機能に合わせる（BD-13 P01）", () => {
-    expect(selectedAt(-70, 7)).toBe(1);
-    expect(snapTurn(-70)).toBeCloseTo(-STEP, 9);
-    expect(selectedAt(-25, 7)).toBe(0);
-    expect(snapTurn(-25)).toBe(-0);
-    expect(selectedAt(70, 7)).toBe(6);
-    expect(selectedAt(-400, 7)).toBe(1);
+    expect(selectedAt(-50, 8)).toBe(1);
+    expect(snapTurn(-50)).toBeCloseTo(-STEP, 9);
+    expect(selectedAt(-20, 8)).toBe(0);
+    expect(snapTurn(-20)).toBe(-0);
+    expect(selectedAt(50, 8)).toBe(7);
+    expect(selectedAt(-400, 8)).toBe(1);
   });
 
   it("セグメントを押すと、近い向きに回る", () => {
     expect(turnToSelect(0, 1)).toBeCloseTo(-STEP, 9);
-    expect(turnToSelect(0, 6)).toBeCloseTo(STEP, 9);
-    expect(turnToSelect(-STEP, 6)).toBeCloseTo(STEP, 9);
+    expect(turnToSelect(0, 7)).toBeCloseTo(STEP, 9);
+    expect(turnToSelect(-STEP, 7)).toBeCloseTo(STEP, 9);
     expect(turnToSelect(-300, 0)).toBeCloseTo(-360, 9);
   });
 

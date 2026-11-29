@@ -112,8 +112,8 @@ describe("幅 480 ピクセル以下のカードの間隔（BD-03 SCR-001 3.2、
     expect(topOf("english") - (FRONT_TOP + 90)).toBe(NARROW_GAP);
     rerender(1);
     expect(topOf("english")).toBe(FRONT_TOP);
-    // English の次（並びの位置 1）は Research（Q-095 の答えで HUD の7分割と並びは試作のまま。CR-020）。
-    expect(topOf("research") - (FRONT_TOP + 160)).toBe(NARROW_GAP);
+    // English の次（並びの位置 1）は本質（CR-026 で English の次に足した。Q-104 の答え）。
+    expect(topOf("essence") - (FRONT_TOP + 160)).toBe(NARROW_GAP);
   });
 
   it("広い画面では高さによらず決まった位置に置く", () => {

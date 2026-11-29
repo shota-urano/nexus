@@ -2,8 +2,8 @@
 id: DD-04
 name: API 詳細設計書
 phase: 詳細設計
-version: 1.6
-updated: 2026-11-28
+version: 1.7
+updated: 2026-11-29
 ---
 
 # DD-04 API 詳細設計書（NEXUS）
@@ -20,6 +20,7 @@ updated: 2026-11-28
 - 1.4: X-04 CR-020（2026-11-27 RD-01 SH01 が承認）で、`postResearchReport`（IF-005）、`listResearchTopics`、`getResearchReport` を足し、`Home` に `research` を足した。IF-005 の各欄の上限は Q-096 の答え（2026-11-27）による。
 - 1.5: X-04 CR-021（2026-11-27 RD-01 SH01 が承認）で、CR-020 の API の定義（`postResearchReport`、`listResearchTopics`、`getResearchReport` と、その schema、`Home` の `research`）を `openapi.yaml` から外し、それぞれを作る実装単位（仕様書 05、11、14）で足すことにした。この書類の CR-020 の表と決定は変えない。
 - 1.6: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、`markApproachSeen` を足した。`postResearchReport` の求め（`ResearchReportPayload`、`ApproachPayload`）に任意の `steps`、`stepChangesMd`、`no`、`step` を足し、方法の件数の上限を外す。`getResearchReport` の応答（`ResearchReportDetail`、`Approach`）に `steps`、`stepChangesMd`、`no`、`step`、`seen` を足す。`openapi.yaml` は CR-021 の決まりどおり、実装単位（仕様書 05、14）で直す。
+- 1.7: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、本質の operation（`listEssenceSets`、`getEssenceSet`、`putEssenceAnswer`、`getEssenceImage`、`putEssenceImage`、`putEssenceGrading`）を足し、`postEnglishSet`、`getEnglishSetForSender`、`getEnglishResult` に `lane=liberal`（本質）を、`getHome` に `essence` と MSG-052 を足した（`openapi.yaml`）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -59,13 +60,19 @@ updated: 2026-11-28
 | `openRegistration` | GET `/register` | 端末に公開（鍵の無い端末も開ける） | 独自（登録の URL。ブラウザで開くので GET にする） | E01、E03、E08、E16 |
 | `getHealth` | GET `/api/health` | 鍵なしで公開（3.1。Tailscale Serve の口と 127.0.0.1） | Get | E08、E16 |
 | `postNewsBatch` | POST `/api/inbox/batches` | 配信元に公開（Mac mini の中の 127.0.0.1） | Create（今の cerebellum の道） | E01、E02、E03、E08、E16 |
-| `postEnglishSet` | POST `/api/learning/sets` | 配信元に公開（同上） | Create（同上。同じ日付は置き換える） | E01、E02、E03、E08、E16 |
-| `getEnglishSetForSender` | GET `/api/learning/sets/{date}?lane=en` | 配信元に公開（同上） | Get（同上） | E01、E03、E05、E08、E16 |
-| `getEnglishResult` | GET `/api/learning/sets/{date}/result?lane=en` | 配信元に公開（同上） | Get（同上） | E01、E03、E05、E08、E16 |
+| `postEnglishSet` | POST `/api/learning/sets` | 配信元に公開（同上） | Create（同上。同じ日付は置き換える。`lane` が `liberal` なら本質のセット。CR-026） | E01、E02、E03、E08、E16 |
+| `getEnglishSetForSender` | GET `/api/learning/sets/{date}?lane=en`（本質は `lane=liberal`。CR-026） | 配信元に公開（同上） | Get（同上） | E01、E03、E05、E08、E16 |
+| `getEnglishResult` | GET `/api/learning/sets/{date}/result?lane=en`（本質は `lane=liberal`。CR-026） | 配信元に公開（同上） | Get（同上） | E01、E03、E05、E08、E16 |
 | `postResearchReport` | POST `/api/research/reports` | 配信元に公開（同上。CR-020） | Create（同じ課題の同じ週は置き換える。NEXUS が決めた道で、cerebellum に元の形は無い） | E01、E02、E03、E08、E16 |
 | `listResearchTopics` | GET `/api/app/research/topics` | 端末に公開（CR-020） | List（続きを持たない。課題は年に十数件） | E03、E08、E16 |
 | `getResearchReport` | GET `/api/app/research/reports/{contentId}` | 端末に公開（CR-020） | Get（その週の週報と、同じ課題の週の一覧） | E03、E05、E08、E16 |
 | `markApproachSeen` | POST `/api/app/research/reports/{contentId}/approaches/{no}/seen` | 端末に公開（CR-024） | 独自（方法を確かめた日時を一度だけ入れる。`markOpened` と同じ考え方） | E03、E04、E05、E08、E16 |
+| `listEssenceSets` | GET `/api/app/essence/sets` | 端末に公開（CR-026） | List | E01、E03、E08、E16 |
+| `getEssenceSet` | GET `/api/app/essence/sets/{contentId}` | 端末に公開（CR-026） | Get（完了の前は問題の `answerMd` が null） | E03、E05、E08、E16 |
+| `putEssenceAnswer` | PUT `/api/app/essence/sets/{contentId}/answer` | 端末に公開（CR-026） | Update（答えを丸ごと置き換える。返った採点は残す） | E01、E03、E04、E05、E08、E16 |
+| `getEssenceImage` | GET `/api/app/essence/sets/{contentId}/image` | 端末に公開（CR-026） | Get（画像の中身を、受け取った種類で返す） | E03、E05、E08、E16 |
+| `putEssenceImage` | PUT `/api/learning/sets/{date}/image?lane=liberal` | 配信元に公開（CR-026。使う連携 IF-002） | Update（日付の画像を置き換える。本文は画像の中身） | E01、E02、E03、E05、E08、E16 |
+| `putEssenceGrading` | PUT `/api/learning/sets/{date}/grading` | 配信元に公開（CR-026。使う連携 IF-006） | Update（日付の採点を置き換える） | E01、E02、E03、E05、E08、E16 |
 
 - 端末の API の道は `/api/app/` で始め、今の cerebellum の形に合わせた配信元の道（`/api/inbox/`、`/api/learning/`）と重ならないようにした。IF-005 の道（`/api/research/`）は NEXUS が新しく決めた配信元の道で、`/api/app/` と重ならない（CR-020）。
 - 構成要素の間だけの API は無い（1章）。
@@ -221,7 +228,7 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `getHome` | FN-020、SCR-001-A01 | 本人（端末の鍵） | ENT-001、ENT-002、ENT-003、ENT-004、ENT-005、ENT-006、ENT-008、ENT-009、ENT-010（週報の未読は ENT-001 と ENT-006 で数える） |
 | `getGalaxy` | FN-003、SCR-002-A01、SCR-002-A02、SCR-002-A03 | 本人 | ENT-001、ENT-002、ENT-004、ENT-006 |
 | `getArticle` | FN-004、SCR-002-A04、SCR-003-A01、SCR-003-A06、SCR-001-A04 | 本人 | ENT-001、ENT-002、ENT-004、ENT-006 |
-| `markOpened` | FN-004、FN-009、FN-027、SCR-003-A01、SCR-005-A01、SCR-011-A01 | 本人 | ENT-006 |
+| `markOpened` | FN-004、FN-009、FN-027、FN-032、SCR-003-A01、SCR-005-A01、SCR-011-A01、SCR-013-A01 | 本人 | ENT-006 |
 | `setRead` | FN-005、SCR-003-A02、SCR-003-A03、SCR-005-A12、SCR-011-A04、SCR-011-A05 | 本人 | ENT-006 |
 | `setSaved` | FN-006、SCR-003-A04、SCR-005-A08、SCR-011-A06 | 本人 | ENT-006 |
 | `listEnglishSets` | FN-008、SCR-004-A01、SCR-004-A03 | 本人 | ENT-001、ENT-003、ENT-005、ENT-006 |
@@ -231,7 +238,7 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `searchContents` | FN-018、SCR-008-A01、SCR-008-A02、SCR-008-A04 | 本人 | ENT-001、ENT-002、ENT-003 |
 | `listSaved` | FN-019、SCR-009-A01、SCR-009-A03 | 本人 | ENT-001、ENT-006 |
 | `listConversations` | FN-014、SCR-006-A01 | 本人 | ENT-007 |
-| `createConversation` | FN-014、SCR-006-A03、SCR-001-A05、SCR-003-A05、SCR-005-A09、SCR-011-A07 | 本人 | ENT-001、ENT-007 |
+| `createConversation` | FN-014、SCR-006-A03、SCR-001-A05、SCR-003-A05、SCR-005-A09、SCR-011-A07、SCR-013-A09 | 本人 | ENT-001、ENT-007 |
 | `getConversation` | FN-014、SCR-006-A02 | 本人 | ENT-007、ENT-008 |
 | `postQuestion` | FN-015、SCR-006-A04 | 本人 | ENT-007、ENT-008、ENT-009 |
 | `streamReply` | FN-015、FN-016、SCR-006-A04、SCR-006-A05 | 本人 | ENT-008 |
@@ -248,8 +255,14 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `listResearchTopics` | FN-026、SCR-010-A01 | 本人 | ENT-001、ENT-006、ENT-014、ENT-015 |
 | `getResearchReport` | FN-027、SCR-010-A02、SCR-011-A01、SCR-011-A03、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-014、ENT-015 |
 | `markApproachSeen` | FN-027、SCR-011-A02（CR-024） | 本人 | ENT-006、ENT-015 |
+| `listEssenceSets` | FN-031、SCR-012-A01、SCR-012-A03 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
+| `getEssenceSet` | FN-032、SCR-012-A02、SCR-013-A01、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
+| `putEssenceAnswer` | FN-033、SCR-013-A07 | 本人 | ENT-006、ENT-016、ENT-017 |
+| `getEssenceImage` | FN-032、SCR-013-A01 | 本人 | ENT-016 |
+| `putEssenceImage` | IF-002 3.3、FN-030 | 配信元 sharpen | ENT-001、ENT-013、ENT-016 |
+| `putEssenceGrading` | IF-006、FN-029 | 配信元 sharpen | ENT-001、ENT-013、ENT-016、ENT-017 |
 
-- BD-06 の API の連携 IF-001〜IF-003、IF-005 は、全てこの表にある。IF-004 は API でないので 4.2 に書いた。
+- BD-06 の API の連携 IF-001〜IF-003、IF-005、IF-006 は、全てこの表にある。IF-004 は API でないので 4.2 に書いた。
 - BD-03 のデータを変えるアクション（SCR-003-A01〜A04、SCR-005-A01、A07、A08、A12、SCR-006-A03〜A07、SCR-011-A01、A04〜A07）は、全てこの表にある。SCR-011-A02 と A08 は画面の中の動きとブラウザで開くだけである（CR-020）。SCR-005-A04〜A06、A10、A11 は答えと採点を画面の中に預けるだけで、API を呼ばない（BD-02 FN-010、FN-011。A11 は `getEnglishSet` の前の答えを初めの値にする）。SCR-001-A02、A03、SCR-003-A07、SCR-005-A02、A03 は画面の中の動きか遷移だけである。
 - `getHealth` は BD-01 6章 監視の「状態を返す API」で、FN に対応しない。
 - BD-02 の FN-002、FN-021、FN-022、FN-024、FN-028 は API を持たない（AI Runner、定期ジョブ、管理のコマンド、送信のコマンド。DD-01。FN-028 は IF-005 を呼ぶ側）。FN-010、FN-011 は画面の中だけで動く。

@@ -12,7 +12,7 @@ import { type Feature, FeatureIcon } from "./features";
 import { STEP_DEGREES, normalizeDegrees } from "./hud-angle";
 
 // 円形 HUD（BD-03 SCR-001-O01、O02、A02、A05）。
-// - 7つのセグメントを円形に並べ、右の真ん中（0度）に来たセグメントを選んだ機能として光らせる。
+// - 8つのセグメント（CR-026）を円形に並べ、右の真ん中（0度）に来たセグメントを選んだ機能として光らせる。
 // - 指で回すと回り（`onDrag`）、離すと `onRelease` で一番近い機能に合わせる。
 //   セグメントを押すと `onPick` で、その機能が右の真ん中に来るまで回す。
 // - 中心の AI の印を押すと `onCenter`（対象の無い AI チャット。A05）。中心の球は Codex（gpt-image）が
@@ -288,7 +288,19 @@ export function Hud({
                   fill={on ? "#ffffff" : "#d4d8e2"}
                   aria-hidden="true"
                 >
-                  {feature.name}
+                  {/* 8つのセグメント（CR-026）では1つの幅が狭く、長い名前（News Galaxy）がはみ出すので、
+                      空白で2行に分ける。 */}
+                  {feature.name.length > 8 && feature.name.includes(" ")
+                    ? feature.name.split(" ").map((word, line, words) => (
+                        <tspan
+                          key={word}
+                          x={lx}
+                          dy={line === 0 ? -(words.length - 1) * 6 : 12}
+                        >
+                          {word}
+                        </tspan>
+                      ))
+                    : feature.name}
                 </text>
               </Turned>
             </g>
