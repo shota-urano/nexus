@@ -3,6 +3,7 @@ import type {
   NoticeItem,
   NoticeLevel,
   NoticeSender,
+  NoticeSeverity,
   NoticeSummary,
 } from "../../contracts/notice";
 import type { Database } from "../db/connection";
@@ -71,6 +72,7 @@ export function createNotices(deps: { db: Database; clock: Clock }): Notices {
             const bodyMd = item.bodyMd ?? "";
             const values = {
               level: item.kind,
+              severity: item.severity ?? null,
               title,
               bodyMd,
               targetDate,
@@ -107,6 +109,7 @@ export function createNotices(deps: { db: Database; clock: Clock }): Notices {
           contentId: row.contentId,
           sender: row.sender as NoticeSender,
           level: row.level as NoticeLevel,
+          severity: row.severity as NoticeSeverity | null,
           title: row.title,
           receivedAt: row.receivedAt,
           isNew: row.openedAt === null,
@@ -127,6 +130,7 @@ export function createNotices(deps: { db: Database; clock: Clock }): Notices {
           contentId: row.contentId,
           sender: row.sender as NoticeSender,
           level: row.level as NoticeLevel,
+          severity: row.severity as NoticeSeverity | null,
           title: row.title,
           bodyMd: row.bodyMd,
           firstReceivedAt: row.firstReceivedAt,

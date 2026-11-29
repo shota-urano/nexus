@@ -9,6 +9,7 @@ export interface NoticeRow {
   contentId: number;
   sender: string;
   level: string;
+  severity: string | null;
   title: string;
   bodyMd: string;
   firstReceivedAt: string;
@@ -19,6 +20,7 @@ export interface NoticeListRow {
   contentId: number;
   sender: string;
   level: string;
+  severity: string | null;
   title: string;
   receivedAt: string;
   openedAt: string | null;
@@ -45,6 +47,7 @@ export function insertNotice(
     sender: string;
     slug: string;
     level: string;
+    severity: string | null;
     title: string;
     bodyMd: string;
     targetDate: string;
@@ -60,13 +63,14 @@ export function insertNotice(
       .lastInsertRowid,
   );
   db.prepare(
-    `INSERT INTO notice (content_id, sender, slug, level, body_md, first_received_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO notice (content_id, sender, slug, level, severity, body_md, first_received_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     contentId,
     values.sender,
     values.slug,
     values.level,
+    values.severity,
     values.bodyMd,
     values.receivedAt,
   );
@@ -79,6 +83,7 @@ export function replaceNotice(
   contentId: number,
   values: {
     level: string;
+    severity: string | null;
     title: string;
     bodyMd: string;
     targetDate: string;
@@ -89,15 +94,15 @@ export function replaceNotice(
     "UPDATE content SET title = ?, target_date = ?, received_at = ? WHERE content_id = ?",
   ).run(values.title, values.targetDate, values.receivedAt, contentId);
   db.prepare(
-    "UPDATE notice SET level = ?, body_md = ? WHERE content_id = ?",
-  ).run(values.level, values.bodyMd, contentId);
+    "UPDATE notice SET level = ?, severity = ?, body_md = ? WHERE content_id = ?",
+  ).run(values.level, values.severity, values.bodyMd, contentId);
 }
 
 // 知らせを届いた日時の新しい順に `limit` 件まで（FN-050）。
 export function listNoticeRows(db: Database, limit: number): NoticeListRow[] {
   return db
     .prepare(
-      `SELECT n.content_id, n.sender, n.level, c.title, c.received_at,
+      `SELECT n.content_id, n.sender, n.level, n.severity, c.title, c.received_at,
               s.opened_at, COALESCE(s.is_read, 0) AS is_read, COALESCE(s.is_saved, 0) AS is_saved
          FROM notice AS n
          JOIN content AS c ON c.content_id = n.content_id
@@ -109,6 +114,7 @@ export function listNoticeRows(db: Database, limit: number): NoticeListRow[] {
       contentId: Number(row.content_id),
       sender: String(row.sender),
       level: String(row.level),
+      severity: (row.severity as string | null) ?? null,
       title: String(row.title),
       receivedAt: String(row.received_at),
       openedAt: (row.opened_at as string | null) ?? null,
@@ -123,7 +129,7 @@ export function findNoticeRow(
 ): NoticeRow | null {
   const row = db
     .prepare(
-      `SELECT n.content_id, n.sender, n.level, c.title, n.body_md, n.first_received_at, c.received_at
+      `SELECT n.content_id, n.sender, n.level, n.severity, c.title, n.body_md, n.first_received_at, c.received_at
          FROM notice AS n JOIN content AS c ON c.content_id = n.content_id
         WHERE n.content_id = ?`,
     )
@@ -133,6 +139,7 @@ export function findNoticeRow(
     contentId: Number(row.content_id),
     sender: String(row.sender),
     level: String(row.level),
+    severity: (row.severity as string | null) ?? null,
     title: String(row.title),
     bodyMd: String(row.body_md),
     firstReceivedAt: String(row.first_received_at),

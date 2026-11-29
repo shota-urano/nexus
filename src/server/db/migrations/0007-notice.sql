@@ -31,6 +31,8 @@ CREATE TABLE notice (
     AND instr(slug, char(13)) = 0
   ),
   level TEXT NOT NULL CHECK (level IN ('alert', 'read')),
+  -- 危険度（任意。脆弱性の知らせに送り元が付ける。取り込みの失敗などは空）
+  severity TEXT CHECK (severity IS NULL OR severity IN ('critical', 'high', 'medium', 'low')),
   body_md TEXT NOT NULL CHECK (length(body_md) <= 100000),
   first_received_at TEXT NOT NULL CHECK (
     first_received_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]+09:00'

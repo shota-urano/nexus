@@ -24,6 +24,7 @@ function summary(overrides: Partial<NoticeSummary> = {}): NoticeSummary {
     contentId: 5,
     sender: "vuln-watch",
     level: "alert",
+    severity: "critical",
     title: "要対応 JPCERT/CC Next.js の注意喚起",
     receivedAt: "2026-11-29T10:00:00.000+09:00",
     isNew: true,
@@ -37,6 +38,7 @@ const DETAIL: NoticeDetail = {
   contentId: 5,
   sender: "vuln-watch",
   level: "alert",
+  severity: "high",
   title: "要対応 JPCERT/CC Next.js の注意喚起",
   bodyMd: "Next.js の注意喚起です。\n\n一覧に当たったもの: next",
   firstReceivedAt: "2026-11-29T09:00:00.000+09:00",
@@ -82,6 +84,7 @@ describe("TC180 知らせの一覧と中身（FN-050。SCR-017-O01〜O09、A01�
             contentId: 6,
             sender: "brain-capture",
             level: "read",
+            severity: null,
             title: "書き残しの取り込みの報告",
             isNew: false,
             isRead: true,
@@ -96,6 +99,9 @@ describe("TC180 知らせの一覧と中身（FN-050。SCR-017-O01〜O09、A01�
     expect(rows[0].textContent).toContain("脆弱性の見張り");
     expect(rows[0].textContent).toContain("NEW");
     expect(rows[0].querySelector('[aria-label="未読"]')).not.toBeNull();
+    // 危険度の印（緊急）。危険度の無い知らせには出さない。
+    expect(rows[0].textContent).toContain("危険度 緊急");
+    expect(rows[1].querySelector('[data-testid="severity-tag"]')).toBeNull();
     expect(rows[1].textContent).toContain("読むだけ");
     expect(rows[1].textContent).toContain("書き残しの取り込み");
     expect(rows[1].querySelector('[aria-label="未読"]')).toBeNull();
@@ -135,6 +141,7 @@ describe("TC180 知らせの一覧と中身（FN-050。SCR-017-O01〜O09、A01�
     );
     expect(await screen.findByText(DETAIL.title)).toBeTruthy();
     expect(screen.getByText(/一覧に当たったもの/)).toBeTruthy();
+    expect(screen.getByTestId("severity-tag").textContent).toBe("危険度 高");
     expect(screen.getByText(/10:00 に更新/)).toBeTruthy();
     await waitFor(() =>
       expect(calls("POST", "/api/app/contents/5/opened")).toHaveLength(1),

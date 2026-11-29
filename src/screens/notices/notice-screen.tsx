@@ -22,11 +22,11 @@ import {
   type StateOperation,
   stateFailedMessage,
 } from "./messages";
-import { LevelTag, WaitMark } from "./notices-screen";
+import { LevelTag, SeverityTag, WaitMark } from "./notices-screen";
 
 // SCR-017 知らせの中身（DD-01 M40。BD-03 SCR-017、BD-02 FN-050。CR-033）。
 // - 開いたら `getNotice` で読み（SCR-017-A03）、出した後に `markOpened` を呼ぶ。
-// - 重さ、送り元、最初に届いた日と、置き換わっていれば最後に届いた日、見出し、本文（Markdown。リンクは
+// - 重さ、危険度（あれば。O09）、送り元、最初に届いた日と、置き換わっていれば最後に届いた日、見出し、本文（Markdown。リンクは
 //   元のページ）を出す（O06〜O09）。
 // - 「読んだ」「未読に戻す」「保存」「保存を外す」は週報（SCR-011）と同じアイコンのボタン（A04、A05）。
 //   ホームの知らせの行は、読んでいない要対応の数なので、「読んだ」を押すと減る。
@@ -182,6 +182,7 @@ export function NoticeScreen({
         <header className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
             <LevelTag level={notice.level} />
+            <SeverityTag severity={notice.severity} />
             <span className="text-hud-muted">
               {NOTICE_SENDER_LABELS[notice.sender]}
             </span>

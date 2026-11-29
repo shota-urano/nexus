@@ -125,6 +125,7 @@ const count = (sql: string) =>
 const ALERT = {
   slug: "kev-cve-2026-0001",
   kind: "alert",
+  severity: "critical",
   title: "要対応 CISA KEV CVE-2026-0001（Next.js）",
   bodyMd: "Next.js の脆弱性。\n\nhttps://example.com/kev",
   // cerebellum の汎用口の項目（読み捨てる）。
@@ -148,9 +149,11 @@ describe("TC177 知らせを受け取って残す（FN-049。RD-03 R39〜R41）"
     expect(count("SELECT COUNT(*) AS n FROM delivery")).toBe(0);
     expect(count("SELECT COUNT(*) AS n FROM ai_run")).toBe(0);
     const items = (await list()).items;
-    expect(items.map((i) => [i.sender, i.level, i.title, i.isNew])).toEqual([
-      ["vuln-watch", "read", READ.title, true],
-      ["vuln-watch", "alert", ALERT.title, true],
+    expect(
+      items.map((i) => [i.sender, i.level, i.severity, i.title, i.isNew]),
+    ).toEqual([
+      ["vuln-watch", "read", null, READ.title, true],
+      ["vuln-watch", "alert", "critical", ALERT.title, true],
     ]);
     // Inbox と Explore にも出る（共通の仕組み。RD-03 R18）。
     expect(listInboxRows(db, null, 10).map((r) => r.kind)).toEqual([
@@ -203,6 +206,9 @@ describe("TC178 知らせの断り（FN-049。IF-015 の例外条件）", () => 
     expect(
       (await send({ items: [{ ...ALERT, kind: "approve" }] })).status,
     ).toBe(400);
+    expect(
+      (await send({ items: [{ ...ALERT, severity: "urgent" }] })).status,
+    ).toBe(400);
     expect((await send("{")).status).toBe(400);
     expect(
       (
@@ -233,6 +239,7 @@ describe("TC179 知らせの中身と AI に渡す内容（FN-050、3章 P07。�
     });
     expect(material).toContain(ALERT.title);
     expect(material).toContain("要対応");
+    expect(material).toContain("危険度: 緊急");
     expect(material).toContain("https://example.com/kev");
   });
 });

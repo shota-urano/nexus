@@ -11,11 +11,13 @@ import {
   NOTICE_LEVEL_LABELS,
   NOTICE_MESSAGES,
   NOTICE_SENDER_LABELS,
+  NOTICE_SEVERITY_LABELS,
 } from "./messages";
 
 // SCR-017 知らせの一覧（DD-01 M40。BD-03 SCR-017、BD-02 FN-050。CR-033）。
 // - 開いたら `listNotices` を読む（SCR-017-A01）。届いた日時の新しい順に100件まで（DD-04 3.3）。
-// - 行には重さ（要対応は目立たせる）、送り元、見出し、届いた日、未読の印を出す（O01〜O05）。
+// - 行には重さ（要対応は目立たせる）、危険度（あれば。緊急・高は目立つ色。O09）、送り元、見出し、届いた日、
+//   未読の印を出す（O01〜O05）。
 // - 行を押すと中身 `/notices/{contentId}` へ移る（A02）。
 // - 0件なら MSG-060、読めなければ MSG-019 を空の状態で出す。401 のときは何も出さない。
 
@@ -73,6 +75,30 @@ export function NoticesScreen() {
   );
 }
 
+// 危険度の印（SCR-017-O09）。緊急は赤の塗り、高は注意の色の枠、中と小は薄い枠。危険度が無ければ出さない。
+export function SeverityTag({
+  severity,
+}: {
+  severity: NoticeSummary["severity"];
+}) {
+  if (severity === null) return null;
+  const label = `危険度 ${NOTICE_SEVERITY_LABELS[severity]}`;
+  const className =
+    severity === "critical"
+      ? "bg-[#e5484d] text-white border-[#e5484d] font-bold"
+      : severity === "high"
+        ? "border-hud-warn text-hud-warn font-bold"
+        : "border-hud-line text-hud-muted";
+  return (
+    <span
+      data-testid="severity-tag"
+      className={`rounded-full border px-2 text-xs ${className}`}
+    >
+      {label}
+    </span>
+  );
+}
+
 export function LevelTag({ level }: { level: NoticeSummary["level"] }) {
   return level === "alert" ? (
     <span className="rounded-full border border-hud-warn px-2 text-xs font-bold text-hud-warn">
@@ -110,6 +136,7 @@ function NoticeRow({
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2 text-sm">
             <LevelTag level={item.level} />
+            <SeverityTag severity={item.severity} />
             <span className="text-hud-muted">
               {NOTICE_SENDER_LABELS[item.sender]}
             </span>

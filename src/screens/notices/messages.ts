@@ -19,6 +19,14 @@ export const NOTICE_SENDER_LABELS = {
   "brain-capture": "書き残しの取り込み",
 } as const;
 
+// 危険度の表示の名前（BD-03 SCR-017-O09。本人の要望 2026-11-29）。
+export const NOTICE_SEVERITY_LABELS = {
+  critical: "緊急",
+  high: "高",
+  medium: "中",
+  low: "小",
+} as const;
+
 export const NOTICE_LEVEL_LABELS = {
   alert: "要対応",
   read: "読むだけ",

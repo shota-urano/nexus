@@ -12,6 +12,10 @@ export type NoticeSender = (typeof NOTICE_SENDERS)[number];
 export const NOTICE_LEVELS = ["alert", "read"] as const;
 export type NoticeLevel = (typeof NOTICE_LEVELS)[number];
 
+// 危険度（任意。画面の表記は 緊急・高・中・小）。本文の4つの見出しは送り元への推奨で、NEXUS は Markdown のまま出す。
+export const NOTICE_SEVERITIES = ["critical", "high", "medium", "low"] as const;
+export type NoticeSeverity = (typeof NOTICE_SEVERITIES)[number];
+
 export const NOTICE_ITEMS_MAX = 100;
 export const NOTICE_SLUG_MAX_CHARS = 200;
 export const NOTICE_TITLE_MAX_CHARS = 200;
@@ -30,6 +34,7 @@ export const noticeItemSchema = z.object({
   slug: oneLine(NOTICE_SLUG_MAX_CHARS),
   kind: z.enum(NOTICE_LEVELS),
   title: oneLine(NOTICE_TITLE_MAX_CHARS),
+  severity: z.enum(NOTICE_SEVERITIES).optional(),
   bodyMd: z
     .string()
     .refine((text) => chars(text) <= NOTICE_BODY_MAX_CHARS)
@@ -51,6 +56,7 @@ export const noticeSummarySchema = z.object({
   contentId: z.number().int().min(1),
   sender: z.enum(NOTICE_SENDERS),
   level: z.enum(NOTICE_LEVELS),
+  severity: z.enum(NOTICE_SEVERITIES).nullable(),
   title: z.string(),
   receivedAt: z.string(),
   isNew: z.boolean(),
@@ -68,6 +74,7 @@ export const noticeDetailSchema = z.object({
   contentId: z.number().int().min(1),
   sender: z.enum(NOTICE_SENDERS),
   level: z.enum(NOTICE_LEVELS),
+  severity: z.enum(NOTICE_SEVERITIES).nullable(),
   title: z.string(),
   bodyMd: z.string(),
   firstReceivedAt: z.string(),
