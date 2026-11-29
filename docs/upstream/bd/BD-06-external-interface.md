@@ -2,7 +2,7 @@
 id: BD-06
 name: 外部インタフェース設計書
 phase: 基本設計
-version: 1.6
+version: 1.7
 updated: 2026-11-29
 ---
 
@@ -20,6 +20,7 @@ updated: 2026-11-29
 - 1.4: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、IF-002 に本質のセット（`lane` が `liberal`）と4コマの画像（3.3）を、IF-003 に本質のセットと答えを足し、IF-006（採点を NEXUS に返す）を足した。4.1 のリソースに本質のセット、4コマの画像、本質の答え、採点を足した（Q-106〜Q-108 の答え）。
 - 1.5: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、IF-013（書き残しを brain-harness が受け取る）を足し、4.1 のリソースに書き残しを足した。
 - 1.6: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、IF-014（メモの続きの受け渡し）を足した（Q-118 の AI の案）。
+- 1.7: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、IF-015（知らせを NEXUS が受け取る）を足した（Q-123 の AI の案）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 外部システム関連図
@@ -57,6 +58,7 @@ flowchart LR
 | IF-006 | 採点を sharpen が NEXUS に返す | sharpen | 受信 | 新しく作る（CR-026。今は cerebellum の成績に書き戻している） | 同期の API（HTTP。Mac mini の中から 127.0.0.1 へ） | 本人が `/grade-today` を打ったときと、翌朝の study-set の採点のとき |
 | IF-013 | 書き残しを brain-harness が NEXUS から読む（CR-031） | brain-harness の書き残しを書き足す処理（配信元 brain-capture） | 要求を受けて応答する | 新しく作る（CR-031） | 同期の API（HTTP。Mac mini の中から 127.0.0.1 へ） | 数分ごと |
 | IF-014 | メモの続きを brain-harness と受け渡す（CR-032） | brain-harness の書き残しを書き足す処理（配信元 brain-capture） | 双方向（受信と、要求を受けて応答する） | 新しく作る（CR-032） | 同期の API（HTTP。127.0.0.1 へ） | 数分ごと |
+| IF-015 | 知らせを NEXUS が受け取る（CR-033） | vuln-watch、brain-harness の書き残しを書き足す処理（配信元 vuln-watch、brain-capture） | 受信 | 新しく作る（CR-033。今は cerebellum の汎用口に送っている） | 同期の API（HTTP。127.0.0.1 へ） | 新着のある回と失敗したとき |
 
 ## 3. 連携ごとの定義
 
@@ -314,6 +316,35 @@ NEXUS が配信元に API を公開するので、リソース一覧、リソー
 | 言い直しの受け取り | `captureIds`: 1〜100件、1以上の整数、重ならない。応答 `takenCount` |
 | 想起の送信（道に書き残しの番号） | `recalls`: 0〜3件、各 `text`（1〜500文字）、`connection`（0〜500文字）、`source`（0〜500文字）。`draftMd`: 文字（1〜4,000文字）か null。概念なしのときは null だけ |
 
+### IF-015 知らせを NEXUS が受け取る（CR-033）
+
+#### 3.1 IF 処理説明
+
+| 項目 | 内容 |
+|---|---|
+| 接続先プラットフォーム | vuln-watch（`~/projects/vuln-watch`。Orca の automation で毎時）と、brain-harness の書き残しを書き足す処理（`bin/nexus-capture.py`。launchd で5分ごと）。送る処理を作るのはそれぞれの側 |
+| データ量 | 1回に1〜100件。1件は見出し200文字、本文100,000文字まで。1回の本文は 1 MiB まで。絞った後の vuln-watch は1日数件の見込み（確かめていない） |
+| 保存期間と保存場所 | NEXUS の DB に内容の種類「知らせ」として消さずに残す（BD-07 ENT-025。Q-124 の AI の案） |
+| 事前条件 | NEXUS が動いている。送り元が自分の配信元の鍵（vuln-watch か brain-capture）を持っている |
+| 本処理 | 1. 送り元が鍵を付けて知らせの並びを送る。2. NEXUS が大きさ、鍵、形を確かめる（BD-02 FN-049）。3. NEXUS が1つのトランザクションで残す（同じ送り元の同じ slug は置き換える）。4. NEXUS が作った件数と置き換えた件数を返す |
+| 終了条件 | 件数を返したら終わる |
+| 例外条件 | 鍵が正しくないとき: MSG-032（401）。本文が大きすぎるとき: MSG-034（413）。形が正しくないとき: MSG-033（400。1件も残さない）。残せなかったとき: MSG-061（500）。NEXUS が止まっているとき: 送り元は次の回に送り直す（送れなかったことは送り元のログに残す） |
+| 再送と重複 | 同じ送り元の同じ slug は置き換えるので、送り直しても増えない（既読と保存は残る。RD-03 R39） |
+| 接続に必要な準備 | 本人が FN-024 で配信元 vuln-watch の鍵を作り（`sender-key issue vuln-watch`）、vuln-watch の設定に入れる。brain-capture は今の鍵をそのまま使う（Q-123 の AI の案） |
+
+#### 3.2 IF 項目説明
+
+データ形式は JSON（UTF-8）。項目の名前は今の cerebellum の汎用口（`inbox_post.py` の `enqueue` の項目）に合わせる。知らない項目（`options`、`payload` など）は読み捨てる。
+
+| 項目名 | 階層レベルと繰り返し数 | 型 | 設定元データ | 項目説明 |
+|---|---|---|---|---|
+| items | 1。1〜100件 | 並び | - | 知らせの並び。同じ送信の中で slug は重ならない |
+| slug | items の下 | 文字、200文字まで、改行なし | ENT-025 slug | 送り元の中で知らせを見分ける値。同じ値は置き換える（例 vuln-watch の `fail-kev-20261129` は同じ日の同じ失敗を1件にする） |
+| kind | items の下 | 文字 | ENT-025 重さ | `alert`（要対応）か `read`（読むだけ） |
+| title | items の下 | 文字、200文字まで、改行なし | ENT-001 見出し | 見出し |
+| bodyMd | items の下。省ける | 文字（Markdown）、100,000文字まで | ENT-025 本文 | 本文。省くと空 |
+
+応答: `created`（作った件数）、`replaced`（置き換えた件数）。
 ### IF-004 渡す内容を AI に渡し、応答を受け取る
 
 Q-066: 規約の確認の結果で、この連携は Messages API に替わることがある。替えるときは AI Runner の中の AI を呼ぶ部分だけを替え、ほかの連携と機能は変えない（BD-01 6章 外部連携）。
@@ -445,6 +476,7 @@ flowchart TB
 | 本質のセット（CR-026） | ENT-001、ENT-016 | date、theme、lessonMd、problems、closingMd（3.3） | 作成（英語と同じ道で `lane` を `liberal`）、取得（`GET /api/learning/sets/{date}?lane=liberal`） | sharpen |
 | 4コマの画像（CR-026） | ENT-016 | 画像の中身、種類 | 置き換え（日付ごとに1枚。道は DD-04）。取得は公開しない | sharpen |
 | 書き残し（CR-031） | ENT-023 | captureId、kind、text、createdAt、content | 一覧（まだ渡していないもの）と、受け取りの印。作成は端末の画面だけ（FN-043） | brain-capture |
+| 知らせ（CR-033） | ENT-001、ENT-025 | slug、kind、title、bodyMd（IF-015 3.2） | 作成と置き換え（`POST /api/notices`）。取得と一覧は配信元に公開しない（送り元は読み戻さない） | vuln-watch、brain-capture |
 | 本質の答えと採点（CR-026） | ENT-017 | date、grades、completedAt、gradedAt | 答えの取得（`GET /api/learning/sets/{date}/result?lane=liberal`）。採点の置き換え（IF-006。道は DD-04）。答えの作成は端末の画面だけ（FN-033） | sharpen |
 | 週報の送信 | ENT-010、ENT-001、ENT-014、ENT-015 | topicId、week、approaches ほか（IF-005 3.2） | 作成（週報専用の道。名前は DD-04）。取得と一覧は公開しない（研究ループは読み戻さない） | brain-research |
 
@@ -494,6 +526,7 @@ flowchart TB
 | IF-006 | IF-006 採点の受信 | FN-029 | REQ-035、NFR-014、NFR-015 |
 | IF-013 | IF-013 書き残しの提供 | FN-044 | REQ-043、NFR-014 |
 | IF-014 | IF-014 メモの続きの受け渡し | FN-047、FN-048 | REQ-045、NFR-014、NFR-015 |
+| IF-015 | IF-015 知らせの受信 | FN-049 | REQ-048、NFR-014、NFR-015 |
 
 - RD-10 の IF-001〜IF-005 は、全てこの書類の一覧にある。
 - 外部とやり取りする FN（FN-001、FN-002、FN-007、FN-013、FN-015、FN-016、FN-025、FN-028）は、全てどれかの IF に現れる。BAT-001、BAT-002 は外部とやり取りしない（別のディスクは Mac mini につないだ装置で、外部のシステムではない）。

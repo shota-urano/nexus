@@ -2,7 +2,7 @@
 id: DD-02
 name: 処理設計書（処理ロジック）
 phase: 詳細設計
-version: 1.7
+version: 1.8
 updated: 2026-11-29
 ---
 
@@ -20,6 +20,7 @@ updated: 2026-11-29
 - 1.5: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、FN-029〜FN-033（本質）の処理を足した。FN-007 に `lane` が `liberal` の本質のセット（M36）を、FN-013 に本質のセットと答えを、FN-020 に Essence のカードと、sharpen の未着を今日の内容で決める形（MSG-016、MSG-052）を、P07 に本質の渡す内容を足した。画面の名前は、2026-11-29 に本人が画面を見て「本質」から「Essence」に変えた（ほかの機能の名前にそろえる。中のコードの名前 essence はそのまま）。
 - 1.6: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、FN-043（書き残しを受ける）と FN-044（書き残しを渡す）の処理を足し、FN-015 の質問の受け付けで3つのコマンドで始まる文を断ることを足した。
 - 1.7: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、FN-045〜FN-048（メモの続き）の処理と状態の実装を足し、FN-043 に `/memo` のときメモの続きを作ること、FN-020 に言い直し待ちの数、FN-022 に投稿の下書きを消すことを足した（Q-117〜Q-121 の AI の案）。初めは Inbox の先頭に出す AI の案で書いたが、本人回答（2026-11-29）で AI チャットの中（`/memo` を送った会話）に変えた（Q-117 の答え）。FN-043 は書き残しに出している会話を残し、FN-045 は会話の書き残しを読む形に、FN-020 は押すと開く会話を返す形にした。
+- 1.8: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、FN-049（知らせを受け取る）と FN-050（知らせの一覧と中身）の処理を足し、FN-020 に読んでいない要対応の知らせの数を、3章 P07 と P08 に知らせを足した（Q-122〜Q-125 の AI の案）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
 
@@ -66,7 +67,9 @@ updated: 2026-11-29
 | FN-046 言い直し（CR-032） | 書く | DD-01 M11（`putMemoRestatement`）と M06 |
 | FN-047 候補と想起の受信（IF-014。CR-032） | 書く | DD-01 M11（`putMemoCandidates`、`putMemoRecall`） |
 | FN-048 言い直しの提供（IF-014。CR-032） | 書く | DD-01 M11（`listMemoRestatements`、`markMemoRestatementsTaken`） |
-| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013、IF-014 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048 の節に書く | DD-01 M11 |
+| FN-049 知らせを受け取る（IF-015。CR-033） | 書く | DD-01 M11（`postNotices`） |
+| FN-050 知らせの一覧と中身（CR-033） | 書く | DD-01 M11（`listNotices`、`getNotice`）と M40 |
+| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013、IF-014、IF-015 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049 の節に書く | DD-01 M11 |
 | IF-004 | 3章 P06、P07 と FN-002、FN-015 の節に書く | DD-01 M26 |
 
 ## 2. 処理ごとの定義
@@ -375,6 +378,7 @@ sequenceDiagram
 6. `picks`: `kind` news で `target_date` が今日の記事を、`is_active` 1 の `article_relation` の数（どちらの向きも数える）の多い順、同じ数なら `received_at` の古い順に 3 件（RD-03 R21、Q-037 の答え）。
    `research.unreadCount`: `kind` research の `content` のうち、`content_state` が無いか `is_read` が 0 の数（BD-02 FN-020。CR-020）。週報は未着を出さない（RD-03 R21）。
    `memoFollowupCount`: `memo_followup` の `state` が awaiting_restatement の数。`memoFollowupConversationId`: 言い直し待ちのうち `capture_id` が一番小さく、`capture.conversation_id` が空でない行の会話。無ければ null。画面は数が 0 より多いときだけ「AI に質問」の上に「メモの続き {件数}件」を出し、押すとその会話を AI チャットで開く（CR-032。Q-117 の答え）。
+   `noticeAlertCount`: `notice` の `level` が alert で、`content_state` が無いか `is_read` が 0 の数。画面は 1 以上のときだけヘッダーの下に「要対応の知らせ {件数}件」の行を出し、押すと `/notices` へ移る（CR-033。案の Q-A1 の答え）。
    `essence`: `kind` essence の `content` のうち `target_date` が一番新しい行の内容ID と単元の名前。`isCompleted` は `essence_answer` があるか、`isGraded` はその `graded_at` が空でないか。無ければ null（CR-026）。
 7. `notices`: 日本時間の今が 7:00 以後で、`delivery` に今日の `target_date` で `result` accepted の行が brain-harness に無ければ MSG-015。sharpen は英語と本質を同じ配信元で送るので、`content` に今日の `target_date` の `kind` english が無ければ MSG-016、`kind` essence が無ければ MSG-052（CR-026）。`ai.hasFailure` が真なら MSG-017（BD-11 M01、M02）。
 8. 読めなければ 500。画面は HUD とカードを出し、数の場所に MSG-019 を出す。
@@ -585,6 +589,20 @@ sequenceDiagram
 2. `listMemoRestatements`: M38 は `state` が awaiting_recall で `restatement_taken_at` が空の行を `restated_at` の古い順に100件まで読み、番号、言い直し（打った文のまま）、概念なしか、言い直した日時、一言、内容の見出しを返す。
 3. `markMemoRestatementsTaken`: M11 は本文の大きさが 16 KiB を超えたら 413 と MSG-034。本文の `captureIds` を FN-044 手順 3 と同じく確かめる。M38 は1つの書き込みのトランザクションで、番号ごとに awaiting_recall で `restatement_taken_at` が空の行だけを今にし、変えた行の数を `takenCount` で返す。受け取った後は言い直しを変えられない（Q-120 の AI の案）。
 
+### FN-049 知らせを受け取る（IF-015。CR-033）
+
+1. M11 は本文の大きさが 1 MiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-015。配信元 vuln-watch と brain-capture。Q-123 の AI の案）。通らなければ 401 と MSG-032。
+2. M11 は本文を M10 の `NoticeBatch` で確かめる（`items` 1〜100件、slug は重ならない。1件は slug（空白だけでなく 200 文字まで、改行なし）、`kind`（alert か read）、`title`（空白だけでなく 200 文字まで、改行なし）、`bodyMd`（100,000 文字まで。省ける））。知らない項目は読み捨てる。外れたら 400 と MSG-033（項目の名前）で、1件も残さない。
+3. M39 は1つの書き込みのトランザクションで、知らせごとに `notice` を送り元と slug で読む。無ければ `content`（`kind` notice、見出しは `title` の前後の空白を除いた文、対象日は今の日本時間の日付、届いた日時は今、受け取りの記録ID は空）と `notice`（最初に届いた日時は今）を作る。あれば `content` の見出し、対象日、届いた日時と、`notice` の重さと本文を置き換える（内容ID、最初に届いた日時、`content_state` は変えない。RD-03 R39）。3章 P08 で検索の本文（見出しと本文）を入れ直す。
+4. `delivery` に行を作らない。`ai_run` を作らない（RD-03 R41）。
+5. M11 は 200 で `created` と `replaced` を返す。残す途中の失敗はトランザクションを戻し、500 と MSG-061。
+
+### FN-050 知らせの一覧と中身（CR-033）
+
+1. M11 は 3章 P01 で端末の鍵を確かめる。
+2. `listNotices`: M39 は `notice` を `content` と結び、`content_state` を外部結合して、`content.received_at` の新しい順（同じなら内容ID の大きい順）に100件まで読む。続きは持たない（古いものは Explore と Library で探す）。新着は `opened_at` が空か。
+3. `getNotice`: 内容ID が数字でなければ 404 と MSG-019。M39 は `notice` と `content` と `content_state` を読み、無ければ 404 と MSG-019。最初に届いた日時（`notice.first_received_at`）と最後に届いた日時（`content.received_at`）を返す。
+4. 画面（M40）は中身を出した後に `markOpened` を呼び、「読んだ」「保存」は `setRead`、`setSaved`（FN-005、FN-006）、「AI に質問」は対象 `page` と内容ID で AI チャットを開く（FN-014）。一覧が0件なら MSG-060、読めなければ MSG-019。
 ### 入力チェック
 
 | 番号 | 項目 | 確かめること | 層・モジュール | 違反時 |
@@ -689,6 +707,7 @@ sequenceDiagram
    - 週報（M33。CR-020）: 課題名、何週目か、状態、現時点の答え、段の一覧（番号、中身、状態。CR-024）、方法の一覧（番号とぶら下がる段（CR-024）、見出し、そのためには、出典の URL、印、反対の意見）、段の変更の案（CR-024）、まだ分かっていないこと、今週の変化。段の欄が無い週報は今と同じ。対象の種類は `page` だけ（その週の週報の全体）。
    - 英語（M16）: 学習テーマと、対象の種類が `phrase` なら対象の文とその文の注と語句、`page` なら教材の本文と読む教材の英文と和訳。
    - 本質（M36。CR-026）: 単元の名前、レッスンの本文、問題の番号と問題文。問題の解答（`answerMd`）は入れない（考える前に答えを見せない）。対象の種類は `page` だけ（教材の全体）。
+   - 知らせ（M39。CR-033）: 見出し、送り元、重さ、届いた日時、本文。対象の種類は `page` だけ（知らせの全体）。
    - 対象の無い会話: 対象の内容を入れない。
 4. relate と summarize の読む材料: FN-002 の手順 3、FN-015 の会話の要約の手順 2。
 5. 組み立てた全体が 9 MB を超えたら、組み立てずに失敗（理由「渡す内容が大きすぎる」）にする。標準入力の上限 10 MB（DD-04 4.2）を超えないためである。
@@ -696,8 +715,8 @@ sequenceDiagram
 
 ### P08 検索の索引を作り直す
 
-1. 業務層は、内容を作るか置き換えるのと同じトランザクションで、`search_index` から内容ID の行を消し、`body` に、見出しと、種類の操作（DD-01 M14）が返す検索の本文（ニュースは案内、英語は教材の本文、週報は現時点の答えと方法の見出し。週報の見出しは「{課題名}（{週}週目）」なので課題名も入る。CR-020）を改行でつなぎ、NFKC で正規化して小文字にした文を入れる（DD-03 2.2）。共通の部分は種類ごとの列を読まない（NFR-004。RV16-05）。
-- 使う処理: FN-001、FN-007、FN-025。
+1. 業務層は、内容を作るか置き換えるのと同じトランザクションで、`search_index` から内容ID の行を消し、`body` に、見出しと、種類の操作（DD-01 M14）が返す検索の本文（ニュースは案内、英語は教材の本文、週報は現時点の答えと方法の見出し。週報の見出しは「{課題名}（{週}週目）」なので課題名も入る。CR-020。知らせは本文。CR-033）を改行でつなぎ、NFKC で正規化して小文字にした文を入れる（DD-03 2.2）。共通の部分は種類ごとの列を読まない（NFR-004。RV16-05）。
+- 使う処理: FN-001、FN-007、FN-025、FN-049。
 
 ### P09 日時
 
@@ -750,13 +769,16 @@ sequenceDiagram
 | FN-047 | BD-02 FN-047、BD-06 IF-014 | DD-01 M11、DD-01 M38 | `memo_followup`、`sender_key` | 書く |
 | FN-048 | BD-02 FN-048、BD-06 IF-014 | DD-01 M11、DD-01 M38 | `memo_followup`、`capture`、`sender_key` | 書く |
 | IF-014 | BD-06 IF-014 | DD-01 M11 | FN-047、FN-048 と同じ | FN-047、FN-048 に書いた |
+| FN-049 | BD-02 FN-049、BD-06 IF-015 | DD-01 M11、DD-01 M39 | `content`、`notice`、`search_index`、`sender_key` | 書く |
+| FN-050 | BD-02 FN-050 | DD-01 M11、DD-01 M39、DD-01 M40 | `notice`、`content`、`content_state`、`device` | 書く |
+| IF-015 | BD-06 IF-015 | DD-01 M11 | FN-049 と同じ | FN-049 に書いた |
 | IF-001 | BD-06 IF-001 | DD-01 M11 | FN-001 と同じ | FN-001 に書いた |
 | IF-002 | BD-06 IF-002 | DD-01 M11 | FN-007 と同じ | FN-007 に書いた |
 | IF-003 | BD-06 IF-003 | DD-01 M11 | FN-013 と同じ | FN-013 に書いた |
 | IF-005 | BD-06 IF-005 | DD-01 M11 | FN-025 と同じ | FN-025 に書いた |
 | IF-004 | BD-06 IF-004 | DD-01 M26 | `ai_run`、`message` | 3章 P06、P07 に書いた |
 
-- BD-02 の FN-001〜FN-033、FN-043〜FN-048、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013、IF-014 は、全て 1章の一覧にある。
+- BD-02 の FN-001〜FN-033、FN-043〜FN-050、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013〜IF-015 は、全て 1章の一覧にある。
 - BD-02 の決定表は、BD-02 4章のとおり機能ごとには無く、業務ルールと異常系の表に書かれている。それらの結果は、各処理の手順と「結果とメッセージ」に対応させた。
 - BD-03 の入力チェック（SCR-002-I01、SCR-002-I02、SCR-005-I01、SCR-006-I01、SCR-008-I01）は、全て 2章の入力チェックの表にある。
 

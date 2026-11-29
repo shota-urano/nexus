@@ -2,7 +2,7 @@
 id: DD-03
 name: DB 物理設計書
 phase: 詳細設計
-version: 1.5
+version: 1.6
 updated: 2026-11-29
 ---
 
@@ -18,6 +18,7 @@ updated: 2026-11-29
 - 1.3: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、`essence_set`（ENT-016。4コマの画像の列を含む）と `essence_answer`（ENT-017。返った採点の列を含む）と索引 `content_essence_date_uq` を足した。マイグレーション `0004-essence.sql` を足した。
 - 1.4: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、`capture`（ENT-023）と索引 `capture_pending_ix` を足し、`sender_key` の検査制約に brain-capture を足した。マイグレーション `0005-capture.sql` を足した。
 - 1.5: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、`memo_followup`（ENT-024）と索引 `memo_followup_state_ix` を足した。マイグレーション `0006-memo-followup.sql` を足した（既存の `/memo` の書き残しに候補待ちの行を作る）。`capture` に `conversation_id`（残した会話）と索引 `capture_conversation_ix` を足した（会話の中に出すため。Q-117 の答え、Q-113 の答えの変更）。
+- 1.6: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、`notice`（ENT-025）と索引 `notice_level_ix` を足し、`sender_key` の検査制約に vuln-watch を足した。マイグレーション `0007-notice.sql` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -61,6 +62,7 @@ updated: 2026-11-29
 | `essence_answer` | ENT-017 本質の答え（CR-026） | なし | 約365件／年 |
 | `capture` | ENT-023 書き残し（CR-031） | 内容の写しを JSON の1列（`content_copy_json`）にした。書いたときの値を残し、後で内容が置き換わっても変えないため | 1日数件 |
 | `memo_followup` | ENT-024 メモの続き（CR-032） | 主キーを書き残しの番号にした（`/memo` 1件に1つ）。候補と想起を JSON の1列にした。どちらも3件までで、まとめて置き換え、1件ずつ引かないため | `capture` の memo と同じ数 |
+| `notice` | ENT-025 知らせ（CR-033） | 見出しと届いた日時は `content` に持ち、`notice` は送り元、slug、重さ、本文、最初に届いた日時を持つ。内容の種類の1つにして、既読と保存と検索と AI に質問を共通の仕組みで使うため。送り元と slug の組を一意にする | 1日数件 |
 | `search_index` | 物理のみ（ENT-001、ENT-002、ENT-003、ENT-015、ENT-016 の検索の写し） | FN-018 の検索（大文字と小文字、全角と半角を区別せず、空白で区切った言葉を全て含む。Q-081 の答え）を、NFR-001 の時間に収めるため。FTS5 の仮想のテーブルにする（3章） | `content` と同じ数 |
 | `schema_migration` | 物理のみ | 当てたマイグレーションを残すため（5章） | マイグレーションの数 |
 | `job_lock` | 物理のみ | 定期ジョブの多重起動を防ぐ印（DD-05 4章。RV16-03） | 動いているジョブの数（0〜2 行） |
@@ -154,6 +156,18 @@ updated: 2026-11-29
 | `draft_md` | 投稿の下書き | TEXT | 可 | なし | 4,000 文字まで。検査制約 `no_concept` が 1 なら空。完了から30日で空にする（FN-022） |
 | `completed_at` | 完了した日時 | TEXT | 可 | なし | 日時の検査。検査制約 完了と、`completed_at` と `recalls_json` が両方空でないことが同じ |
 
+#### `notice`（ENT-025。CR-033）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `content_id` | 内容ID | INTEGER | 不可 | なし | 主キー。外部キー `content`。削除と更新は拒否する |
+| `sender` | 送り元 | TEXT | 不可 | なし | 検査制約 `vuln-watch`、`brain-capture` のどれか。一意（`sender`、`slug` の組） |
+| `slug` | slug | TEXT | 不可 | なし | 検査制約 空でなく、200 文字まで、改行を含まない。一意（同上） |
+| `level` | 重さ | TEXT | 不可 | なし | 検査制約 `alert`、`read` のどれか（BD-07 4.2） |
+| `body_md` | 本文 | TEXT | 不可 | なし | 検査制約 100,000 文字まで（空でよい） |
+| `first_received_at` | 最初に届いた日時 | TEXT | 不可 | なし | 日時の検査 |
+
+- `content` の行は `kind` notice、`delivery_id` は空（受け取りの記録を作らない。DD-02 FN-049）。
 #### `article_relation`（ENT-004）
 
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
@@ -270,7 +284,7 @@ updated: 2026-11-29
 
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
 |---|---|---|---|---|---|
-| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research` のどれか（`brain-research` は CR-020） |
+| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research`、`brain-capture`、`vuln-watch` のどれか（`brain-research` は CR-020、`brain-capture` は CR-031、`vuln-watch` は CR-033） |
 | `key_hash` | 鍵の照合値 | TEXT | 不可 | なし | 一意。検査制約 空でない。作り方は DD-02 |
 | `issued_at` | 用意した日時 | TEXT | 不可 | なし | 日時の検査 |
 
@@ -365,6 +379,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `capture_pending_ix` | `capture` | `capture_id`（`taken_at` が空の行だけの部分の索引） | - | FN-044 のまだ渡していない書き残しを古い順に読む（CR-031） |
 | `capture_conversation_ix` | `capture` | `conversation_id`（空でない行だけの部分の索引） | - | FN-045 の会話の書き残しを読む（CR-032） |
 | `memo_followup_state_ix` | `memo_followup` | `state`、`restatement_taken_at` | - | FN-048 のまだ渡していない言い直し、FN-020 の言い直し待ちの数（CR-032） |
+| `notice_level_ix` | `notice` | `level` | - | FN-020 の読んでいない要対応の数（CR-033）。送り元と slug の一意の索引は FN-049 の置き換えで引く |
 | `content_kind_date_ix` | `content` | `kind`、`target_date` | - | FN-002（7日前までの記事）、FN-003（日付の図）、FN-008（教材の一覧） |
 | `content_received_ix` | `content` | `received_at` | - | FN-017、FN-018 の新しい順の並び、FN-020 |
 | `content_delivery_ix` | `content` | `delivery_id` | - | FN-022（受け取りの記録ID を空にする） |
@@ -422,6 +437,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `essence_answer` | 約365 | 約3 KB | 約1 MB | 1〜3問の答えと返しの文 |
 | `capture` | 約2,000（1日数件と置いた。確かめていない見積り） | 約20 KB（内容の写しを含む） | 約40 MB | BD-07 2章 ENT-023（CR-031） |
 | `memo_followup` | `capture` の memo と同じ（年に数百と置いた。確かめていない見積り） | 約8 KB（候補、言い直し、想起、下書きの上限の合計。下書きは30日で消す） | 約3 MB | BD-07 2章 ENT-024（CR-032） |
+| `notice` | 約2,000（1日数件と置いた。確かめていない見積り） | 約5 KB（本文を含む。上限は約100,000文字） | 約10 MB | BD-07 2章 ENT-025（CR-033） |
 | `search_index` | 最大 約18,000 | 元の文の約3.7倍 | 最大 約150 MB | 元の文は `article` と `english_set` の文で約40 MB。倍率は、日本語と英語の混じった文 2,000件（約2.9 MB）を trigram で入れて測った（2026-11-24。DB は約10.9 MB で約3.7倍） |
 | 索引（主キー以外） | - | - | 約10 MB | 上の表の合計の数%と置いた |
 
@@ -445,7 +461,8 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0004-essence.sql` の中身（CR-026） | `essence_set`、`essence_answer` と、3章の索引 `content_essence_date_uq` を作る。既存の表は変えないので、外部キーの検査は止めない |
 | `0005-capture.sql` の中身（CR-031） | (1) `sender_key` を、`sender` の検査制約に `brain-capture` を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える）。`sender_key` を参照する表は無いので、外部キーの検査は止めない。(2) `capture` と、3章の索引 `capture_pending_ix` を作る |
 | `0006-memo-followup.sql` の中身（CR-032） | `capture` に `conversation_id`（空を許し、既定値は空）を `ALTER TABLE … ADD COLUMN` で足し、3章の索引 `capture_conversation_ix` を作る。`memo_followup` と、3章の索引 `memo_followup_state_ix` を作り、今ある `capture` の `kind` が `memo` の行ごとに候補待ちの行を作る。既存の表は変えないので、外部キーの検査は止めない。件数は数件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
-| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
+| `0007-notice.sql` の中身（CR-033） | (1) `sender_key` を、`sender` の検査制約に `vuln-watch` を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える。`0005-capture.sql` と同じ）。`sender_key` を参照する表は無いので、外部キーの検査は止めない。(2) `notice` と、3章の索引 `notice_level_ix` を作る。件数は `sender_key` が数件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
+| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応
 

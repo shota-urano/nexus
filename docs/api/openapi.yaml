@@ -795,6 +795,67 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenOrigin' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/notices:
+    post:
+      operationId: postNotices
+      tags: [sender]
+      summary: 知らせを受け取る。同じ送り元の同じ slug は置き換える（IF-015、FN-049。CR-033）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoticeBatch' }
+      responses:
+        '200':
+          description: 作った件数と置き換えた件数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, replaced]
+                properties:
+                  created: { type: integer, minimum: 0 }
+                  replaced: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/app/notices:
+    get:
+      operationId: listNotices
+      tags: [app]
+      summary: 知らせの一覧（FN-050、SCR-017。CR-033）
+      security: [{ deviceKey: [] }]
+      responses:
+        '200':
+          description: 届いた日時の新しい順に100件まで
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/NoticeSummary' } }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/notices/{contentId}:
+    get:
+      operationId: getNotice
+      tags: [app]
+      summary: 知らせの中身（FN-050、SCR-017。CR-033）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      responses:
+        '200':
+          description: 知らせと内容の状態
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoticeDetail' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
   /api/captures:
     get:
       operationId: listCapturesForSender
@@ -1253,10 +1314,11 @@ components:
         nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
     Home:
       type: object
-      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId]
+      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId, noticeAlertCount]
       properties:
         memoFollowupCount: { type: integer, minimum: 0, description: 言い直し待ちのメモの続きの数（ホームの「メモの続き」。CR-032） }
         memoFollowupConversationId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: ホームの「メモの続き」を押すと開く会話。一番古い言い直し待ちの /memo を残した会話。無ければ null（CR-032） }
+        noticeAlertCount: { type: integer, minimum: 0, description: 読んでいない要対応（alert）の知らせの数。1以上のときホームの上に知らせの行を出す（CR-033） }
         essence:
           description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
           oneOf:
@@ -1754,6 +1816,47 @@ components:
         state: { $ref: '#/components/schemas/ContentState' }
         lastAnswer: { oneOf: [{ $ref: '#/components/schemas/EssenceAnswer' }, { type: 'null' }] }
         grading: { oneOf: [{ $ref: '#/components/schemas/EssenceGrading' }, { type: 'null' }] }
+    NoticeSender: { type: string, enum: [vuln-watch, brain-capture], description: 知らせの送り元（BD-07 4.2。CR-033） }
+    NoticeLevel: { type: string, enum: [alert, read], description: 知らせの重さ。alert は要対応、read は読むだけ（CR-033） }
+    NoticeItem:
+      type: object
+      required: [slug, kind, title]
+      description: 知らせ1件。cerebellum の汎用口の項目と同じ名前にする。知らない項目は読み捨てる（CR-033）
+      properties:
+        slug: { type: string, minLength: 1, maxLength: 200, description: 送り元の中で知らせを見分ける値。同じ値は置き換える。改行を含めない }
+        kind: { $ref: '#/components/schemas/NoticeLevel' }
+        title: { type: string, minLength: 1, maxLength: 200, description: 見出し。改行を含めない }
+        bodyMd: { type: string, maxLength: 100000, description: 本文（Markdown）。省くと空 }
+    NoticeBatch:
+      type: object
+      required: [items]
+      description: 1回の送信（1〜100件。slug は重ならない。CR-033）
+      properties:
+        items: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/NoticeItem' } }
+    NoticeSummary:
+      type: object
+      required: [contentId, sender, level, title, receivedAt, isNew, isRead, isSaved]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        sender: { $ref: '#/components/schemas/NoticeSender' }
+        level: { $ref: '#/components/schemas/NoticeLevel' }
+        title: { type: string }
+        receivedAt: { $ref: '#/components/schemas/DateTime' }
+        isNew: { type: boolean }
+        isRead: { type: boolean }
+        isSaved: { type: boolean }
+    NoticeDetail:
+      type: object
+      required: [contentId, sender, level, title, bodyMd, firstReceivedAt, receivedAt, state]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        sender: { $ref: '#/components/schemas/NoticeSender' }
+        level: { $ref: '#/components/schemas/NoticeLevel' }
+        title: { type: string }
+        bodyMd: { type: string }
+        firstReceivedAt: { $ref: '#/components/schemas/DateTime', description: 最初に届いた日時 }
+        receivedAt: { $ref: '#/components/schemas/DateTime', description: 最後に届いた日時（置き換えで変わる） }
+        state: { $ref: '#/components/schemas/ContentState' }
     CaptureKind: { type: string, enum: [memo, try, neta], description: 書き残しの種類（BD-07 4.2。CR-031） }
     PostCaptureBody:
       type: object

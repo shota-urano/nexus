@@ -2,7 +2,7 @@
 id: BD-10
 name: セキュリティ設計書
 phase: 基本設計
-version: 1.5
+version: 1.6
 updated: 2026-11-29
 ---
 
@@ -19,6 +19,7 @@ updated: 2026-11-29
 - 1.3: X-04 CR-020（2026-11-27 RD-01 SH01 が承認）で、配信元に brain-research（brain-harness の研究ループ。使える連携は IF-005 だけ）を足した（Q-090 の答え）。T02 に週報と送信のコマンドの鍵の扱いを足した。
 - 1.4: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、配信元の API の口に、本質の4コマの画像の受け取りと採点の受け取り（IF-006）を足した。
 - 1.5: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、配信元の API の口に、書き残しを brain-harness が読む口（IF-013。配信元 brain-capture）を足した。
+- 1.6: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、配信元の API の口に、知らせの受け口（IF-015。配信元 vuln-watch、brain-capture）を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 守る対象
@@ -96,7 +97,7 @@ flowchart LR
 | 口 | 使える人 | 閉じたもの |
 |---|---|---|
 | Tailscale Serve の NEXUS 専用の名前（HTTPS） | Tailscale につないだ本人の機器で、端末の鍵を持つもの（FN-023 の登録の URL と、状態を返す API は鍵の無い機器も開ける。状態を返す API は待ちの数と処理中の数と一番古い待ちの日時だけを返し、内容と鍵は返さない。CR-011） | Web サーバは 127.0.0.1 だけで待ち受け、Mac mini のほかの口や Tailscale の外から直に届かない（NFR-012） |
-| 127.0.0.1 の Web サーバ（配信元の API） | 配信元の鍵を持つ brain-harness と sharpen と brain-research（CR-020）。sharpen は本質の4コマの画像と採点（IF-006）も送る（CR-026）。brain-capture（brain-harness の書き残しを書き足す処理）は書き残しを読み、受け取りを返すだけ（IF-013。CR-031）。画像は種類と先頭の印と 2 MiB の上限を確かめ、端末へは NEXUS が決めた種類で返す | 鍵で使える API を限る（NFR-014）。端末の API は端末の鍵が無いと通らない |
+| 127.0.0.1 の Web サーバ（配信元の API） | 配信元の鍵を持つ brain-harness と sharpen と brain-research（CR-020）。sharpen は本質の4コマの画像と採点（IF-006）も送る（CR-026）。brain-capture（brain-harness の書き残しを書き足す処理）は書き残しを読み、受け取りを返すだけ（IF-013。CR-031）。知らせの受け口（IF-015。CR-033）は vuln-watch と brain-capture の鍵だけが通る。知らせの本文のリンクは届いた文の表示の決まり（BD-09 6章）で出す。画像は種類と先頭の印と 2 MiB の上限を確かめ、端末へは NEXUS が決めた種類で返す | 鍵で使える API を限る（NFR-014）。端末の API は端末の鍵が無いと通らない |
 | Mac mini のコマンド（FN-023、FN-024、手で動かすバッチ） | Mac mini の本人のユーザ | 画面から鍵を作る口は作らない（Q-034 の答え） |
 | AI Runner | 口を持たない（DB の待ち行列を読むだけ。ADR-012） | 待ち受けの口を開けない |
 

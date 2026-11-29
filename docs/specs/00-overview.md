@@ -15,7 +15,8 @@ flowchart LR
   BH[brain-harness] -- IF-001 --> WEB
   SP[sharpen] -- IF-002・IF-003・IF-006 --> WEB
   BR[brain-harness の研究ループ] -- IF-005 送信のコマンド 05 --> WEB
-  BC[brain-harness の書き残しの書き足し] -- IF-013 16・IF-014 17 --> WEB
+  BC[brain-harness の書き残しの書き足し] -- IF-013 16・IF-014 17・IF-015 18 --> WEB
+  VW[vuln-watch] -- IF-015 18 --> WEB
   WEB --> DB[(DB<br/>01・02)]
   RUN[AI Runner<br/>04・10] --> DB
   RUN --> CLI[claude -p<br/>04]
@@ -44,6 +45,7 @@ flowchart LR
 | 15 | [`15-essence.md`](./15-essence.md) | 本質（sharpen の教養レーン）の受け取り（IF-002 の lane=liberal と4コマの画像）、sharpen が読む答え（IF-003）、採点の受け取り（IF-006）、Essence の一覧と学習の API と画面（SCR-012、SCR-013）、ホームの Essenceのセグメント（SCR-001）。CR-026 | Backend、Frontend | 05、07、10、11 |
 | 16 | [`16-capture.md`](./16-capture.md) | チャットからの書き残し（`/memo`・`/try`・`/neta`。FN-043）、brain-harness が読む口（IF-013。FN-044）、AI チャットの画面の書き残し（SCR-006）。CR-031 | Backend、Frontend | 03、10 |
 | 17 | [`17-memo-followup.md`](./17-memo-followup.md) | `/memo` の続き（概念の候補、言い直し、想起、投稿の下書き。FN-045〜FN-048）、brain-harness と受け渡す口（IF-014）、AI チャットの中のメモの続き（SCR-006）とホームの「メモの続き」（SCR-001）。CR-032 | Backend、Frontend | 07、16 |
+| 18 | [`18-notice.md`](./18-notice.md) | 知らせ（送り元 vuln-watch と brain-capture の知らせを受け取る IF-015。FN-049）、知らせの一覧と中身（SCR-017。FN-050）、ホームの要対応の知らせの行（SCR-001）。CR-033 | Backend、Frontend | 07、11 |
 
 - 「前提」は、先に終わっている必要がある仕様書の番号である（DD-11 1章）。
 
