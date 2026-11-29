@@ -5,7 +5,7 @@ import { TopBar } from "../_frame/top-bar";
 export default function EssenceListRoute() {
   return (
     <main>
-      <TopBar title="本質" />
+      <TopBar title="Essence" />
       <EssenceListScreen />
     </main>
   );

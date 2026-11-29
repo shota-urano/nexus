@@ -162,7 +162,7 @@ describe("TC143 ホームの HUD の Research（BD-03 SCR-001-O01、O10。Q-095�
     const english = prototype.indexOf("English");
     expect(names).toEqual([
       ...prototype.slice(0, english + 1),
-      "本質",
+      "Essence",
       ...prototype.slice(english + 1),
     ]);
   });

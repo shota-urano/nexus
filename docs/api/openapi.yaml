@@ -217,7 +217,7 @@ paths:
     get:
       operationId: listEssenceSets
       tags: [app]
-      summary: 本質の一覧（FN-031。CR-026）
+      summary: Essence の一覧（FN-031。CR-026）
       security: [{ deviceKey: [] }]
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1012,7 +1012,7 @@ components:
       required: [newCount, unreadCount, learning, ai, picks, notices, research, essence]
       properties:
         essence:
-          description: 本質のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
+          description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
           oneOf:
             - type: object
               required: [contentId, unitTitle, isCompleted, isGraded]

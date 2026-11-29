@@ -17,7 +17,7 @@ export function buildEssenceAnswerMaterial(
     questionMd: string;
   }[];
   const lines = [
-    "種類: 本質の教材",
+    "種類: Essence（本質）の教材",
     `単元の名前: ${set.unitTitle}`,
     "レッスンの本文:",
     set.lessonBodyMd,

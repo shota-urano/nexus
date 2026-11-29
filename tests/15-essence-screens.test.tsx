@@ -266,7 +266,7 @@ describe("TC165 ホームの本質（SCR-001-O01、O09、O11。CR-026）", () =>
       "essence",
     ]);
     const essence = FEATURES[2];
-    expect(essence.name).toBe("本質");
+    expect(essence.name).toBe("Essence");
     expect(essence.href).toBe("/essence");
     render(
       <FeatureCards

@@ -29,7 +29,7 @@ const KIND_DISPLAYS: Record<string, KindDisplay> = {
     href: (contentId) => `/research/${contentId}`,
   },
   essence: {
-    label: "本質",
+    label: "Essence",
     color: "#f2a7c3",
     href: (contentId) => `/essence/${contentId}`,
   },

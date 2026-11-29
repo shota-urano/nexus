@@ -32,7 +32,7 @@ export function EssenceStudyRoute({ contentId }: { contentId: number }) {
   const close = useCallback(() => setOpen(false), []);
   return (
     <>
-      <TopBar title="本質" action={<AskAiButton onClick={askAi} />} />
+      <TopBar title="Essence" action={<AskAiButton onClick={askAi} />} />
       <EssenceStudyScreen contentId={contentId} />
       <ChatSheet open={open} onClose={close} target={target} />
     </>

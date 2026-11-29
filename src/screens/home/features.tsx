@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { HomeNotice } from "../../contracts/home";
 
 // ホームの8つの機能（BD-03 SCR-001-O01、BD-09 4章）。名前は依頼 2章の英語の名前をそのまま出す
-// （本質は日本語の名前。Q-111 の答え）。
+// （本質は、ほかの機能にそろえて英語の Essence。2026-11-29 本人。CR-026）。
 // 並びは HUD のセグメントの並び（時計回り）で、試作 `prototype/app/page.tsx` の MODULES に、
 // Research（CR-020）と本質（CR-026。English の次。Q-104 の答え）を足したもの。
 // 最初の News Galaxy を選んだ状態で開く（O01 の初期値）。
@@ -74,7 +74,7 @@ export const FEATURES: readonly Feature[] = [
     // 本質（CR-026）。アイコンは、外の輪郭（ものごと）の中に芯（本質）を置いた結晶の形。
     // 色とアイコンは撮った画像を本人が見て決める（BD-03 SCR-001 3.2）。
     key: "essence",
-    name: "本質",
+    name: "Essence",
     href: "/essence",
     notice: "MSG-052",
     color: "#f2a7c3",

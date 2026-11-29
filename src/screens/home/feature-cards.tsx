@@ -49,7 +49,7 @@ function summaryOf(key: FeatureKey, home: Home | null): ReactNode {
         : home.learning.learningTheme;
     case "essence":
       // 本質の続き（SCR-001-O11。`getHome` の `essence`。CR-026）。
-      if (home === null || home.essence == null) return "本質の続き";
+      if (home === null || home.essence == null) return "Essence の続き";
       return `${home.essence.unitTitle}（${
         !home.essence.isCompleted
           ? "未完了"
