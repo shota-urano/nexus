@@ -1,3 +1,4 @@
+import { countUnreadAlerts } from "../repositories/notice";
 import type { Database } from "../db/connection";
 import { inReadTransaction } from "../db/transaction";
 import {
@@ -61,6 +62,8 @@ export interface Home {
   // ホームの「メモの続き」に出す、言い直し待ちの数と、押すと開く会話（一番古い言い直し待ち。CR-032）。
   memoFollowupCount: number;
   memoFollowupConversationId: number | null;
+  // 読んでいない alert の知らせの数（ホームの上の知らせの行。CR-033。RD-03 R40）。
+  noticeAlertCount: number;
   essence: {
     contentId: number;
     unitTitle: string;
@@ -100,6 +103,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
         const essence = findLatestEssenceForHome(db);
         const memoFollowupCount = countAwaitingRestatement(db);
         const memoFollowupConversationId = findOldestWaitingConversationId(db);
+        const noticeAlertCount = countUnreadAlerts(db);
 
         const notices: HomeNotice[] = [];
         if (jstHour(now) >= MISSING_DELIVERY_FROM_HOUR) {
@@ -123,6 +127,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
           essence,
           memoFollowupCount,
           memoFollowupConversationId,
+          noticeAlertCount,
         };
       });
     },

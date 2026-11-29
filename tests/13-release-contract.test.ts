@@ -231,6 +231,10 @@ async function loadRoutes() {
     captures: await import("../src/app/api/app/captures/route"),
     capturesForSender: await import("../src/app/api/captures/route"),
     capturesTaken: await import("../src/app/api/captures/taken/route"),
+    // 知らせ（CR-033）。
+    noticesForSender: await import("../src/app/api/notices/route"),
+    notices: await import("../src/app/api/app/notices/route"),
+    notice: await import("../src/app/api/app/notices/[contentId]/route"),
     // メモの続き（CR-032）。
     conversationCaptures:
       await import("../src/app/api/app/conversations/[conversationId]/captures/route"),
@@ -256,6 +260,9 @@ interface Seed {
   KR: string;
   // brain-capture の鍵（CR-031）。
   KC: string;
+  // vuln-watch の鍵と、知らせ N1（CR-033）。
+  KV: string;
+  N1: number;
   // メモの続き（CR-032）: M1 言い直し待ち、M2 受け取り済みの想起・下書き待ち、M3 候補待ち、M4 完了。
   M1: number;
   M2: number;
@@ -376,6 +383,7 @@ function seedD1(db: Database, logDir: string): Seed {
   const KS = senderKeys.issue("sharpen").key;
   const KR = senderKeys.issue("brain-research").key;
   const KC = senderKeys.issue("brain-capture").key;
+  const KV = senderKeys.issue("vuln-watch").key;
   const registrationCode = createDevices({ db, clock }).add("android").code;
 
   // 英語: 2026-11-30 の E2（完了済み）、2026-12-01 の E1（未完了）。
@@ -531,6 +539,14 @@ function seedD1(db: Database, logDir: string): Seed {
   const M3 = memo("awaiting_candidates");
   const M4 = memo("done");
 
+  // 知らせ（CR-033）: vuln-watch の要対応1件。
+  const N1 = run(
+    "INSERT INTO content (kind, title, target_date, received_at, delivery_id) VALUES ('notice', '要対応 JPCERT/CC', '2026-12-01', '2026-12-01T07:00:00.000+09:00', NULL)",
+  );
+  db.prepare(
+    "INSERT INTO notice (content_id, sender, slug, level, body_md, first_received_at) VALUES (?, 'vuln-watch', 'jpcert-1', 'alert', '本文', '2026-12-01T07:00:00.000+09:00')",
+  ).run(N1);
+
   // 会話: A1 の会話 C1（発言なし）。
   const SPOKEN_AT = "2026-11-30T21:00:00.000+09:00";
   const conversation = () =>
@@ -574,6 +590,8 @@ function seedD1(db: Database, logDir: string): Seed {
     KS,
     KR,
     KC,
+    KV,
+    N1,
     M1,
     M2,
     M3,
@@ -1626,6 +1644,97 @@ const CASES: Record<string, OperationCases> = {
       ];
     })(),
   },
+  // ---- 知らせ（CR-033） ----
+  postNotices: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const post =
+        (body: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.noticesForSender.POST(
+            request(s, "POST", "/api/notices", {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+          );
+      const KV = (s: Server) => s.seed.KV;
+      const item = { slug: "kev-1", kind: "alert", title: "要対応 KEV" };
+      return [
+        {
+          status: 200,
+          label: "vuln-watch の1件",
+          call: post(json({ items: [item] }), KV),
+        },
+        {
+          status: 400,
+          label: "空の並び",
+          call: post(json({ items: [] }), KV),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: post(json({ items: [item] }), (s) => s.seed.KB),
+        },
+        {
+          status: 413,
+          label: "1 MiB を超える本文",
+          call: post(oversized({ items: [item] }, 1024 * 1024), KV),
+        },
+      ];
+    })(),
+  },
+  listNotices: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "一覧",
+        call: (s) =>
+          s.routes.notices.GET(request(s, "GET", "/api/app/notices")),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.notices.GET(
+            request(s, "GET", "/api/app/notices", NO_COOKIE),
+          ),
+      },
+    ],
+  },
+  getNotice: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "N1",
+        call: (s) =>
+          s.routes.notice.GET(
+            request(s, "GET", `/api/app/notices/${s.seed.N1}`),
+            params({ contentId: String(s.seed.N1) }),
+          ),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.notice.GET(
+            request(s, "GET", `/api/app/notices/${s.seed.N1}`, NO_COOKIE),
+            params({ contentId: String(s.seed.N1) }),
+          ),
+      },
+      {
+        status: 404,
+        label: "無い知らせ",
+        call: (s) =>
+          s.routes.notice.GET(
+            request(s, "GET", `/api/app/notices/${MISSING_ID}`),
+            params({ contentId: String(MISSING_ID) }),
+          ),
+      },
+    ],
+  },
   // ---- メモの続き（CR-032） ----
   listConversationCaptures: {
     failure: "afterDeviceKey",
@@ -2235,7 +2344,7 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // putEssenceImage、putEssenceGrading）を足した。
     // CR-031 で書き残しの3つ（postCapture、listCapturesForSender、markCapturesTaken）を足した。
     // CR-032 でメモの続きの6つを足した。
-    expect(OPERATIONS.size).toBe(45);
+    expect(OPERATIONS.size).toBe(48);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

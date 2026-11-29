@@ -433,6 +433,7 @@ describe("ホームの表示 getHome（FN-020）", () => {
       essence: null,
       memoFollowupCount: 0,
       memoFollowupConversationId: null,
+      noticeAlertCount: 0,
     });
   });
 

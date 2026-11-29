@@ -157,6 +157,12 @@ export const MESSAGES = {
     text: "書き残し {番号} のメモの続きは、今の段では受け取れません。",
   },
   "MSG-059": { kind: "error", text: "書き残し {番号} の /memo はありません。" },
+  // MSG-060、MSG-061 は知らせ（CR-033）。
+  "MSG-060": { kind: "info", text: "知らせはまだありません。" },
+  "MSG-061": {
+    kind: "error",
+    text: "知らせを残せませんでした（{理由}）。この送信の知らせは1件も残していません。送り直してください。",
+  },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

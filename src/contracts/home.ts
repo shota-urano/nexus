@@ -60,6 +60,8 @@ export const homeSchema = z.object({
   // サーバは必ず送る。
   memoFollowupCount: count.optional(),
   memoFollowupConversationId: z.number().int().min(1).nullable().optional(),
+  // ホームの上の知らせの行に出す、読んでいない alert の知らせの数（DD-02 FN-020。CR-033）。サーバは必ず送る。
+  noticeAlertCount: count.optional(),
 });
 
 export type HomeNotice = z.infer<typeof homeNoticeSchema>;

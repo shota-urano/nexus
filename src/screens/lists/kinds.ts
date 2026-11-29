@@ -5,6 +5,7 @@
 // - 週報: 課題の週報 SCR-011 `/research/{contentId}`（CR-020。BD-03 2章 遷移表）。色はデザインシステムの
 //   `--color-kind-research`（globals の @theme。本人の答え）を使う。
 // - 本質: 本質の学習 SCR-013 `/essence/{contentId}`（CR-026。BD-03 2章 遷移表）。色はホームの本質と同じ。
+// - 知らせ: 知らせの中身 SCR-017 `/notices/{contentId}`（CR-033）。色は注意の色 `--color-hud-warn`。
 
 interface KindDisplay {
   label: string;
@@ -32,6 +33,11 @@ const KIND_DISPLAYS: Record<string, KindDisplay> = {
     label: "Essence",
     color: "#f2a7c3",
     href: (contentId) => `/essence/${contentId}`,
+  },
+  notice: {
+    label: "知らせ",
+    color: "var(--color-hud-warn)",
+    href: (contentId) => `/notices/${contentId}`,
   },
 };
 
