@@ -10,6 +10,7 @@ import {
   listPendingCaptureRows,
   markCaptureTaken,
 } from "../repositories/capture";
+import { insertMemoFollowupRow } from "../repositories/memo-followup";
 import type { Clock } from "../shared/clock";
 import { formatDateTime } from "../shared/datetime";
 import { NexusError } from "../shared/errors";
@@ -113,6 +114,8 @@ export function createCaptures(deps: { db: Database; clock: Clock }): Captures {
             contentCopyJson: copy === null ? null : JSON.stringify(copy),
             createdAt,
           });
+          // `/memo` は、続き（候補 → 言い直し → 想起と下書き）を候補待ちで作る（DD-02 FN-043 手順 4。CR-032）。
+          if (kind === "memo") insertMemoFollowupRow(db, captureId);
           return {
             captureId,
             kind,

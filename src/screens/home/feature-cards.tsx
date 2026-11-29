@@ -72,6 +72,13 @@ function summaryOf(key: FeatureKey, home: Home | null): ReactNode {
         <>
           新着 {home !== null && <b className="text-base">{home.newCount}</b>}
           {home !== null && "件"}
+          {/* 言い直し待ちのメモの続き（SCR-001。CR-032） */}
+          {home !== null && (home.memoFollowupCount ?? 0) > 0 && (
+            <>
+              {"　"}メモの続き{" "}
+              <b className="text-base">{home.memoFollowupCount}</b>
+            </>
+          )}
         </>
       );
     case "explore":

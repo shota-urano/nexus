@@ -9,6 +9,7 @@ import {
   listAcceptedSendersOn,
   listHomePicks,
 } from "../repositories/home";
+import { countAwaitingRestatement } from "../repositories/memo-followup";
 import {
   findLatestEssenceForHome,
   hasContentOn,
@@ -54,6 +55,8 @@ export interface Home {
     unreadCount: number;
   };
   // 本質のカードに出す値（CR-026）。一番新しい本質の教材。無ければ null。
+  // Inbox のカードに出す、言い直し待ちのメモの続きの数（CR-032）。
+  memoFollowupCount: number;
   essence: {
     contentId: number;
     unitTitle: string;
@@ -91,6 +94,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
         const picks = listHomePicks(db, today, HOME_PICKS_LIMIT);
         const researchUnreadCount = countUnreadResearch(db);
         const essence = findLatestEssenceForHome(db);
+        const memoFollowupCount = countAwaitingRestatement(db);
 
         const notices: HomeNotice[] = [];
         if (jstHour(now) >= MISSING_DELIVERY_FROM_HOUR) {
@@ -112,6 +116,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
           notices,
           research: { unreadCount: researchUnreadCount },
           essence,
+          memoFollowupCount,
         };
       });
     },

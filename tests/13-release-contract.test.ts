@@ -231,6 +231,18 @@ async function loadRoutes() {
     captures: await import("../src/app/api/app/captures/route"),
     capturesForSender: await import("../src/app/api/captures/route"),
     capturesTaken: await import("../src/app/api/captures/taken/route"),
+    // メモの続き（CR-032）。
+    memoFollowups: await import("../src/app/api/app/memo-followups/route"),
+    memoRestatement:
+      await import("../src/app/api/app/memo-followups/[captureId]/restatement/route"),
+    memoCandidates:
+      await import("../src/app/api/captures/[captureId]/candidates/route"),
+    memoRecall:
+      await import("../src/app/api/captures/[captureId]/recall/route"),
+    memoRestatements:
+      await import("../src/app/api/captures/restatements/route"),
+    memoRestatementsTaken:
+      await import("../src/app/api/captures/restatements/taken/route"),
   };
 }
 
@@ -243,6 +255,11 @@ interface Seed {
   KR: string;
   // brain-capture の鍵（CR-031）。
   KC: string;
+  // メモの続き（CR-032）: M1 言い直し待ち、M2 受け取り済みの想起・下書き待ち、M3 候補待ち、M4 完了。
+  M1: number;
+  M2: number;
+  M3: number;
+  M4: number;
   registrationCode: string;
   A1: number;
   E1: number;
@@ -479,6 +496,40 @@ function seedD1(db: Database, logDir: string): Seed {
     "UPDATE essence_set SET image_media_type = 'image/jpeg', image_data = ?, image_received_at = ? WHERE content_id = ?",
   ).run(JPEG_BYTES, "2026-12-01T05:31:00.000+09:00", V1);
 
+  // メモの続き（CR-032）。
+  const memo = (state: string) => {
+    const captureId = run(
+      "INSERT INTO capture (kind, body_text, content_id, content_copy_json, created_at) VALUES ('memo', '一言', ?, ?, ?)",
+      A1,
+      JSON.stringify({
+        contentId: A1,
+        kind: "news",
+        title: "記事",
+        url: null,
+        materialMd: "",
+        phrase: null,
+        sentence: null,
+      }),
+      "2026-12-01T07:00:00.000+09:00",
+    );
+    const at = "2026-12-01T07:10:00.000+09:00";
+    const values: Record<string, string> = {
+      awaiting_candidates: `('awaiting_candidates', NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL)`,
+      awaiting_restatement: `('awaiting_restatement', '["候補1"]', '${at}', NULL, 0, NULL, NULL, NULL, NULL, NULL)`,
+      awaiting_recall: `('awaiting_recall', '["候補1"]', '${at}', '言い直し', 0, '${at}', '${at}', NULL, NULL, NULL)`,
+      done: `('done', '["候補1"]', '${at}', '言い直し', 0, '${at}', '${at}', '[]', '下書き', '${at}')`,
+    };
+    db.prepare(
+      `INSERT INTO memo_followup (capture_id, state, candidates_json, candidates_at, restatement_text, no_concept, restated_at, restatement_taken_at, recalls_json, draft_md, completed_at)
+       SELECT ?, * FROM (VALUES ${values[state]})`,
+    ).run(captureId);
+    return captureId;
+  };
+  const M1 = memo("awaiting_restatement");
+  const M2 = memo("awaiting_recall");
+  const M3 = memo("awaiting_candidates");
+  const M4 = memo("done");
+
   // 会話: A1 の会話 C1（発言なし）。
   const SPOKEN_AT = "2026-11-30T21:00:00.000+09:00";
   const conversation = () =>
@@ -518,6 +569,10 @@ function seedD1(db: Database, logDir: string): Seed {
     KS,
     KR,
     KC,
+    M1,
+    M2,
+    M3,
+    M4,
     registrationCode,
     A1,
     E1,
@@ -1565,6 +1620,153 @@ const CASES: Record<string, OperationCases> = {
       ];
     })(),
   },
+  // ---- メモの続き（CR-032） ----
+  listMemoFollowups: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "メモの続き",
+        call: (s) =>
+          s.routes.memoFollowups.GET(
+            request(s, "GET", "/api/app/memo-followups"),
+          ),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.memoFollowups.GET(
+            request(s, "GET", "/api/app/memo-followups", NO_COOKIE),
+          ),
+      },
+    ],
+  },
+  putMemoRestatement: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const put =
+        (id: (s: Server) => number, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.memoRestatement.PUT(
+            request(s, "PUT", `/api/app/memo-followups/${id(s)}/restatement`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ captureId: String(id(s)) }),
+          );
+      const M1 = (s: Server) => s.seed.M1;
+      return [
+        {
+          status: 200,
+          label: "M1 を言い直す",
+          call: put(M1, { text: "自分の言葉" }),
+        },
+        { status: 400, label: "空の本文", call: put(M1, {}) },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: put(M1, { noConcept: true }, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: put(M1, { noConcept: true }, OTHER_ORIGIN),
+        },
+        {
+          status: 404,
+          label: "無い番号",
+          call: put(() => MISSING_ID, { noConcept: true }),
+        },
+        {
+          status: 409,
+          label: "完了した M4",
+          call: put((s) => s.seed.M4, { noConcept: true }),
+        },
+      ];
+    })(),
+  },
+  putMemoCandidates: {
+    failure: "afterSenderKey",
+    cases: memoSenderCases(
+      "candidates",
+      { candidates: ["候補"] },
+      { candidates: [] },
+      (s) => s.seed.M3,
+      (s) => s.seed.M4,
+    ),
+  },
+  putMemoRecall: {
+    failure: "afterSenderKey",
+    cases: memoSenderCases(
+      "recall",
+      {
+        recalls: [{ text: "想起", connection: "", source: "" }],
+        draftMd: "下書き",
+      },
+      { recalls: "x", draftMd: null },
+      (s) => s.seed.M2,
+      (s) => s.seed.M3,
+    ),
+  },
+  listMemoRestatements: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const get = (bearer: (s: Server) => string) => (s: Server) =>
+        s.routes.memoRestatements.GET(
+          request(s, "GET", "/api/captures/restatements", {
+            cookie: null,
+            bearer: bearer(s),
+          }),
+        );
+      return [
+        {
+          status: 200,
+          label: "brain-capture の鍵",
+          call: get((s) => s.seed.KC),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: get((s) => s.seed.KB),
+        },
+      ];
+    })(),
+  },
+  markMemoRestatementsTaken: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const post =
+        (body: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.memoRestatementsTaken.POST(
+            request(s, "POST", "/api/captures/restatements/taken", {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+          );
+      const KC = (s: Server) => s.seed.KC;
+      return [
+        { status: 200, label: "M2", call: post(json({ captureIds: [1] }), KC) },
+        {
+          status: 400,
+          label: "空の並び",
+          call: post(json({ captureIds: [] }), KC),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: post(json({ captureIds: [1] }), (s) => s.seed.KB),
+        },
+        {
+          status: 413,
+          label: "16 KiB を超える本文",
+          call: post(oversized({ captureIds: [1] }, 16 * 1024), KC),
+        },
+      ];
+    })(),
+  },
   // ---- 本質（CR-026） ----
   listEssenceSets: {
     failure: "afterDeviceKey",
@@ -1900,6 +2102,56 @@ function replyActionCases(action: "retry" | "stop" | "dismiss"): Case[] {
   ];
 }
 
+// メモの続きの配信元の送信（CR-032）。200、400、401、404、409、413 を起こす。
+function memoSenderCases(
+  kind: "candidates" | "recall",
+  good: unknown,
+  bad: unknown,
+  ok: (s: Server) => number,
+  wrongStage: (s: Server) => number,
+): Case[] {
+  const put =
+    (id: (s: Server) => number, body: string, bearer: (s: Server) => string) =>
+    (s: Server) => {
+      const route =
+        kind === "candidates" ? s.routes.memoCandidates : s.routes.memoRecall;
+      return route.PUT(
+        request(s, "PUT", `/api/captures/${id(s)}/${kind}`, {
+          cookie: null,
+          origin: null,
+          bearer: bearer(s),
+          body,
+        }),
+        params({ captureId: String(id(s)) }),
+      );
+    };
+  const KC = (s: Server) => s.seed.KC;
+  return [
+    { status: 200, label: "段の合う番号", call: put(ok, json(good), KC) },
+    { status: 400, label: "形の違う本文", call: put(ok, json(bad), KC) },
+    {
+      status: 401,
+      label: "brain-harness の鍵",
+      call: put(ok, json(good), (s) => s.seed.KB),
+    },
+    {
+      status: 404,
+      label: "無い番号",
+      call: put(() => MISSING_ID, json(good), KC),
+    },
+    {
+      status: 409,
+      label: "段の違う番号",
+      call: put(wrongStage, json(good), KC),
+    },
+    {
+      status: 413,
+      label: "64 KiB を超える本文",
+      call: put(ok, oversized(good as Record<string, unknown>, 64 * 1024), KC),
+    },
+  ];
+}
+
 function senderReadCases(kind: "set" | "result"): Case[] {
   const get =
     (date: (s: Server) => string, bearer: (s: Server) => string | null) =>
@@ -1960,7 +2212,8 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // CR-026 で本質の6つ（listEssenceSets、getEssenceSet、putEssenceAnswer、getEssenceImage、
     // putEssenceImage、putEssenceGrading）を足した。
     // CR-031 で書き残しの3つ（postCapture、listCapturesForSender、markCapturesTaken）を足した。
-    expect(OPERATIONS.size).toBe(39);
+    // CR-032 でメモの続きの6つを足した。
+    expect(OPERATIONS.size).toBe(45);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

@@ -65,12 +65,24 @@ let fetchMock: ReturnType<typeof vi.fn>;
 function stubFetch(
   respond: (url: string) => Response | Promise<Response>,
 ): void {
-  fetchMock = vi.fn(async (input: RequestInfo | URL) => respond(String(input)));
+  // Inbox の先頭のメモの続き（CR-032）は、この仕様書の確かめの外なので空で返す。
+  fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === MEMO_FOLLOWUPS_URL
+      ? new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      : respond(String(input)),
+  );
   vi.stubGlobal("fetch", fetchMock);
 }
 
+const MEMO_FOLLOWUPS_URL = "/api/app/memo-followups";
+
 function calledUrls(): string[] {
-  return fetchMock.mock.calls.map(([input]) => String(input));
+  return fetchMock.mock.calls
+    .map(([input]) => String(input))
+    .filter((url) => url !== MEMO_FOLLOWUPS_URL);
 }
 
 beforeEach(() => {
@@ -292,7 +304,7 @@ describe("M05 続きを読む（BD-09 5章 一覧の決まり）", () => {
     await screen.findAllByRole("listitem");
     reachBottom();
     reachBottom();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(calledUrls()).toHaveLength(2));
     expect(calledUrls()[1]).toBe("/api/app/contents/inbox?cursor=next1");
     resolveSecond(
       jsonResponse({
@@ -302,7 +314,7 @@ describe("M05 続きを読む（BD-09 5章 一覧の決まり）", () => {
     );
     expect(await screen.findByText("続きの記事")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(calledUrls()).toHaveLength(2);
   });
 
   it("続きを読めなければ一覧を残し、下に MSG-019 を出す", async () => {

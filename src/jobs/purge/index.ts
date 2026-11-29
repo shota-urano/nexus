@@ -3,6 +3,7 @@ import { inWriteTransaction } from "../../server/db/transaction";
 import { deleteAiRunsCreatedBefore } from "../../server/repositories/ai-run";
 import { clearDeliveryIdsReceivedBefore } from "../../server/repositories/content";
 import { deleteUnreferencedDeliveriesReceivedBefore } from "../../server/repositories/delivery";
+import { clearDraftsCompletedBefore } from "../../server/repositories/memo-followup";
 import type { Clock } from "../../server/shared/clock";
 import { formatDateTime } from "../../server/shared/datetime";
 
@@ -35,8 +36,15 @@ export function runPurge(deps: RunPurgeDeps): PurgeResult {
     clearDeliveryIdsReceivedBefore(db, before);
     deps.beforeDeleteDeliveries?.();
     const deliveries = deleteUnreferencedDeliveriesReceivedBefore(db, before);
+    // 完了から30日を過ぎたメモの続きの投稿の下書きの文を消す（RD-03 R37。CR-032）。
+    clearDraftsCompletedBefore(db, thirtyDaysBefore(deps.clock.now()));
     return { before, aiRuns, deliveries };
   });
+}
+
+// 今の30日前の日時（メモの続きの下書きを消す境。CR-032）。
+export function thirtyDaysBefore(now: Date): string {
+  return formatDateTime(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
 }
 
 // 日本時間の日時の文字の年を1つ戻す（DD-02 FN-022 手順 2）。

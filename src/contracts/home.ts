@@ -56,6 +56,8 @@ export const homeSchema = z.object({
     })
     .nullable()
     .optional(),
+  // Inbox のカードに出す、言い直し待ちのメモの続きの数（DD-02 FN-020。CR-032）。サーバは必ず送る。
+  memoFollowupCount: count.optional(),
 });
 
 export type HomeNotice = z.infer<typeof homeNoticeSchema>;

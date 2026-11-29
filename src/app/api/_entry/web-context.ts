@@ -7,6 +7,10 @@ import {
 } from "../../../server/auth/sender-key";
 import { type Captures, createCaptures } from "../../../server/captures";
 import { type Chat, createChat } from "../../../server/chat";
+import {
+  createMemoFollowups,
+  type MemoFollowups,
+} from "../../../server/memo-followups";
 import { createContents, type Contents } from "../../../server/contents";
 import { createHomeView, type HomeView } from "../../../server/home";
 import { createIngest, type Ingest } from "../../../server/ingest";
@@ -72,6 +76,8 @@ export interface WebContext {
   essence: EssenceLearning;
   // チャットからの書き残し（DD-01 M37。FN-043、FN-044。CR-031）。
   captures: Captures;
+  // メモの続き（DD-01 M38。FN-045〜FN-048。CR-032）。
+  memoFollowups: MemoFollowups;
   clock: Clock;
 }
 
@@ -116,6 +122,7 @@ export function createWebContext(
     const research = createResearchView({ db, clock });
     const essence = createEssenceLearning({ db, clock });
     const captures = createCaptures({ db, clock });
+    const memoFollowups = createMemoFollowups({ db, clock });
     return {
       logger,
       devices,
@@ -133,6 +140,7 @@ export function createWebContext(
       research,
       essence,
       captures,
+      memoFollowups,
       clock,
     };
   } catch (error) {
