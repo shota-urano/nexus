@@ -34,7 +34,7 @@ const ORIGIN = "http://localhost:48401";
 const URL_HOME = `${ORIGIN}/api/app/home`;
 const URL_REPORTS = "http://127.0.0.1:48400/api/research/reports";
 const TODAY = "2026-12-01";
-const HOME_NOTICES = ["MSG-015", "MSG-016", "MSG-017"];
+const HOME_NOTICES = ["MSG-015", "MSG-016", "MSG-017", "MSG-052"];
 
 type HomeWithResearch = Home & { research: { unreadCount: number } };
 
@@ -291,6 +291,22 @@ describe("TC142 ホームの未読の週報の数（FN-020、DD-02 FN-020 手順
     db.prepare(
       "INSERT INTO delivery (sender, target_date, received_at, item_count, result) VALUES ('sharpen', ?, ?, 1, 'accepted')",
     ).run(TODAY, `${TODAY}T06:00:00.000+09:00`);
+    // sharpen の未着は今日の英語と本質の内容で決める（CR-026。BD-11 M01）。
+    for (const kind of ["english", "essence"]) {
+      const contentId = Number(
+        db
+          .prepare(
+            "INSERT INTO content (kind, title, target_date, received_at) VALUES (?, ?, ?, ?)",
+          )
+          .run(kind, `${kind} 今日`, TODAY, `${TODAY}T06:00:00.000+09:00`)
+          .lastInsertRowid,
+      );
+      db.prepare(
+        kind === "english"
+          ? "INSERT INTO english_set (content_id, learning_theme, lesson_body_md, problems_json, raw_payload_json) VALUES (?, 'テーマ', '本文', '[{\"no\":1}]', '{}')"
+          : "INSERT INTO essence_set (content_id, unit_title, lesson_body_md, problems_json, raw_payload_json) VALUES (?, '単元', '本文', '[{\"no\":1}]', '{}')",
+      ).run(contentId);
+    }
     expect(
       db
         .prepare(
@@ -333,6 +349,7 @@ describe("TC102 openapi.yaml の Home に research（必須）がある（DD-04 
       ai: { writingCount: 0, hasFailure: false },
       picks: [],
       notices: [],
+      essence: null,
     };
     expect(validate(body)).toBe(false);
     expect(validate({ ...body, research: { unreadCount: -1 } })).toBe(false);

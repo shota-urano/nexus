@@ -4,6 +4,10 @@ import {
   ENGLISH_KIND,
   ENGLISH_SET_MAX_BYTES,
 } from "../../../server/kinds/english/ingest";
+import {
+  ESSENCE_KIND,
+  ESSENCE_LANE,
+} from "../../../server/kinds/essence/ingest";
 import { NexusError, logLevelOf } from "../../../server/shared/errors";
 import type { Logger } from "../../../server/shared/logger";
 import { errorResponse } from "./errors";
@@ -13,13 +17,23 @@ import { readJsonBody, senderApi } from "./sender-api";
 //   1. 本文が 256 KiB を超えたら 413 と MSG-034（P02 の入口が鍵より先に確かめる）。
 //      3章 P02 で sharpen の鍵を確かめる（IF-002）。通らなければ 401 と MSG-032。
 //      本文を JSON として読む。読めなければ 400 と MSG-033（項目「本文」）。
-//   2〜4. M13 で受け取る（形は M16）。形の外れは 400 と MSG-033。手順 4 の失敗は 500 と MSG-045
+//   2〜4. M13 で受け取る（形は M16。`lane` が `liberal` なら本質のセットとして M36。CR-026）。形の外れは 400 と MSG-033。手順 4 の失敗は 500 と MSG-045
 //      （DD-06 E08、E16 の配信元への応答）。
 //   5. 200 で `date`（日付にしたもの）と `receivedAt` を返し、ログに MSG-031 を出す。
 // 断ったときは、受け取りの断った記録を別のトランザクションで作る（sender は sharpen。手順 6）。
 
 const SENDER = "sharpen";
 const TARGET = "FN-007";
+
+// `lane` が `liberal` なら本質のセット（BD-06 IF-002 3.3。CR-026）、ほかは英語のセットとして確かめる
+// （英語の確かめが `lane` の誤りを MSG-033 の項目「lane」で断る）。
+function laneKind(value: unknown): string {
+  const lane =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>).lane
+      : undefined;
+  return lane === ESSENCE_LANE ? ESSENCE_KIND : ENGLISH_KIND;
+}
 
 export interface EnglishSetContext {
   logger: Logger;
@@ -50,7 +64,12 @@ export function postEnglishSet(
 
       let outcome: ReturnType<Ingest["receive"]>;
       try {
-        outcome = ingest.receive(SENDER, ENGLISH_KIND, json.value, json.text);
+        outcome = ingest.receive(
+          SENDER,
+          laneKind(json.value),
+          json.value,
+          json.text,
+        );
       } catch (error) {
         const code = error instanceof NexusError ? error.code : "INTERNAL";
         logger.log({

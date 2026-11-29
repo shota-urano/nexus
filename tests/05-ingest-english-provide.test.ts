@@ -11,6 +11,7 @@ import { type Database, openDatabase } from "../src/server/db/connection";
 import { createIngest } from "../src/server/ingest";
 import { ENGLISH_KIND } from "../src/server/kinds/english/ingest";
 import { createEnglishForSender } from "../src/server/kinds/english/provide";
+import { createEssenceForSender } from "../src/server/kinds/essence/provide";
 import { createFakeClock } from "../src/server/shared/clock";
 import { createLogger } from "../src/server/shared/logger";
 import { formatMessage } from "../src/server/shared/messages";
@@ -138,6 +139,7 @@ function context() {
     logger: createLogger({ process: "web", clock, dir: join(dir, "logs") }),
     senderKeys: createSenderKeys({ db, clock }),
     englishForSender: createEnglishForSender({ db }),
+    essenceForSender: createEssenceForSender({ db, clock }),
     clock,
   };
 }

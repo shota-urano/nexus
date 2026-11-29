@@ -260,11 +260,20 @@ describe("M23 乱数と照合値（DD-02 3章 P05）", () => {
 describe("M23 MSG の一覧（BD-09 1章）", () => {
   it("BD-09 の MSG を全て持ち、差し込む値を埋める", () => {
     const ids = Object.keys(MESSAGES);
-    // BD-09 1章の MSG-001〜MSG-021、MSG-031〜MSG-050（MSG-046〜MSG-050 は CR-020）。
-    expect(ids).toHaveLength(41);
+    // BD-09 1章の MSG-001〜MSG-021、MSG-031〜MSG-053（MSG-046〜MSG-050 は CR-020、MSG-051〜MSG-053 は CR-026）。
+    expect(ids).toHaveLength(44);
     expect(ids).toContain("MSG-021");
     expect(ids).toContain("MSG-045");
-    for (const id of ["MSG-046", "MSG-047", "MSG-048", "MSG-049", "MSG-050"]) {
+    for (const id of [
+      "MSG-046",
+      "MSG-047",
+      "MSG-048",
+      "MSG-049",
+      "MSG-050",
+      "MSG-051",
+      "MSG-052",
+      "MSG-053",
+    ]) {
       expect(ids).toContain(id);
     }
     expect(
