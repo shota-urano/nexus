@@ -235,6 +235,15 @@ async function loadRoutes() {
     noticesForSender: await import("../src/app/api/notices/route"),
     notices: await import("../src/app/api/app/notices/route"),
     notice: await import("../src/app/api/app/notices/[contentId]/route"),
+    // 単語帳（CR-034）。
+    vocab: await import("../src/app/api/app/vocab/route"),
+    vocabWords: await import("../src/app/api/app/vocab/words/route"),
+    vocabWord: await import("../src/app/api/app/vocab/words/[wordId]/route"),
+    vocabLearned:
+      await import("../src/app/api/app/vocab/words/[wordId]/learned/route"),
+    vocabAnswers:
+      await import("../src/app/api/app/vocab/words/[wordId]/answers/route"),
+    vocabSender: await import("../src/app/api/vocab/words/route"),
     // メモの続き（CR-032）。
     conversationCaptures:
       await import("../src/app/api/app/conversations/[conversationId]/captures/route"),
@@ -263,6 +272,11 @@ interface Seed {
   // vuln-watch の鍵と、知らせ N1（CR-033）。
   KV: string;
   N1: number;
+  // 単語帳（CR-034）: V1 未学習、V2 今日が期日の学習中、V3 未学習（消す）、V4 先が期日の学習中。
+  V1W: number;
+  V2W: number;
+  V3W: number;
+  V4W: number;
   // メモの続き（CR-032）: M1 言い直し待ち、M2 受け取り済みの想起・下書き待ち、M3 候補待ち、M4 完了。
   M1: number;
   M2: number;
@@ -547,6 +561,26 @@ function seedD1(db: Database, logDir: string): Seed {
     "INSERT INTO notice (content_id, sender, slug, level, body_md, first_received_at) VALUES (?, 'vuln-watch', 'jpcert-1', 'alert', '本文', '2026-12-01T07:00:00.000+09:00')",
   ).run(N1);
 
+  // 単語帳（CR-034）。
+  const vocabWord = (
+    word: string,
+    state: string,
+    last: string | null,
+    next: string | null,
+  ) =>
+    run(
+      "INSERT INTO vocab_word (word, meaning, example, state, first_date, last_date, streak, next_date, last_result, added_by) VALUES (?, '意味', ?, ?, '2026-11-20', ?, 0, ?, '', 'import')",
+      word,
+      `${word} it → 訳`,
+      state,
+      last,
+      next,
+    );
+  const V1W = vocabWord("alpha", "unlearned", null, null);
+  const V2W = vocabWord("beta", "learning", "2026-11-30", "2026-12-01");
+  const V3W = vocabWord("gamma", "unlearned", null, null);
+  const V4W = vocabWord("delta", "learning", "2026-11-30", "2027-01-01");
+
   // 会話: A1 の会話 C1（発言なし）。
   const SPOKEN_AT = "2026-11-30T21:00:00.000+09:00";
   const conversation = () =>
@@ -592,6 +626,10 @@ function seedD1(db: Database, logDir: string): Seed {
     KC,
     KV,
     N1,
+    V1W,
+    V2W,
+    V3W,
+    V4W,
     M1,
     M2,
     M3,
@@ -1644,6 +1682,254 @@ const CASES: Record<string, OperationCases> = {
       ];
     })(),
   },
+  // ---- 単語帳（CR-034） ----
+  getVocabState: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "覚えると復習",
+        call: (s) => s.routes.vocab.GET(request(s, "GET", "/api/app/vocab")),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.vocab.GET(request(s, "GET", "/api/app/vocab", NO_COOKIE)),
+      },
+    ],
+  },
+  listVocabWords: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "全部の語",
+        call: (s) =>
+          s.routes.vocabWords.GET(request(s, "GET", "/api/app/vocab/words")),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.vocabWords.GET(
+            request(s, "GET", "/api/app/vocab/words", NO_COOKIE),
+          ),
+      },
+    ],
+  },
+  addVocabWord: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.vocabWords.POST(
+            request(s, "POST", "/api/app/vocab/words", {
+              ...call,
+              body: json(body),
+            }),
+          );
+      const input = { word: "epsilon", meaning: "意味", example: "" };
+      return [
+        { status: 201, label: "新しい語", call: post(input) },
+        { status: 400, label: "空の語", call: post({ ...input, word: "" }) },
+        { status: 401, label: "鍵なし", call: post(input, NO_COOKIE) },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post(input, OTHER_ORIGIN),
+        },
+        {
+          status: 409,
+          label: "同じ語",
+          call: post({ ...input, word: "ALPHA" }),
+        },
+      ];
+    })(),
+  },
+  editVocabWord: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const put =
+        (id: (s: Server) => number, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.vocabWord.PUT(
+            request(s, "PUT", `/api/app/vocab/words/${id(s)}`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ wordId: String(id(s)) }),
+          );
+      const V4 = (s: Server) => s.seed.V4W;
+      const input = { word: "delta", meaning: "直した意味", example: "" };
+      return [
+        { status: 200, label: "V4 を直す", call: put(V4, input) },
+        {
+          status: 400,
+          label: "改行のある意味",
+          call: put(V4, { ...input, meaning: "a\nb" }),
+        },
+        { status: 401, label: "鍵なし", call: put(V4, input, NO_COOKIE) },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: put(V4, input, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い語", call: put(() => MISSING_ID, input) },
+        {
+          status: 409,
+          label: "ほかの語と同じ",
+          call: put(V4, { ...input, word: "alpha" }),
+        },
+      ];
+    })(),
+  },
+  deleteVocabWord: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const del =
+        (id: (s: Server) => number, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.vocabWord.DELETE(
+            request(s, "DELETE", `/api/app/vocab/words/${id(s)}`, call),
+            params({ wordId: String(id(s)) }),
+          );
+      const V3 = (s: Server) => s.seed.V3W;
+      return [
+        { status: 204, label: "V3 を消す", call: del(V3) },
+        { status: 401, label: "鍵なし", call: del(V3, NO_COOKIE) },
+        { status: 403, label: "オリジンが違う", call: del(V3, OTHER_ORIGIN) },
+        { status: 404, label: "無い語", call: del(() => MISSING_ID) },
+      ];
+    })(),
+  },
+  markVocabLearned: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (id: (s: Server) => number, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.vocabLearned.POST(
+            request(s, "POST", `/api/app/vocab/words/${id(s)}/learned`, call),
+            params({ wordId: String(id(s)) }),
+          );
+      return [
+        { status: 200, label: "V1", call: post((s) => s.seed.V1W) },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: post((s) => s.seed.V1W, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post((s) => s.seed.V1W, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い語", call: post(() => MISSING_ID) },
+        {
+          status: 409,
+          label: "学習中の V4",
+          call: post((s) => s.seed.V4W),
+        },
+      ];
+    })(),
+  },
+  answerVocab: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (id: (s: Server) => number, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.vocabAnswers.POST(
+            request(s, "POST", `/api/app/vocab/words/${id(s)}/answers`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ wordId: String(id(s)) }),
+          );
+      const answer = { grade: "o", answer: "beta", retry: false };
+      return [
+        {
+          status: 200,
+          label: "V2 の ○",
+          call: post((s) => s.seed.V2W, answer),
+        },
+        {
+          status: 400,
+          label: "判定が無い値",
+          call: post((s) => s.seed.V2W, { ...answer, grade: "z" }),
+        },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: post((s) => s.seed.V2W, answer, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post((s) => s.seed.V2W, answer, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い語", call: post(() => MISSING_ID, answer) },
+        {
+          status: 409,
+          label: "期日の先の V4",
+          call: post((s) => s.seed.V4W, answer),
+        },
+      ];
+    })(),
+  },
+  listVocabWordsForSender: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const get = (bearer: (s: Server) => string) => (s: Server) =>
+        s.routes.vocabSender.GET(
+          request(s, "GET", "/api/vocab/words", {
+            cookie: null,
+            bearer: bearer(s),
+          }),
+        );
+      return [
+        { status: 200, label: "sharpen の鍵", call: get((s) => s.seed.KS) },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: get((s) => s.seed.KB),
+        },
+      ];
+    })(),
+  },
+  addVocabWordsFromSender: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const post =
+        (body: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.vocabSender.POST(
+            request(s, "POST", "/api/vocab/words", {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+          );
+      const KS = (s: Server) => s.seed.KS;
+      const items = [{ word: "zeta", meaning: "意味", example: "" }];
+      return [
+        { status: 200, label: "1語", call: post(json({ items }), KS) },
+        { status: 400, label: "空の並び", call: post(json({ items: [] }), KS) },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: post(json({ items }), (s) => s.seed.KB),
+        },
+        {
+          status: 413,
+          label: "64 KiB を超える本文",
+          call: post(oversized({ items }, 64 * 1024), KS),
+        },
+      ];
+    })(),
+  },
   // ---- 知らせ（CR-033） ----
   postNotices: {
     failure: "afterSenderKey",
@@ -2344,7 +2630,7 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // putEssenceImage、putEssenceGrading）を足した。
     // CR-031 で書き残しの3つ（postCapture、listCapturesForSender、markCapturesTaken）を足した。
     // CR-032 でメモの続きの6つを足した。
-    expect(OPERATIONS.size).toBe(48);
+    expect(OPERATIONS.size).toBe(57);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

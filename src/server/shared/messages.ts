@@ -163,6 +163,23 @@ export const MESSAGES = {
     kind: "error",
     text: "知らせを残せませんでした（{理由}）。この送信の知らせは1件も残していません。送り直してください。",
   },
+  // MSG-062〜MSG-068 は単語帳（CR-034）。
+  "MSG-062": { kind: "error", text: "「{語}」はもう単語帳にあります。" },
+  "MSG-063": {
+    kind: "error",
+    text: "この語は、今は記録できません（ほかの端末で答え済みか、二重に送りました）。画面を開き直してください。",
+  },
+  "MSG-064": { kind: "info", text: "未学習の語はありません。" },
+  "MSG-065": { kind: "info", text: "今日の復習は終わりました。" },
+  "MSG-066": {
+    kind: "confirm",
+    text: "「{語}」を単語帳から消します。答えの記録も消えます。消しますか。",
+  },
+  "MSG-067": { kind: "info", text: "{件数} 語を単語帳に取り込みました。" },
+  "MSG-068": {
+    kind: "error",
+    text: "単語帳に取り込めませんでした（{理由}）。単語帳は変えていません。",
+  },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

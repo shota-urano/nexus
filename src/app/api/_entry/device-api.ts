@@ -17,7 +17,7 @@ import {
 // 全ての `/api/app/` の handler は、最初にこの入口を通す（Next.js の middleware では確かめない。DD-01 3章）。
 //   1. Cookie `nexus_device` の鍵を M12 で確かめる。通らなければ 401 と MSG-020（DD-06 E03）。
 //   2. M12 が `device.last_used_at` を今にする。
-//   3. POST と PUT は `Origin` が NEXUS のオリジンと同じかを確かめる。違えば 403（DD-06 E04）。
+//   3. POST、PUT、DELETE は `Origin` が NEXUS のオリジンと同じかを確かめる。違えば 403（DD-06 E04。DELETE は CR-034）。
 //   4. 応答に Cookie を付け直す（鍵が通った応答の全て）。
 
 export const DEVICE_COOKIE_NAME = "nexus_device";
@@ -26,7 +26,7 @@ export const DEVICE_COOKIE_MAX_AGE_SECONDS = 34_560_000;
 // E03 のログを、同じ端末の鍵の照合値で1分に1回までに抑える（DD-06 2章）。
 export const DENIED_LOG_INTERVAL_MS = 60_000;
 
-const ORIGIN_CHECKED_METHODS = new Set(["POST", "PUT"]);
+const ORIGIN_CHECKED_METHODS = new Set(["POST", "PUT", "DELETE"]);
 
 // 端末の鍵の Cookie（DD-02 3章 P01 の属性）。値は鍵そのもの（DD-04 3.1）。
 export function deviceCookie(key: string): string {

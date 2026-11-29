@@ -795,6 +795,200 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenOrigin' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/app/vocab:
+    get:
+      operationId: getVocabState
+      tags: [app]
+      summary: 単語帳の覚えると復習の語（FN-051、SCR-018。CR-034）
+      security: [{ deviceKey: [] }]
+      responses:
+        '200':
+          description: 未学習の語と、今日の復習の語（期日の語の後に、今日のやり直しの語）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VocabState' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/vocab/words:
+    get:
+      operationId: listVocabWords
+      tags: [app]
+      summary: 単語帳の全部の語（FN-054、SCR-018。CR-034）
+      security: [{ deviceKey: [] }]
+      responses:
+        '200':
+          description: 足した順の全部の語
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/VocabWord' } }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: addVocabWord
+      tags: [app]
+      summary: 本人が語を足す。未学習で入る（FN-054。CR-034。V2 の答え）
+      security: [{ deviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VocabWordInput' }
+      responses:
+        '201':
+          description: 足した語
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VocabWord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '409':
+          description: 同じ語がもうある（`duplicate`、MSG-062）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/vocab/words/{wordId}:
+    put:
+      operationId: editVocabWord
+      tags: [app]
+      summary: 語・意味・例を直す（FN-054。CR-034）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WordId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VocabWordInput' }
+      responses:
+        '200':
+          description: 変えた後の語
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VocabWord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 同じ語がほかにある（`duplicate`、MSG-062）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      operationId: deleteVocabWord
+      tags: [app]
+      summary: 語を消す。答えの記録も消える（FN-054。CR-034）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WordId'
+      responses:
+        '204': { description: 消した }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/vocab/words/{wordId}/learned:
+    post:
+      operationId: markVocabLearned
+      tags: [app]
+      summary: learned。学習中にして次回提示日を翌日にする（FN-052。CR-034）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WordId'
+      responses:
+        '200':
+          description: 変えた後の語
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VocabWord' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 未学習でない（`state_conflict`、MSG-063）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/vocab/words/{wordId}/answers:
+    post:
+      operationId: answerVocab
+      tags: [app]
+      summary: 復習の答えを残す。やり直しでなければ予定を進める（FN-053。CR-034）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/WordId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VocabAnswerBody' }
+      responses:
+        '200':
+          description: 変えた後の語
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VocabWord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 今日の復習かやり直しの語でない（`state_conflict`、MSG-063）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/vocab/words:
+    get:
+      operationId: listVocabWordsForSender
+      tags: [sender]
+      summary: sharpen が単語帳の全部の語を読む（重なりを避け、読む節の使ってよい語にする。IF-016、FN-055。CR-034）
+      security: [{ senderKey: [] }]
+      responses:
+        '200':
+          description: 全部の語
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/VocabWordForSender' } }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+    post:
+      operationId: addVocabWordsFromSender
+      tags: [sender]
+      summary: sharpen が未学習の語を足す。同じ語は足さずに skipped に返す（IF-016、FN-055。CR-034）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VocabWordsPayload' }
+      responses:
+        '200':
+          description: 足した件数と、同じ語があって足さなかった語
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added, skipped]
+                properties:
+                  added: { type: integer, minimum: 0 }
+                  skipped: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
   /api/notices:
     post:
       operationId: postNotices
@@ -1162,6 +1356,12 @@ components:
       required: true
       description: en は英語、liberal は本質（CR-026）
       schema: { type: string, enum: [en, liberal] }
+    WordId:
+      name: wordId
+      in: path
+      required: true
+      description: 単語の番号（CR-034）
+      schema: { $ref: '#/components/schemas/Id' }
     CaptureId:
       name: captureId
       in: path
@@ -1271,7 +1471,7 @@ components:
           properties:
             code:
               type: string
-              enum: [bad_request, unauthorized, forbidden_origin, not_found, reply_in_progress, state_conflict, payload_too_large, internal]
+              enum: [bad_request, unauthorized, forbidden_origin, not_found, reply_in_progress, state_conflict, duplicate, payload_too_large, internal]
             message: { type: string, description: MSG の文言（差し込む値を入れたもの） }
             messageId: { $ref: '#/components/schemas/MessageIdText' }
             rejected:
@@ -1314,11 +1514,12 @@ components:
         nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
     Home:
       type: object
-      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId, noticeAlertCount]
+      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId, noticeAlertCount, vocabDueCount]
       properties:
         memoFollowupCount: { type: integer, minimum: 0, description: 言い直し待ちのメモの続きの数（ホームの「メモの続き」。CR-032） }
         memoFollowupConversationId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: ホームの「メモの続き」を押すと開く会話。一番古い言い直し待ちの /memo を残した会話。無ければ null（CR-032） }
         noticeAlertCount: { type: integer, minimum: 0, description: 読んでいない要対応（alert）の知らせの数。1以上のときホームの上に知らせの行を出す（CR-033） }
+        vocabDueCount: { type: integer, minimum: 0, description: 単語帳の復習の期日の語の数。ホームの English のカードに出す（CR-034） }
         essence:
           description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
           oneOf:
@@ -1816,6 +2017,86 @@ components:
         state: { $ref: '#/components/schemas/ContentState' }
         lastAnswer: { oneOf: [{ $ref: '#/components/schemas/EssenceAnswer' }, { type: 'null' }] }
         grading: { oneOf: [{ $ref: '#/components/schemas/EssenceGrading' }, { type: 'null' }] }
+    VocabWordState: { type: string, enum: [unlearned, learning], description: 単語の状態。未学習か学習中（CR-034） }
+    VocabWordInput:
+      type: object
+      additionalProperties: false
+      required: [word, meaning, example]
+      description: 本人が足す・直す語。どの欄も改行と `|` を含めない（台帳の表に書き出せるように）
+      properties:
+        word: { type: string, minLength: 1, maxLength: 100 }
+        meaning: { type: string, minLength: 1, maxLength: 200 }
+        example: { type: string, maxLength: 300, description: 例の句とその訳（`triage the issues → issue を振り分ける`） }
+    VocabWord:
+      type: object
+      required: [wordId, word, meaning, example, state, firstDate, lastDate, streak, nextDate, lastResult]
+      properties:
+        wordId: { $ref: '#/components/schemas/Id' }
+        word: { type: string }
+        meaning: { type: string }
+        example: { type: string }
+        state: { $ref: '#/components/schemas/VocabWordState' }
+        firstDate: { $ref: '#/components/schemas/Date' }
+        lastDate: { oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }] }
+        streak: { type: integer, minimum: 0 }
+        nextDate: { oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }] }
+        lastResult: { type: string, description: '直近の結果（○（11-29）、×（11-29・書いた: de）、learned（11-29） の形）' }
+    VocabLearnItem:
+      type: object
+      required: [wordId, word, meaning, example]
+      properties:
+        wordId: { $ref: '#/components/schemas/Id' }
+        word: { type: string }
+        meaning: { type: string }
+        example: { type: string }
+    VocabReviewItem:
+      allOf:
+        - $ref: '#/components/schemas/VocabLearnItem'
+        - type: object
+          required: [hint, streak, retry]
+          properties:
+            hint: { type: string, description: 例の句の英語側の語を ___ に伏せたもの。伏せられなければ日本語側だけ }
+            streak: { type: integer, minimum: 0 }
+            retry: { type: boolean, description: 今日のやり直しの語か }
+    VocabState:
+      type: object
+      required: [today, learn, due]
+      properties:
+        today: { $ref: '#/components/schemas/Date' }
+        learn: { type: array, items: { $ref: '#/components/schemas/VocabLearnItem' } }
+        due: { type: array, items: { $ref: '#/components/schemas/VocabReviewItem' } }
+    VocabAnswerBody:
+      type: object
+      additionalProperties: false
+      required: [grade, answer, retry]
+      properties:
+        grade: { type: string, enum: [o, d, x], description: ○、△、×（本人が直した後の値） }
+        answer: { type: string, maxLength: 200, description: 書いた英語 }
+        retry: { type: boolean, description: 今日のやり直しか。やり直しは予定を動かさない }
+    VocabWordForSender:
+      type: object
+      required: [word, meaning, example, state]
+      properties:
+        word: { type: string }
+        meaning: { type: string }
+        example: { type: string }
+        state: { $ref: '#/components/schemas/VocabWordState' }
+    VocabWordsPayload:
+      type: object
+      required: [items]
+      description: sharpen が足す未学習の語（1〜50件）
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [word, meaning, example]
+            properties:
+              word: { type: string, minLength: 1, maxLength: 100 }
+              meaning: { type: string, minLength: 1, maxLength: 200 }
+              example: { type: string, maxLength: 300 }
     NoticeSender: { type: string, enum: [vuln-watch, brain-capture], description: 知らせの送り元（BD-07 4.2。CR-033） }
     NoticeLevel: { type: string, enum: [alert, read], description: 知らせの重さ。alert は要対応、read は読むだけ（CR-033） }
     NoticeSeverity: { type: string, enum: [critical, high, medium, low], description: 知らせの危険度（任意）。画面の表記は 緊急・高・中・小（CR-033。本人の要望 2026-11-29） }
