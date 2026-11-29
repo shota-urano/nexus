@@ -17,6 +17,7 @@ flowchart LR
   BR[brain-harness の研究ループ] -- IF-005 送信のコマンド 05 --> WEB
   BC[brain-harness の書き残しの書き足し] -- IF-013 16・IF-014 17・IF-015 18 --> WEB
   VW[vuln-watch] -- IF-015 18 --> WEB
+  SPV[sharpen の study-set] -- IF-016 19 --> WEB
   WEB --> DB[(DB<br/>01・02)]
   RUN[AI Runner<br/>04・10] --> DB
   RUN --> CLI[claude -p<br/>04]
@@ -46,6 +47,7 @@ flowchart LR
 | 16 | [`16-capture.md`](./16-capture.md) | チャットからの書き残し（`/memo`・`/try`・`/neta`。FN-043）、brain-harness が読む口（IF-013。FN-044）、AI チャットの画面の書き残し（SCR-006）。CR-031 | Backend、Frontend | 03、10 |
 | 17 | [`17-memo-followup.md`](./17-memo-followup.md) | `/memo` の続き（概念の候補、言い直し、想起、投稿の下書き。FN-045〜FN-048）、brain-harness と受け渡す口（IF-014）、AI チャットの中のメモの続き（SCR-006）とホームの「メモの続き」（SCR-001）。CR-032 | Backend、Frontend | 07、16 |
 | 18 | [`18-notice.md`](./18-notice.md) | 知らせ（送り元 vuln-watch と brain-capture の知らせを受け取る IF-015。FN-049）、知らせの一覧と中身（SCR-017。FN-050）、ホームの要対応の知らせの行（SCR-001）。CR-033 | Backend、Frontend | 07、11 |
+| 19 | [`19-vocab.md`](./19-vocab.md) | 単語帳（覚える・復習・語を足す・直す・消す。FN-051〜FN-054）、sharpen の単語の補充と語の一覧（IF-016。FN-055）、台帳の取り込みと書き出し（FN-056）、単語帳の画面（SCR-018）と English の一覧の行とホームの数。CR-034 | Backend、Frontend | 07、09、11 |
 
 - 「前提」は、先に終わっている必要がある仕様書の番号である（DD-11 1章）。
 

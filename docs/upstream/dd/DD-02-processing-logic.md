@@ -2,7 +2,7 @@
 id: DD-02
 name: 処理設計書（処理ロジック）
 phase: 詳細設計
-version: 1.8
+version: 1.9
 updated: 2026-11-29
 ---
 
@@ -21,6 +21,7 @@ updated: 2026-11-29
 - 1.6: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、FN-043（書き残しを受ける）と FN-044（書き残しを渡す）の処理を足し、FN-015 の質問の受け付けで3つのコマンドで始まる文を断ることを足した。
 - 1.7: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、FN-045〜FN-048（メモの続き）の処理と状態の実装を足し、FN-043 に `/memo` のときメモの続きを作ること、FN-020 に言い直し待ちの数、FN-022 に投稿の下書きを消すことを足した（Q-117〜Q-121 の AI の案）。初めは Inbox の先頭に出す AI の案で書いたが、本人回答（2026-11-29）で AI チャットの中（`/memo` を送った会話）に変えた（Q-117 の答え）。FN-043 は書き残しに出している会話を残し、FN-045 は会話の書き残しを読む形に、FN-020 は押すと開く会話を返す形にした。
 - 1.8: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、FN-049（知らせを受け取る）と FN-050（知らせの一覧と中身）の処理を足し、FN-020 に読んでいない要対応の知らせの数を、3章 P07 と P08 に知らせを足した（Q-122〜Q-125 の AI の案）。
+- 1.9: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、FN-051〜FN-056（単語帳）の処理を足し、FN-020 に単語帳の復習の数を、3章 P01 に DELETE のオリジンの確かめを足した（Q-126〜Q-134 の答え）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
 
@@ -69,7 +70,13 @@ updated: 2026-11-29
 | FN-048 言い直しの提供（IF-014。CR-032） | 書く | DD-01 M11（`listMemoRestatements`、`markMemoRestatementsTaken`） |
 | FN-049 知らせを受け取る（IF-015。CR-033） | 書く | DD-01 M11（`postNotices`） |
 | FN-050 知らせの一覧と中身（CR-033） | 書く | DD-01 M11（`listNotices`、`getNotice`）と M40 |
-| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013、IF-014、IF-015 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049 の節に書く | DD-01 M11 |
+| FN-051 単語帳の表示（CR-034） | 書く | DD-01 M11（`getVocabState`）と M42 |
+| FN-052 learned（CR-034） | 書く | DD-01 M11（`markVocabLearned`） |
+| FN-053 復習の答え（CR-034） | 書く | DD-01 M11（`answerVocab`）と M42 |
+| FN-054 語を足す・直す・消す（CR-034） | 書く | DD-01 M11（`listVocabWords`、`addVocabWord`、`editVocabWord`、`deleteVocabWord`）と M42 |
+| FN-055 単語の補充と語の一覧（IF-016。CR-034） | 書く | DD-01 M11（`listVocabWordsForSender`、`addVocabWordsFromSender`） |
+| FN-056 台帳の取り込みと書き出し（CR-034） | 書く | DD-01 M30（`vocab import|export`） |
+| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013、IF-014、IF-015、IF-016 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049、FN-055 の節に書く | DD-01 M11 |
 | IF-004 | 3章 P06、P07 と FN-002、FN-015 の節に書く | DD-01 M26 |
 
 ## 2. 処理ごとの定義
@@ -379,6 +386,7 @@ sequenceDiagram
    `research.unreadCount`: `kind` research の `content` のうち、`content_state` が無いか `is_read` が 0 の数（BD-02 FN-020。CR-020）。週報は未着を出さない（RD-03 R21）。
    `memoFollowupCount`: `memo_followup` の `state` が awaiting_restatement の数。`memoFollowupConversationId`: 言い直し待ちのうち `capture_id` が一番小さく、`capture.conversation_id` が空でない行の会話。無ければ null。画面は数が 0 より多いときだけ「AI に質問」の上に「メモの続き {件数}件」を出し、押すとその会話を AI チャットで開く（CR-032。Q-117 の答え）。
    `noticeAlertCount`: `notice` の `level` が alert で、`content_state` が無いか `is_read` が 0 の数。画面は 1 以上のときだけヘッダーの下に「要対応の知らせ {件数}件」の行を出し、押すと `/notices` へ移る（CR-033。案の Q-A1 の答え）。
+   `vocabDueCount`: `vocab_word` の `state` が learning で `next_date` が今日以前の数。画面は 1 以上のときだけ English のカードに「・復習 {件数}語」を足す（CR-034。Q-128 の答え）。
    `essence`: `kind` essence の `content` のうち `target_date` が一番新しい行の内容ID と単元の名前。`isCompleted` は `essence_answer` があるか、`isGraded` はその `graded_at` が空でないか。無ければ null（CR-026）。
 7. `notices`: 日本時間の今が 7:00 以後で、`delivery` に今日の `target_date` で `result` accepted の行が brain-harness に無ければ MSG-015。sharpen は英語と本質を同じ配信元で送るので、`content` に今日の `target_date` の `kind` english が無ければ MSG-016、`kind` essence が無ければ MSG-052（CR-026）。`ai.hasFailure` が真なら MSG-017（BD-11 M01、M02）。
 8. 読めなければ 500。画面は HUD とカードを出し、数の場所に MSG-019 を出す。
@@ -589,6 +597,48 @@ sequenceDiagram
 2. `listMemoRestatements`: M38 は `state` が awaiting_recall で `restatement_taken_at` が空の行を `restated_at` の古い順に100件まで読み、番号、言い直し（打った文のまま）、概念なしか、言い直した日時、一言、内容の見出しを返す。
 3. `markMemoRestatementsTaken`: M11 は本文の大きさが 16 KiB を超えたら 413 と MSG-034。本文の `captureIds` を FN-044 手順 3 と同じく確かめる。M38 は1つの書き込みのトランザクションで、番号ごとに awaiting_recall で `restatement_taken_at` が空の行だけを今にし、変えた行の数を `takenCount` で返す。受け取った後は言い直しを変えられない（Q-120 の AI の案）。
 
+### FN-051 単語帳の表示（CR-034）
+
+1. M11 は 3章 P01 で端末の鍵を確かめる。
+2. M41 は1つの読むトランザクションで `vocab_word` を全部読む。今日は日本時間の今の日付。
+3. `learn`: `state` が unlearned の語を `word_id` の順に。`due`: `state` が learning で `next_date` が今日以前の語を、`next_date` の古い順（同じなら語の順）に、伏せた例の句（`hint`）を付けて。その後に、`vocab_answer` の今日の `kind` answer で `grade` x の行があり、今日の `kind` retry で `grade` o か d の行が無い語を、`retry` 真で足す（RD-03 R47）。
+4. 伏せた例の句: `example` の「→」より前の英語で、語を `\b{語}\w*`（大文字と小文字を区別しない）で探し、見つかれば `___` に替えて「{英語} → {日本語}」、見つからなければ「→」より後の日本語だけ、「→」が無ければ空（sharpen `server.py` の blank_example と同じ）。
+5. 画面（M42）は English の一覧の先頭の行（SCR-004-O04）にも、この応答の `learn` と `due` の数を出す。
+
+### FN-052 learned（CR-034）
+
+1. M11 は 3章 P01 で端末の鍵とオリジンを確かめる。番号が数字でなければ 404 と MSG-019。
+2. M41 は1つの書き込みのトランザクションで語を読む。無ければ 404。`state` が unlearned でなければ 409 `state_conflict` と MSG-063。
+3. `state` を learning、`last_date` を今日、`streak` を 0、`next_date` を翌日、`last_result` を「learned（MM-DD）」にし、`vocab_answer` に `kind` learned の行を作る。200 で語を返す。
+
+### FN-053 復習の答え（CR-034）
+
+1. M11 は 3章 P01 で端末の鍵とオリジンを確かめ、本文を `VocabAnswerBody`（`grade` は o・d・x、`answer` は200文字まで、`retry`）で確かめる。外れたら 400 と MSG-019。
+2. M41 は1つの書き込みのトランザクションで語を読む。無ければ 404。
+3. `retry` が偽: `state` が learning で `next_date` が今日以前でなければ 409 `state_conflict` と MSG-063。間隔の表（RD-03 R46）で新しい `streak` と日数を決める。前回の間隔は `next_date` − `last_date`（正でなければ35日）。× は `streak` 0 で1日。○ は `streak`+1 で、表（0→1、1→3、2→7、3→16、4→35）に無ければ前回の間隔×2.2 の切り上げ。△ は `streak` のままで、表に無ければ前回の間隔。`last_date` を今日、`next_date` を今日＋日数、`last_result` を「{○△×}（MM-DD）」（○ でなく書いた英語があれば「・書いた: {前後の空白を除いた英語}」を足す）にする。
+4. `retry` が真: 今日のやり直しの残り（FN-051 手順 3）に無ければ 409 `state_conflict` と MSG-063。予定は変えない（R47）。
+5. どちらも `vocab_answer` に `kind`（answer か retry）、`grade`、書いた英語の行を作る（R49）。200 で語を返す。
+6. 画面（M42）の判定: 前後の空白を除いて小文字にし、続く空白を1つにし、末尾の「.」「。」を除いてそろえ、一致なら ○、空でなく編集距離が2以下なら △、ほかは ×。答えを見せたら語を読み上げる。本人が ○・△・× を直してから送る。× のときはその語を `retry` 真で並びの最後に足す。「あとで」は並びの最後に回すだけで送らない。409 なら MSG-063 を出して読み直す。
+
+### FN-054 語を足す・直す・消す（CR-034）
+
+1. M11 は 3章 P01 で端末の鍵とオリジン（POST、PUT、DELETE）を確かめる。足すと直すは本文を `VocabWordInput`（語は1〜100文字、意味は1〜200文字、例は300文字まで。どれも改行と `|` なし）で確かめ、外れたら 400 と MSG-019。
+2. 足す（`addVocabWord`）: M41 は前後の空白を除き、同じ語（大文字と小文字を区別しない）があれば 409 `duplicate` と MSG-062（語）。無ければ `state` unlearned、`first_date` 今日、`added_by` owner で作り、201 で返す。
+3. 直す（`editVocabWord`）: 無ければ 404。ほかの語と同じなら 409 `duplicate`。語・意味・例だけを変える（予定は変えない）。
+4. 消す（`deleteVocabWord`）: 無ければ 404。`vocab_answer` のその語の行と語を消し、204。画面は MSG-066 で確かめてから呼ぶ。
+5. `listVocabWords`: 全部の語を `word_id` の順に返す。画面は語か意味で絞る（画面の中だけ）。
+
+### FN-055 単語の補充と語の一覧（IF-016。CR-034）
+
+1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-016。配信元 sharpen）。通らなければ 401 と MSG-032。
+2. `listVocabWordsForSender`: 全部の語の語、意味、例、状態を返す。
+3. `addVocabWordsFromSender`: 本文が 64 KiB を超えたら 413 と MSG-034。`VocabWordsPayload`（1〜50件）で確かめ、外れたら 400 と MSG-033（項目「items」）。M41 は1つの書き込みのトランザクションで、語ごとに同じ語があれば `skipped` に入れ、無ければ `state` unlearned、`added_by` sharpen で作る。`added` と `skipped` を返す。
+
+### FN-056 台帳の取り込みと書き出し（CR-034）
+
+1. M30 は `vocab import <パス>` と `vocab export` を受ける（ほかは使い方を出して終了コード 1）。DB のマイグレーションの番号が違えば何もせずに終わる（DD-06 E17）。
+2. `import`: ファイルを読む（読めなければ MSG-068 と終了コード 1）。M41 は表の見出しの行（9列）の後の行を、表が終わるまで読む。行ごとに列の数（9）、状態（未学習→unlearned、学習中→learning）、日付（`YYYY-MM-DD` か空）、学習中なら最終提示日と次回提示日がある、連続正解（0以上の整数。空は0）、同じ語が2回ないかを確かめ、1つでも外れたら1件も入れずに MSG-068（理由に行番号）と終了コード 1。1つの書き込みのトランザクションで、`vocab_word` が空でなければ断り（MSG-068「単語帳が空でない」）、空なら全部 `added_by` import で入れ、MSG-067（件数）と終了コード 0。
+3. `export`: 見出しの行と区切りの行と、全部の語を `word_id` の順に「| 語 | 意味 | 例 | 未学習か学習中 | 初出日 | 最終提示日（空可） | 連続正解 | 次回提示日（空可） | 直近の結果 |」で標準出力に書く。
 ### FN-049 知らせを受け取る（IF-015。CR-033）
 
 1. M11 は本文の大きさが 1 MiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-015。配信元 vuln-watch と brain-capture。Q-123 の AI の案）。通らなければ 401 と MSG-032。
@@ -615,7 +665,7 @@ sequenceDiagram
 | C06 | SCR-008-I01 検索の言葉 | 1〜200 文字で、空白でない言葉が1つ以上 | 画面層 M05、 入口層 M11（長さ）、 業務層 M17（言葉の有無） | 400。画面は MSG-019 |
 | C07 | `QuestionTarget` | `phrase` なら語句、文、位置がある | 入口層 M11（形）、 業務層 M18（FN-014 の手順 3） | 400 |
 | C08 | 配信元の本文 | 大きさ → 鍵 → JSON → 全体の形 → 記事ごとの形 | 入口層 M11、 業務層 M13、M15、M16（FN-001、FN-007） | 413 MSG-034、401 MSG-032、400 MSG-033 |
-| C09 | 端末の API の全て | 鍵 → オリジン（POST と PUT）→ 本文の形 | 入口層 M11（3章 P01）、 共有の型層 M10 | 401 MSG-020、403、400 |
+| C09 | 端末の API の全て | 鍵 → オリジン（POST、PUT、DELETE。DELETE は CR-034）→ 本文の形 | 入口層 M11（3章 P01）、 共有の型層 M10 | 401 MSG-020、403、400 |
 | C10 | IF-005 の本文（CR-020） | 大きさ（256 KiB）→ 鍵 → JSON → 全体の形と各欄の上限（Q-096 の答え。CR-024 の `steps` は30件まで、段の `title` は200文字まで、`stepChangesMd` は 4 KiB まで）→ 方法ごとの形（件数の上限は無い。CR-024。出典の URL は50件まで、1件 2,048 文字まで、重ならない。印は重ならない）→ 段の欄のつながり（段と方法の番号が重ならない、`current` は1つまで、`step` は `steps` にある段。CR-024） | 入口層 M11、 業務層 M13、M33（FN-025） | 413 MSG-034、401 MSG-032、400 MSG-033 |
 | C11 | 送信のコマンドの引数とファイル（CR-020） | 引数 → ファイルの大きさ → JSON → 形（C10 と同じ M10 の定義）→ 環境変数 | 入口層 M34（FN-028） | MSG-049、終了コード 2 |
 
@@ -651,7 +701,7 @@ sequenceDiagram
 
 1. M11 は Cookie `nexus_device` を読み、M12 で M23 の照合値を作って `device` を `device_key_hash` で読む。無ければ 401 と MSG-020 を返し、ほかの処理をしない。
 2. M12 は `device.last_used_at` を今にする（BD-02 1章）。
-3. POST と PUT は、`Origin` の欄が DD-09 の設定の NEXUS のオリジンと同じかを確かめる。違えば 403（BD-10 T17。DD-04 3.1）。
+3. POST、PUT、DELETE（DELETE は CR-034）は、`Origin` の欄が DD-09 の設定の NEXUS のオリジンと同じかを確かめる。違えば 403（BD-10 T17。DD-04 3.1）。
 4. M11 は応答に Cookie を付け直す（`HttpOnly`、`Secure`、`SameSite=Strict`、`Path=/`、`Max-Age` は 34,560,000 秒（400日））。400日は、Chrome が Cookie の期限を 400日までに切り詰めるためで、使うたびに付け直すので、使い続ける限り切れない（BD-10 4章 セッション）。
 - 使う処理: FN-003〜FN-006、FN-008、FN-009、FN-012、FN-014〜FN-020、FN-026、FN-027。
 
@@ -772,13 +822,20 @@ sequenceDiagram
 | FN-049 | BD-02 FN-049、BD-06 IF-015 | DD-01 M11、DD-01 M39 | `content`、`notice`、`search_index`、`sender_key` | 書く |
 | FN-050 | BD-02 FN-050 | DD-01 M11、DD-01 M39、DD-01 M40 | `notice`、`content`、`content_state`、`device` | 書く |
 | IF-015 | BD-06 IF-015 | DD-01 M11 | FN-049 と同じ | FN-049 に書いた |
+| FN-051 | BD-02 FN-051 | DD-01 M11、DD-01 M41、DD-01 M42 | `vocab_word`、`vocab_answer`、`device` | 書く |
+| FN-052 | BD-02 FN-052 | DD-01 M11、DD-01 M41 | `vocab_word`、`vocab_answer`、`device` | 書く |
+| FN-053 | BD-02 FN-053 | DD-01 M11、DD-01 M41、DD-01 M42 | `vocab_word`、`vocab_answer`、`device` | 書く |
+| FN-054 | BD-02 FN-054 | DD-01 M11、DD-01 M41、DD-01 M42 | `vocab_word`、`vocab_answer`、`device` | 書く |
+| FN-055 | BD-02 FN-055、BD-06 IF-016 | DD-01 M11、DD-01 M41 | `vocab_word`、`sender_key` | 書く |
+| FN-056 | BD-02 FN-056 | DD-01 M30、DD-01 M41 | `vocab_word` | 書く |
+| IF-016 | BD-06 IF-016 | DD-01 M11 | FN-055 と同じ | FN-055 に書いた |
 | IF-001 | BD-06 IF-001 | DD-01 M11 | FN-001 と同じ | FN-001 に書いた |
 | IF-002 | BD-06 IF-002 | DD-01 M11 | FN-007 と同じ | FN-007 に書いた |
 | IF-003 | BD-06 IF-003 | DD-01 M11 | FN-013 と同じ | FN-013 に書いた |
 | IF-005 | BD-06 IF-005 | DD-01 M11 | FN-025 と同じ | FN-025 に書いた |
 | IF-004 | BD-06 IF-004 | DD-01 M26 | `ai_run`、`message` | 3章 P06、P07 に書いた |
 
-- BD-02 の FN-001〜FN-033、FN-043〜FN-050、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013〜IF-015 は、全て 1章の一覧にある。
+- BD-02 の FN-001〜FN-033、FN-043〜FN-056、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013〜IF-016 は、全て 1章の一覧にある。
 - BD-02 の決定表は、BD-02 4章のとおり機能ごとには無く、業務ルールと異常系の表に書かれている。それらの結果は、各処理の手順と「結果とメッセージ」に対応させた。
 - BD-03 の入力チェック（SCR-002-I01、SCR-002-I02、SCR-005-I01、SCR-006-I01、SCR-008-I01）は、全て 2章の入力チェックの表にある。
 
