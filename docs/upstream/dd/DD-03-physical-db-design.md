@@ -164,6 +164,7 @@ updated: 2026-11-29
 | `sender` | 送り元 | TEXT | 不可 | なし | 検査制約 `vuln-watch`、`brain-capture` のどれか。一意（`sender`、`slug` の組） |
 | `slug` | slug | TEXT | 不可 | なし | 検査制約 空でなく、200 文字まで、改行を含まない。一意（同上） |
 | `level` | 重さ | TEXT | 不可 | なし | 検査制約 `alert`、`read` のどれか（BD-07 4.2） |
+| `severity` | 危険度 | TEXT | 可 | なし | 検査制約 空か、`critical`、`high`、`medium`、`low` のどれか（本人の要望 2026-11-29） |
 | `body_md` | 本文 | TEXT | 不可 | なし | 検査制約 100,000 文字まで（空でよい） |
 | `first_received_at` | 最初に届いた日時 | TEXT | 不可 | なし | 日時の検査 |
 
