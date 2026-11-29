@@ -1,3 +1,4 @@
+import { countDueVocab } from "../repositories/vocab";
 import { countUnreadAlerts } from "../repositories/notice";
 import type { Database } from "../db/connection";
 import { inReadTransaction } from "../db/transaction";
@@ -64,6 +65,8 @@ export interface Home {
   memoFollowupConversationId: number | null;
   // 読んでいない alert の知らせの数（ホームの上の知らせの行。CR-033。RD-03 R40）。
   noticeAlertCount: number;
+  // 単語帳の復習の期日の語の数（ホームの English のカード。CR-034。V3 の答え）。
+  vocabDueCount: number;
   essence: {
     contentId: number;
     unitTitle: string;
@@ -104,6 +107,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
         const memoFollowupCount = countAwaitingRestatement(db);
         const memoFollowupConversationId = findOldestWaitingConversationId(db);
         const noticeAlertCount = countUnreadAlerts(db);
+        const vocabDueCount = countDueVocab(db, today);
 
         const notices: HomeNotice[] = [];
         if (jstHour(now) >= MISSING_DELIVERY_FROM_HOUR) {
@@ -128,6 +132,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
           memoFollowupCount,
           memoFollowupConversationId,
           noticeAlertCount,
+          vocabDueCount,
         };
       });
     },

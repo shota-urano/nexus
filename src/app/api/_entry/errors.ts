@@ -23,6 +23,8 @@ export type ApiErrorCode =
   | "reply_in_progress"
   // 段が違う（メモの続き。CR-032）。
   | "state_conflict"
+  // 同じ語がもうある（単語帳。CR-034）。
+  | "duplicate"
   | "payload_too_large"
   | "internal";
 

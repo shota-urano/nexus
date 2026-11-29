@@ -42,11 +42,17 @@ function summaryOf(key: FeatureKey, home: Home | null): ReactNode {
   switch (key) {
     case "news":
       return "今日のピックアップ";
-    case "english":
-      if (home === null || home.learning === null) return "学習の続き";
+    case "english": {
+      // 単語帳の復習の期日の語の数（SCR-001-O14。`getHome` の `vocabDueCount`。CR-034。V3 の答え）。
+      const due =
+        home !== null && (home.vocabDueCount ?? 0) > 0
+          ? `・復習 ${home.vocabDueCount}語`
+          : "";
+      if (home === null || home.learning === null) return `学習の続き${due}`;
       return home.learning.isCompleted
-        ? `${home.learning.learningTheme}（完了）`
-        : home.learning.learningTheme;
+        ? `${home.learning.learningTheme}（完了）${due}`
+        : `${home.learning.learningTheme}${due}`;
+    }
     case "essence":
       // 本質の続き（SCR-001-O11。`getHome` の `essence`。CR-026）。
       if (home === null || home.essence == null) return "Essence の続き";

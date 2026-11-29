@@ -6,6 +6,8 @@ import { NexusError } from "../server/shared/errors";
 import { createLogger } from "../server/shared/logger";
 import { runDeviceCommand } from "./device";
 import { type CommandOutput, runSenderKeyCommand } from "./sender-key";
+import { runVocabCommand } from "./vocab";
+import { openVocab, type VocabService } from "../server/vocab/index";
 
 // 管理のコマンドの入口（DD-01 M30）。最初の引数でコマンドを選び、終了コードを返す。
 // 業務層（M12）の部品と出力の先は、呼ぶ側が渡す（DD-10 1章。テストは一時の DB で動かす）。
@@ -14,6 +16,8 @@ export interface AdminCommandDeps {
   senderKeys: SenderKeys;
   // `device` のコマンドが使う部品と NEXUS のオリジン（DD-09 の設定 NEXUS_ORIGIN）。
   device?: { devices: Devices; origin: string };
+  // `vocab` のコマンドが使う単語帳（CR-034）。
+  vocab?: VocabService;
   output: CommandOutput;
 }
 
@@ -31,8 +35,14 @@ export function runAdminCommand(
     }
     return runDeviceCommand(args, { ...deps.device, output: deps.output });
   }
+  if (command === "vocab") {
+    if (deps.vocab === undefined) {
+      throw new Error("vocab のコマンドの部品が渡されていない");
+    }
+    return runVocabCommand(args, { vocab: deps.vocab, output: deps.output });
+  }
   deps.output.err(
-    "使い方: device add|list|revoke | sender-key issue|list|revoke",
+    "使い方: device add|list|revoke | sender-key issue|list|revoke | vocab import|export",
   );
   return 1;
 }
@@ -60,12 +70,20 @@ export function runAdminProcess(
   }
   let senderKeys: ReturnType<typeof openSenderKeys>;
   let devices: ReturnType<typeof openDevices>;
+  let vocab: ReturnType<typeof openVocab>;
   try {
     senderKeys = openSenderKeys({ dataDir: config.dataDir, clock });
     try {
       devices = openDevices({ dataDir: config.dataDir, clock });
     } catch (error) {
       senderKeys.close();
+      throw error;
+    }
+    try {
+      vocab = openVocab({ dataDir: config.dataDir, clock });
+    } catch (error) {
+      senderKeys.close();
+      devices.close();
       throw error;
     }
   } catch (error) {
@@ -82,11 +100,13 @@ export function runAdminProcess(
     return runAdminCommand(argv, {
       senderKeys,
       device: { devices, origin: config.origin },
+      vocab,
       output,
     });
   } finally {
     senderKeys.close();
     devices.close();
+    vocab.close();
   }
 }
 

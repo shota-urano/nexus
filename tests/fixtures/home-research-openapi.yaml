@@ -2,6 +2,7 @@
 # CR-026 で Home に essence（必須。本質のカード）を足し、notices に MSG-052 を足した。
 # CR-032 で Home に memoFollowupCount と memoFollowupConversationId（必須）を足した。
 # CR-033 で Home に noticeAlertCount（必須）を足した。
+# CR-034 で Home に vocabDueCount（必須）を足した。
 # tests/11-home-research.test.ts の TC102 が、docs/api/openapi.yaml の `Home` と形（description と summary を除く）を照らす。
 schemas:
   Home:
@@ -19,8 +20,15 @@ schemas:
         memoFollowupCount,
         memoFollowupConversationId,
         noticeAlertCount,
+        vocabDueCount,
       ]
     properties:
+      vocabDueCount:
+        {
+          type: integer,
+          minimum: 0,
+          description: 単語帳の復習の期日の語の数。ホームの English のカードに出す（CR-034）,
+        }
       noticeAlertCount:
         {
           type: integer,
