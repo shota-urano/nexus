@@ -752,6 +752,84 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '413': { $ref: '#/components/responses/SenderTooLarge' }
         '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/app/captures:
+    post:
+      operationId: postCapture
+      tags: [app]
+      summary: チャットからの書き残し（/memo・/try・/neta）を、AI に渡さずに残す（FN-043。CR-031）
+      security: [{ deviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostCaptureBody' }
+      responses:
+        '201':
+          description: 残した書き残し
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Capture' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/captures:
+    get:
+      operationId: listCapturesForSender
+      tags: [sender]
+      summary: まだ渡していない書き残しを古い順に返す（IF-013、FN-044。CR-031）
+      security: [{ senderKey: [] }]
+      responses:
+        '200':
+          description: まだ渡していない書き残し（100件まで）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/CaptureForSender' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/captures/taken:
+    post:
+      operationId: markCapturesTaken
+      tags: [sender]
+      summary: 受け取った書き残しに渡した日時を入れる（IF-013、FN-044。CR-031）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [captureIds]
+              properties:
+                captureIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: 渡した日時を入れた件数（もう渡した番号と無い番号は数えない）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [takenCount]
+                properties:
+                  takenCount: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
   /api/research/reports:
     post:
       operationId: postResearchReport
@@ -1508,6 +1586,46 @@ components:
         state: { $ref: '#/components/schemas/ContentState' }
         lastAnswer: { oneOf: [{ $ref: '#/components/schemas/EssenceAnswer' }, { type: 'null' }] }
         grading: { oneOf: [{ $ref: '#/components/schemas/EssenceGrading' }, { type: 'null' }] }
+    CaptureKind: { type: string, enum: [memo, try, neta], description: 書き残しの種類（BD-07 4.2。CR-031） }
+    PostCaptureBody:
+      type: object
+      additionalProperties: false
+      required: [kind, text]
+      description: 書き残し（CR-031）。kind が memo のときは target が要る（無ければ 400 と MSG-054）
+      properties:
+        kind: { $ref: '#/components/schemas/CaptureKind' }
+        text: { type: string, minLength: 1, maxLength: 4000, description: コマンドの後の本人の文 }
+        target: { $ref: '#/components/schemas/QuestionTarget' }
+    Capture:
+      type: object
+      required: [captureId, kind, text, createdAt, contentTitle]
+      properties:
+        captureId: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/CaptureKind' }
+        text: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        contentTitle: { oneOf: [{ type: string }, { type: 'null' }] }
+    CaptureContent:
+      type: object
+      required: [contentId, kind, title, url, materialMd, phrase, sentence]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/Kind' }
+        title: { type: string }
+        url: { oneOf: [{ $ref: '#/components/schemas/Url' }, { type: 'null' }] }
+        materialMd: { type: string, description: NEXUS が持っている内容から組み立てた文（AI チャットに渡す内容と同じ組み立て） }
+        phrase: { oneOf: [{ type: string }, { type: 'null' }] }
+        sentence: { oneOf: [{ type: string }, { type: 'null' }] }
+    CaptureForSender:
+      type: object
+      required: [captureId, kind, text, createdAt, content]
+      description: brain-harness に渡す書き残し（BD-06 IF-013 3.2。CR-031）
+      properties:
+        captureId: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/CaptureKind' }
+        text: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        content: { oneOf: [{ $ref: '#/components/schemas/CaptureContent' }, { type: 'null' }] }
     ResearchStatus: { type: string, enum: [active, ended], description: 課題の状態（BD-07 4.2。CR-020） }
     ApproachMark: { type: string, enum: [added, more_sources, disputed], description: 方法の印（BD-07 4.2。CR-020） }
     ResearchStepStatus: { type: string, enum: [done, doing, current, todo], description: 段の状態（BD-07 4.2。CR-024） }

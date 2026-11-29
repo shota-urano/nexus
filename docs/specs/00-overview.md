@@ -15,6 +15,7 @@ flowchart LR
   BH[brain-harness] -- IF-001 --> WEB
   SP[sharpen] -- IF-002・IF-003・IF-006 --> WEB
   BR[brain-harness の研究ループ] -- IF-005 送信のコマンド 05 --> WEB
+  BC[brain-harness の書き残しの書き足し] -- IF-013 16 --> WEB
   WEB --> DB[(DB<br/>01・02)]
   RUN[AI Runner<br/>04・10] --> DB
   RUN --> CLI[claude -p<br/>04]
@@ -41,6 +42,7 @@ flowchart LR
 | 13 | [`13-release.md`](./13-release.md) | launchd と CLI の設定の雛形、運用の手順書、契約のテスト、総合テスト、受入テスト、配信元の改修 | Backend、（人間） | 11、12 |
 | 14 | [`14-research.md`](./14-research.md) | 研究課題の一覧（FN-026）と週報（FN-027）の API と画面（SCR-010、SCR-011）、ホームの Research のセグメント（SCR-001）、道 `/research`（CR-023 で 06 から移した）。CR-020。道のり（段と方法の木）と NEW の確かめ（`markApproachSeen`）は CR-024 | Frontend | 05、07、10、11 |
 | 15 | [`15-essence.md`](./15-essence.md) | 本質（sharpen の教養レーン）の受け取り（IF-002 の lane=liberal と4コマの画像）、sharpen が読む答え（IF-003）、採点の受け取り（IF-006）、Essence の一覧と学習の API と画面（SCR-012、SCR-013）、ホームの Essenceのセグメント（SCR-001）。CR-026 | Backend、Frontend | 05、07、10、11 |
+| 16 | [`16-capture.md`](./16-capture.md) | チャットからの書き残し（`/memo`・`/try`・`/neta`。FN-043）、brain-harness が読む口（IF-013。FN-044）、AI チャットの画面の書き残し（SCR-006）。CR-031 | Backend、Frontend | 03、10 |
 
 - 「前提」は、先に終わっている必要がある仕様書の番号である（DD-11 1章）。
 
