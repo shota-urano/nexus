@@ -1,14 +1,23 @@
 import type { ReactNode } from "react";
 import type { HomeNotice } from "../../contracts/home";
 
-// ホームの7つの機能（BD-03 SCR-001-O01、BD-09 4章）。名前は依頼 2章の英語の名前をそのまま出す。
-// 並びは HUD のセグメントの並び（時計回り）で、試作 `prototype/app/page.tsx` の MODULES と同じ
-// （Research は CR-020。7分割は Q-095 の答えで試作のまま）。最初の News Galaxy を選んだ状態で開く（O01 の初期値）。
+// ホームの8つの機能（BD-03 SCR-001-O01、BD-09 4章）。名前は依頼 2章の英語の名前をそのまま出す
+// （本質は日本語の名前。Q-111 の答え）。
+// 並びは HUD のセグメントの並び（時計回り）で、試作 `prototype/app/page.tsx` の MODULES に、
+// Research（CR-020）と本質（CR-026。English の次。Q-104 の答え）を足したもの。
+// 最初の News Galaxy を選んだ状態で開く（O01 の初期値）。
 // 行き先は BD-03 2章の遷移表。AI Chat は道を持たず、下から出る面（SCR-006）で開く。
 // 知らせ（O09）は、該当する機能のカードの中に出す（BD-09 2章「ホームのカード」）。
 
 export type FeatureKey =
-  "news" | "english" | "research" | "inbox" | "explore" | "library" | "chat";
+  | "news"
+  | "english"
+  | "essence"
+  | "research"
+  | "inbox"
+  | "explore"
+  | "library"
+  | "chat";
 
 export interface Feature {
   key: FeatureKey;
@@ -58,6 +67,22 @@ export const FEATURES: readonly Feature[] = [
       <>
         <path d="M4 7c5-2 9-1 12 2 3-3 7-4 12-2v18c-5-2-9-1-12 2-3-3-7-4-12-2Z" />
         <path d="M16 9v18M8 18l3-7 3 7M9 16h4M21 13h3M21 17h3" />
+      </>
+    ),
+  },
+  {
+    // 本質（CR-026）。アイコンは、外の輪郭（ものごと）の中に芯（本質）を置いた結晶の形。
+    // 色とアイコンは撮った画像を本人が見て決める（BD-03 SCR-001 3.2）。
+    key: "essence",
+    name: "本質",
+    href: "/essence",
+    notice: "MSG-052",
+    color: "#f2a7c3",
+    icon: (
+      <>
+        <path d="M16 3 27 11 22.5 27h-13L5 11Z" />
+        <path d="m16 10 5 4-2 6h-6l-2-6Z" />
+        <path d="M16 3v7M27 11l-6 3M22.5 27 19 20M9.5 27 13 20M5 11l6 3" />
       </>
     ),
   },
