@@ -27,7 +27,8 @@ import { NOW, migrate } from "./fixtures/news";
 const URL_BATCHES = "http://127.0.0.1:48400/api/inbox/batches";
 const URL_RESEARCH = "http://127.0.0.1:48400/api/inbox/research-reports";
 const TODAY = "2026-12-01";
-const ALL_SENDERS = "brain-harness、sharpen、brain-research、brain-capture";
+const ALL_SENDERS =
+  "brain-harness、sharpen、brain-research、brain-capture、vuln-watch";
 
 let dir: string;
 let logDir: string;

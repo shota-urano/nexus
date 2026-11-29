@@ -24,7 +24,10 @@ export const SENDER_INTERFACES = {
   "brain-research": ["IF-005"],
   // brain-harness の書き残しを書き足す処理。書き残しを読み、受け取りを返す（CR-031）。
   // メモの続きの候補と想起を送り、言い直しを読む（IF-014。CR-032）。
-  "brain-capture": ["IF-013", "IF-014"],
+  // 失敗の知らせを送る（IF-015。CR-033。Q-123 の AI の案）。
+  "brain-capture": ["IF-013", "IF-014", "IF-015"],
+  // 脆弱性の知らせと、自身の取得の失敗を送る（IF-015。CR-033）。
+  "vuln-watch": ["IF-015"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Sender = keyof typeof SENDER_INTERFACES;

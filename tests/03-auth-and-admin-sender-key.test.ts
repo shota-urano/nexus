@@ -62,7 +62,8 @@ describe("TC100 sender-key issue の配信元の名前が値に無い（FN-024 �
     expect(err).toEqual([
       formatMessage("MSG-044", {
         配信元: "cerebellum",
-        配信元の一覧: "brain-harness、sharpen、brain-research、brain-capture",
+        配信元の一覧:
+          "brain-harness、sharpen、brain-research、brain-capture、vuln-watch",
       }),
     ]);
     expect(out).toEqual([]);
@@ -75,7 +76,8 @@ describe("TC100 sender-key issue の配信元の名前が値に無い（FN-024 �
     expect(err).toEqual([
       formatMessage("MSG-044", {
         配信元: "cerebellum",
-        配信元の一覧: "brain-harness、sharpen、brain-research、brain-capture",
+        配信元の一覧:
+          "brain-harness、sharpen、brain-research、brain-capture、vuln-watch",
       }),
     ]);
   });
@@ -236,7 +238,8 @@ describe("管理のコマンドのプロセスの入口（src/cli/main.ts）", (
     expect(result.stderr).toEqual([
       formatMessage("MSG-044", {
         配信元: "cerebellum",
-        配信元の一覧: "brain-harness、sharpen、brain-research、brain-capture",
+        配信元の一覧:
+          "brain-harness、sharpen、brain-research、brain-capture、vuln-watch",
       }),
     ]);
     expect(result.stdout).toEqual([]);

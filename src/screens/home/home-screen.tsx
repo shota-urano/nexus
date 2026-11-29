@@ -27,6 +27,8 @@ import { HOME_MESSAGES } from "./messages";
 // - A05 中心の AI の印か「AI に質問」を押すと、対象の無い AI チャット（SCR-006）を開く。
 // - O12 言い直しを待っているメモの続きがあれば、「AI に質問」の上に「メモの続き」の数を出す（CR-032。
 //   Q-117 の答え）。A06 押すと、一番古い言い直し待ちの `/memo` を残した会話を AI チャットで開く。
+// - O13 読んでいない要対応（alert）の知らせがあれば、ヘッダーの下に「要対応の知らせ n件」の行を出す（CR-033。
+//   案の Q-A1 の答え）。A07 押すと知らせの一覧 `/notices`（SCR-017）へ移る。
 // - 0件のものは0か空にする（RD-03 R21）。
 // - 401（MSG-020）のときは何も出さない。全面の知らせは M01 の枠が出す。
 // - 動きを減らす設定（NFR-008）のときは、HUD の回転とカードの移動を動かさずに切り替える。
@@ -280,6 +282,7 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
   }
 
   const memoFollowupCount = home?.memoFollowupCount ?? 0;
+  const noticeAlertCount = home?.noticeAlertCount ?? 0;
 
   // A03 選んだ機能の画面へ移る。光 → カードの移動 → 広がる、の順に動かしてから移る。
   // 動きを減らす設定のときは、道（Link）のとおりにすぐ移る。
@@ -348,6 +351,26 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
             </span>
           </div>
         </header>
+
+        {noticeAlertCount > 0 && (
+          // O13 要対応の知らせ（CR-033。案の Q-A1 の答え）。押すと知らせの一覧（SCR-017）へ移る（A07）。
+          <Link
+            href="/notices"
+            className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-[14px] border border-[#ff9a6b] bg-[#2a1c18] px-4 py-2 text-sm"
+          >
+            <span>
+              <b className="text-[#ff9a6b]">
+                要対応の知らせ {noticeAlertCount}件
+              </b>
+              <span className="ml-2 text-xs text-[#aab0c1]">
+                読んでいません
+              </span>
+            </span>
+            <span aria-hidden="true" className="text-[#ff9a6b]">
+              →
+            </span>
+          </Link>
+        )}
 
         <section
           aria-label="機能の選択"

@@ -1,3 +1,4 @@
+import { createNotices, type Notices } from "../../../server/notices";
 import { type OpenedAiJobs, openAiJobs } from "../../../server/ai-jobs";
 import { createDeviceKeyVerifier } from "../../../server/auth/device-key";
 import { createDevices, type Devices } from "../../../server/auth/devices";
@@ -78,6 +79,7 @@ export interface WebContext {
   captures: Captures;
   // メモの続き（DD-01 M38。FN-045〜FN-048。CR-032）。
   memoFollowups: MemoFollowups;
+  notices: Notices;
   clock: Clock;
 }
 
@@ -123,6 +125,7 @@ export function createWebContext(
     const essence = createEssenceLearning({ db, clock });
     const captures = createCaptures({ db, clock });
     const memoFollowups = createMemoFollowups({ db, clock });
+    const notices = createNotices({ db, clock });
     return {
       logger,
       devices,
@@ -141,6 +144,7 @@ export function createWebContext(
       essence,
       captures,
       memoFollowups,
+      notices,
       clock,
     };
   } catch (error) {
