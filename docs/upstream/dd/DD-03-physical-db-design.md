@@ -17,7 +17,7 @@ updated: 2026-11-29
 - 1.2: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、`research_report` の方法の件数の検査制約を外して `steps_json` と `step_changes_md` を足し、ENT-006 の確かめた方法の `research_approach_seen` を足した。マイグレーション `0003-research-roadmap.sql` を足した（Q-098〜Q-101 の答え）。
 - 1.3: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、`essence_set`（ENT-016。4コマの画像の列を含む）と `essence_answer`（ENT-017。返った採点の列を含む）と索引 `content_essence_date_uq` を足した。マイグレーション `0004-essence.sql` を足した。
 - 1.4: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、`capture`（ENT-023）と索引 `capture_pending_ix` を足し、`sender_key` の検査制約に brain-capture を足した。マイグレーション `0005-capture.sql` を足した。
-- 1.5: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、`memo_followup`（ENT-024）と索引 `memo_followup_state_ix` を足した。マイグレーション `0006-memo-followup.sql` を足した（既存の `/memo` の書き残しに候補待ちの行を作る）。
+- 1.5: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、`memo_followup`（ENT-024）と索引 `memo_followup_state_ix` を足した。マイグレーション `0006-memo-followup.sql` を足した（既存の `/memo` の書き残しに候補待ちの行を作る）。`capture` に `conversation_id`（残した会話）と索引 `capture_conversation_ix` を足した（会話の中に出すため。Q-117 の答え、Q-113 の答えの変更）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -136,6 +136,7 @@ updated: 2026-11-29
 | `content_copy_json` | 内容の写し | TEXT | 可 | なし | 空でなければ JSON の検査。検査制約 `content_id` と両方空か両方空でない |
 | `created_at` | 書いた日時 | TEXT | 不可 | なし | 日時の検査 |
 | `taken_at` | 渡した日時 | TEXT | 可 | なし | 日時の検査 |
+| `conversation_id` | 残した会話（CR-032） | INTEGER | 可 | なし | 外部キー `conversation`。削除と更新は拒否する。CR-032 の前に残した行は空 |
 
 #### `memo_followup`（ENT-024。CR-032）
 
@@ -362,6 +363,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `content_english_date_uq` | `content` | `kind`、`target_date`（`kind` が `english` の行だけの部分の索引） | 一意 | BD-07 ENT-001 の一意（英語は種類と対象日で1つ）。FN-007 の置き換え |
 | `content_essence_date_uq` | `content` | `kind`、`target_date`（`kind` が `essence` の行だけの部分の索引） | 一意 | BD-07 ENT-001 の一意（本質は種類と対象日で1つ）。FN-007 の置き換え、FN-013、FN-029、FN-030 の日付で引く（CR-026） |
 | `capture_pending_ix` | `capture` | `capture_id`（`taken_at` が空の行だけの部分の索引） | - | FN-044 のまだ渡していない書き残しを古い順に読む（CR-031） |
+| `capture_conversation_ix` | `capture` | `conversation_id`（空でない行だけの部分の索引） | - | FN-045 の会話の書き残しを読む（CR-032） |
 | `memo_followup_state_ix` | `memo_followup` | `state`、`restatement_taken_at` | - | FN-048 のまだ渡していない言い直し、FN-020 の言い直し待ちの数（CR-032） |
 | `content_kind_date_ix` | `content` | `kind`、`target_date` | - | FN-002（7日前までの記事）、FN-003（日付の図）、FN-008（教材の一覧） |
 | `content_received_ix` | `content` | `received_at` | - | FN-017、FN-018 の新しい順の並び、FN-020 |
@@ -442,7 +444,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0003-research-roadmap.sql` の中身（CR-024） | 1行目に `-- nexus:foreign-keys-off` と書く。(1) `research_report` を、`approaches_json` の件数の検査制約を外し、`steps_json` と `step_changes_md`（どちらも空を許す）を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える。索引 `research_report_week_uq` も作り直す）。写した行の `steps_json` と `step_changes_md` は空にする。(2) `research_approach_seen` を作る。件数は `research_report` が数十件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
 | `0004-essence.sql` の中身（CR-026） | `essence_set`、`essence_answer` と、3章の索引 `content_essence_date_uq` を作る。既存の表は変えないので、外部キーの検査は止めない |
 | `0005-capture.sql` の中身（CR-031） | (1) `sender_key` を、`sender` の検査制約に `brain-capture` を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える）。`sender_key` を参照する表は無いので、外部キーの検査は止めない。(2) `capture` と、3章の索引 `capture_pending_ix` を作る |
-| `0006-memo-followup.sql` の中身（CR-032） | `memo_followup` と、3章の索引 `memo_followup_state_ix` を作り、今ある `capture` の `kind` が `memo` の行ごとに候補待ちの行を作る。既存の表は変えないので、外部キーの検査は止めない。件数は数件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
+| `0006-memo-followup.sql` の中身（CR-032） | `capture` に `conversation_id`（空を許し、既定値は空）を `ALTER TABLE … ADD COLUMN` で足し、3章の索引 `capture_conversation_ix` を作る。`memo_followup` と、3章の索引 `memo_followup_state_ix` を作り、今ある `capture` の `kind` が `memo` の行ごとに候補待ちの行を作る。既存の表は変えないので、外部キーの検査は止めない。件数は数件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
 | 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応

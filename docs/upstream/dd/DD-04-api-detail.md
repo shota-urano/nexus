@@ -22,7 +22,7 @@ updated: 2026-11-29
 - 1.6: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、`markApproachSeen` を足した。`postResearchReport` の求め（`ResearchReportPayload`、`ApproachPayload`）に任意の `steps`、`stepChangesMd`、`no`、`step` を足し、方法の件数の上限を外す。`getResearchReport` の応答（`ResearchReportDetail`、`Approach`）に `steps`、`stepChangesMd`、`no`、`step`、`seen` を足す。`openapi.yaml` は CR-021 の決まりどおり、実装単位（仕様書 05、14）で直す。
 - 1.7: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、本質の operation（`listEssenceSets`、`getEssenceSet`、`putEssenceAnswer`、`getEssenceImage`、`putEssenceImage`、`putEssenceGrading`）を足し、`postEnglishSet`、`getEnglishSetForSender`、`getEnglishResult` に `lane=liberal`（本質）を、`getHome` に `essence` と MSG-052 を足した（`openapi.yaml`）。
 - 1.8: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、書き残しの operation（`postCapture`、`listCapturesForSender`、`markCapturesTaken`）を足した（`openapi.yaml`）。`postQuestion` は3つのコマンドで始まる文を 400 で断る。
-- 1.9: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、メモの続きの operation（`listMemoFollowups`、`putMemoRestatement`、`putMemoCandidates`、`putMemoRecall`、`listMemoRestatements`、`markMemoRestatementsTaken`）と、エラーの `code` の `state_conflict` を足した（`openapi.yaml`）。`getHome` に `memoFollowupCount` を足した。
+- 1.9: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、メモの続きの operation（`listConversationCaptures`、`putMemoRestatement`、`putMemoCandidates`、`putMemoRecall`、`listMemoRestatements`、`markMemoRestatementsTaken`）と、エラーの `code` の `state_conflict` を足した（`openapi.yaml`）。`getHome` に `memoFollowupCount` を足した。初めは Inbox の先頭に出す AI の案で書いたが、本人回答（2026-11-29）で AI チャットの中（`/memo` を送った会話）に変えた（Q-117 の答え）。一覧は `listConversationCaptures`（会話の書き残しとメモの続き）にし、`postCapture` に `conversationId` を、`getHome` に `memoFollowupConversationId` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -72,7 +72,7 @@ updated: 2026-11-29
 | `postCapture` | POST `/api/app/captures` | 端末に公開（CR-031） | Create（書き残しを1件作る。AI に渡さない） | E01、E03、E04、E05、E07、E08、E16 |
 | `listCapturesForSender` | GET `/api/captures` | 配信元に公開（CR-031。使う連携 IF-013） | List（まだ渡していないものを古い順に100件まで。続きは受け取りを返した後に読む） | E03、E08、E16 |
 | `markCapturesTaken` | POST `/api/captures/taken` | 配信元に公開（CR-031。使う連携 IF-013） | 独自（渡した日時を一度だけ入れる。何度送っても同じ） | E01、E02、E03、E08、E16 |
-| `listMemoFollowups` | GET `/api/app/memo-followups` | 端末に公開（CR-032） | List（完了していないものと、完了して7日以内のものを50件まで。続きは持たない。Q-117 の AI の案） | E03、E08、E16 |
+| `listConversationCaptures` | GET `/api/app/conversations/{conversationId}/captures` | 端末に公開（CR-032） | List（会話の書き残しとメモの続きを書いた順に200件まで。続きは持たない。Q-117 の答え） | E03、E05、E08、E16 |
 | `putMemoRestatement` | PUT `/api/app/memo-followups/{captureId}/restatement` | 端末に公開（CR-032） | Update（言い直しか今回は概念なしを置き換える。受け取られた後は 409） | E01、E03、E04、E05、E06、E08、E16 |
 | `putMemoCandidates` | PUT `/api/captures/{captureId}/candidates` | 配信元に公開（CR-032。使う連携 IF-014） | Update（候補を置き換える） | E01、E02、E03、E05、E06、E08、E16 |
 | `putMemoRecall` | PUT `/api/captures/{captureId}/recall` | 配信元に公開（CR-032。使う連携 IF-014） | Update（想起と下書きを入れて完了にする） | E01、E02、E03、E05、E06、E08、E16 |
@@ -156,7 +156,7 @@ updated: 2026-11-29
 | 400 | `bad_request` | 入力の形が定義ファイルと違う | `putEnglishAnswer` で ○△× の無い問題か、セットに無い問題番号があるときは MSG-005。ほかは MSG-019（画面が形を守るので、ふだんは起きない） | E01、E07 |
 | 401 | `unauthorized` | 3.1 の鍵が通らない | MSG-020（端末）。配信元には MSG-032 | E03 |
 | 403 | `forbidden_origin` | 3.1 のオリジンが違う | MSG-019 | E04 |
-| 404 | `not_found` | 指した内容、会話、発言が無い | `getResearchReport` と `markApproachSeen`（週報か、その番号の方法が無い。CR-024）は MSG-048（CR-020）。`getArticle` は MSG-002。`getEnglishSet`、`getConversation` は MSG-019。`createConversation` は 404 を返さず、対象の無い会話を作って MSG-011 を返す（BD-02 FN-014） | E05 |
+| 404 | `not_found` | 指した内容、会話、発言が無い | `getResearchReport` と `markApproachSeen`（週報か、その番号の方法が無い。CR-024）は MSG-048（CR-020）。`getArticle` は MSG-002。`getEnglishSet`、`getConversation` は MSG-019。`listConversationCaptures` と `postCapture`（会話が無い。CR-032）も MSG-019。`createConversation` は 404 を返さず、対象の無い会話を作って MSG-011 を返す（BD-02 FN-014） | E05 |
 | 409 | `reply_in_progress` | 3.2 の `postQuestion` | 画面は質問の文を入力の欄に残し、作成中の応答を見せる | E06 |
 | 409 | `state_conflict` | メモの続きの段が違う（CR-032） | `putMemoRestatement` は MSG-057。配信元の `putMemoCandidates`、`putMemoRecall` は MSG-058 | E06 |
 | 413 | `payload_too_large` | 配信元の送った全体が上限を超えた（BD-06 3.2） | MSG-034（配信元） | E02 |
@@ -274,8 +274,8 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `postCapture` | FN-043、SCR-006-A09 | 本人 | ENT-001、ENT-023 |
 | `listCapturesForSender` | IF-013、FN-044 | 配信元 brain-capture | ENT-013、ENT-023 |
 | `markCapturesTaken` | IF-013、FN-044 | 配信元 brain-capture | ENT-013、ENT-023 |
-| `listMemoFollowups` | FN-045、SCR-007-A04 | 本人 | ENT-023、ENT-024 |
-| `putMemoRestatement` | FN-046、SCR-007-A05、SCR-007-A06 | 本人 | ENT-024 |
+| `listConversationCaptures` | FN-045、SCR-006-A10 | 本人 | ENT-007、ENT-023、ENT-024 |
+| `putMemoRestatement` | FN-046、SCR-006-A11、SCR-006-A12 | 本人 | ENT-024 |
 | `putMemoCandidates` | IF-014、FN-047 | 配信元 brain-capture | ENT-013、ENT-024 |
 | `putMemoRecall` | IF-014、FN-047 | 配信元 brain-capture | ENT-013、ENT-024 |
 | `listMemoRestatements` | IF-014、FN-048 | 配信元 brain-capture | ENT-013、ENT-023、ENT-024 |

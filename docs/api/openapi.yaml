@@ -422,6 +422,27 @@ paths:
         '401': { $ref: '#/components/responses/DeviceUnauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/app/conversations/{conversationId}/captures:
+    get:
+      operationId: listConversationCaptures
+      tags: [app]
+      summary: 会話に残した書き残しと、/memo のメモの続き。AI に渡す文脈には入れない（FN-045。CR-032）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      responses:
+        '200':
+          description: 書いた順に200件まで
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/ConversationCapture' } }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
   /api/app/conversations/{conversationId}/questions:
     post:
       operationId: postQuestion
@@ -830,24 +851,6 @@ paths:
         '401': { $ref: '#/components/responses/SenderUnauthorized' }
         '413': { $ref: '#/components/responses/SenderTooLarge' }
         '500': { $ref: '#/components/responses/SenderInternal' }
-  /api/app/memo-followups:
-    get:
-      operationId: listMemoFollowups
-      tags: [app]
-      summary: メモの続き（完了していないものと、完了して7日以内のもの）（FN-045。CR-032）
-      security: [{ deviceKey: [] }]
-      responses:
-        '200':
-          description: 書いた日時の新しい順に50件まで
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MemoFollowup' } }
-        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
-        '500': { $ref: '#/components/responses/Internal' }
   /api/app/memo-followups/{captureId}/restatement:
     put:
       operationId: putMemoRestatement
@@ -1250,9 +1253,10 @@ components:
         nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
     Home:
       type: object
-      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount]
+      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId]
       properties:
-        memoFollowupCount: { type: integer, minimum: 0, description: 言い直し待ちのメモの続きの数（Inbox のカード。CR-032） }
+        memoFollowupCount: { type: integer, minimum: 0, description: 言い直し待ちのメモの続きの数（ホームの「メモの続き」。CR-032） }
+        memoFollowupConversationId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: ホームの「メモの続き」を押すと開く会話。一番古い言い直し待ちの /memo を残した会話。無ければ null（CR-032） }
         essence:
           description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
           oneOf:
@@ -1760,6 +1764,7 @@ components:
         kind: { $ref: '#/components/schemas/CaptureKind' }
         text: { type: string, minLength: 1, maxLength: 4000, description: コマンドの後の本人の文 }
         target: { $ref: '#/components/schemas/QuestionTarget' }
+        conversationId: { $ref: '#/components/schemas/Id', description: 残した会話。会話の中に出すための記録で、AI に渡す文脈には入れない（CR-032）。無い会話なら 404 }
     Capture:
       type: object
       required: [captureId, kind, text, createdAt, contentTitle]
@@ -1799,6 +1804,17 @@ components:
         text: { type: string, minLength: 1, maxLength: 500 }
         connection: { type: string, maxLength: 500 }
         source: { type: string, maxLength: 500 }
+    ConversationCapture:
+      type: object
+      required: [captureId, kind, text, createdAt, contentTitle, followup]
+      description: 会話の中の書き残し（CR-032）。/memo には followup が付く
+      properties:
+        captureId: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/CaptureKind' }
+        text: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        contentTitle: { oneOf: [{ type: string }, { type: 'null' }] }
+        followup: { oneOf: [{ $ref: '#/components/schemas/MemoFollowup' }, { type: 'null' }] }
     MemoFollowup:
       type: object
       required: [captureId, memoText, contentTitle, createdAt, state, candidates, restatement, noConcept, restatementTaken, recalls, draftMd, completedAt]

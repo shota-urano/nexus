@@ -19,7 +19,7 @@ updated: 2026-11-29
 - 1.4: X-04 CR-024（2026-11-28 RD-01 SH01 が承認）で、FN-025 に段の欄の確かめと残す列を足して方法の数の上限を外し、FN-027 に段と確かめた印（`markApproachSeen`）を、C10 と P07 に段の欄を足した（Q-098〜Q-101、Q-103 の答え）。
 - 1.5: X-04 CR-026（2026-11-29 RD-01 SH01 が承認）で、FN-029〜FN-033（本質）の処理を足した。FN-007 に `lane` が `liberal` の本質のセット（M36）を、FN-013 に本質のセットと答えを、FN-020 に Essence のカードと、sharpen の未着を今日の内容で決める形（MSG-016、MSG-052）を、P07 に本質の渡す内容を足した。画面の名前は、2026-11-29 に本人が画面を見て「本質」から「Essence」に変えた（ほかの機能の名前にそろえる。中のコードの名前 essence はそのまま）。
 - 1.6: X-04 CR-031（2026-11-29 RD-01 SH01 が承認）で、FN-043（書き残しを受ける）と FN-044（書き残しを渡す）の処理を足し、FN-015 の質問の受け付けで3つのコマンドで始まる文を断ることを足した。
-- 1.7: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、FN-045〜FN-048（メモの続き）の処理と状態の実装を足し、FN-043 に `/memo` のときメモの続きを作ること、FN-020 に言い直し待ちの数、FN-022 に投稿の下書きを消すことを足した（Q-117〜Q-121 の AI の案）。
+- 1.7: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、FN-045〜FN-048（メモの続き）の処理と状態の実装を足し、FN-043 に `/memo` のときメモの続きを作ること、FN-020 に言い直し待ちの数、FN-022 に投稿の下書きを消すことを足した（Q-117〜Q-121 の AI の案）。初めは Inbox の先頭に出す AI の案で書いたが、本人回答（2026-11-29）で AI チャットの中（`/memo` を送った会話）に変えた（Q-117 の答え）。FN-043 は書き残しに出している会話を残し、FN-045 は会話の書き残しを読む形に、FN-020 は押すと開く会話を返す形にした。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
 
@@ -62,8 +62,8 @@ updated: 2026-11-29
 | FN-033 本質の完了（CR-026） | 書く | DD-01 M11（`putEssenceAnswer`） |
 | FN-043 書き残しを受ける（CR-031） | 書く | DD-01 M11（`postCapture`）と M06 |
 | FN-044 書き残しを渡す（IF-013。CR-031） | 書く | DD-01 M11（`listCapturesForSender`、`markCapturesTaken`） |
-| FN-045 メモの続きの表示（CR-032） | 書く | DD-01 M11（`listMemoFollowups`）と M05 |
-| FN-046 言い直し（CR-032） | 書く | DD-01 M11（`putMemoRestatement`）と M05 |
+| FN-045 メモの続きの表示（CR-032） | 書く | DD-01 M11（`listConversationCaptures`）と M06 |
+| FN-046 言い直し（CR-032） | 書く | DD-01 M11（`putMemoRestatement`）と M06 |
 | FN-047 候補と想起の受信（IF-014。CR-032） | 書く | DD-01 M11（`putMemoCandidates`、`putMemoRecall`） |
 | FN-048 言い直しの提供（IF-014。CR-032） | 書く | DD-01 M11（`listMemoRestatements`、`markMemoRestatementsTaken`） |
 | IF-001、IF-002、IF-003、IF-005、IF-006、IF-013、IF-014 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048 の節に書く | DD-01 M11 |
@@ -374,7 +374,7 @@ sequenceDiagram
 5. `ai.hasFailure`: `ai_run` の `state` failed で `finished_at` が今から24時間以内の行のうち、同じ求め（同じ `reply_message_id`、または同じ `relate_delivery_id`）の後の実行（`attempt` 2）が done のものを除いて、1件以上あるか（Q-078 の答え。BD-02 FN-020）。summarize の失敗も数える（目的は問わない）。
 6. `picks`: `kind` news で `target_date` が今日の記事を、`is_active` 1 の `article_relation` の数（どちらの向きも数える）の多い順、同じ数なら `received_at` の古い順に 3 件（RD-03 R21、Q-037 の答え）。
    `research.unreadCount`: `kind` research の `content` のうち、`content_state` が無いか `is_read` が 0 の数（BD-02 FN-020。CR-020）。週報は未着を出さない（RD-03 R21）。
-   `memoFollowupCount`: `memo_followup` の `state` が awaiting_restatement の数。画面は Inbox のカードに 0 より多いときだけ「メモの続き {件数}」を出す（CR-032。Q-117 の AI の案）。
+   `memoFollowupCount`: `memo_followup` の `state` が awaiting_restatement の数。`memoFollowupConversationId`: 言い直し待ちのうち `capture_id` が一番小さく、`capture.conversation_id` が空でない行の会話。無ければ null。画面は数が 0 より多いときだけ「AI に質問」の上に「メモの続き {件数}件」を出し、押すとその会話を AI チャットで開く（CR-032。Q-117 の答え）。
    `essence`: `kind` essence の `content` のうち `target_date` が一番新しい行の内容ID と単元の名前。`isCompleted` は `essence_answer` があるか、`isGraded` はその `graded_at` が空でないか。無ければ null（CR-026）。
 7. `notices`: 日本時間の今が 7:00 以後で、`delivery` に今日の `target_date` で `result` accepted の行が brain-harness に無ければ MSG-015。sharpen は英語と本質を同じ配信元で送るので、`content` に今日の `target_date` の `kind` english が無ければ MSG-016、`kind` essence が無ければ MSG-052（CR-026）。`ai.hasFailure` が真なら MSG-017（BD-11 M01、M02）。
 8. 読めなければ 500。画面は HUD とカードを出し、数の場所に MSG-019 を出す。
@@ -542,9 +542,9 @@ sequenceDiagram
 ### FN-043 書き残しを受ける（CR-031）
 
 1. 画面（M06）は「送る」を押したとき、欄の文を M10 の決まり（先頭の空白の後が `/memo`、`/try`、`/neta` で、その後が空白か終わり）で読む。コマンドなら質問（`postQuestion`）として送らない。コマンドの後の文（前後の空白を除く）が空なら、送らずに MSG-055 を出す。`/memo` で出している会話に対象が無ければ、送らずに MSG-054 を出す。
-2. 画面は `postCapture` に、種類、コマンドの後の文、出している会話の対象（あれば）を送る。
+2. 画面は `postCapture` に、種類、コマンドの後の文、出している会話の対象（あれば）と、出している会話（CR-032）を送る。
 3. M11 は 3章 P01 で端末の鍵とオリジンを確かめ、本文を `openapi.yaml` の `PostCaptureBody` で確かめる（文は空白だけでなく 4,000 文字まで）。外れたら 400 と MSG-019。
-4. M37 は、`memo` で対象が無ければ 400 と MSG-054。1つの書き込みのトランザクションで、対象があれば `content` と `article`（ニュースなら元の記事の URL）を読み、M14 から対象の種類の渡す内容の組み立て（3章 P07 手順 3）で内容の写しを作り（20,000 文字で切る）、選んだ語句と文は対象の値を使う。対象の内容が無ければ 404 と MSG-019。`capture` に1行を作る（`created_at` は今、`taken_at` は空）。`memo` のときは、同じトランザクションで `memo_followup` に1行を候補待ち（awaiting_candidates）で作る（CR-032）。`conversation`、`message`、`ai_run` は読み書きしない。
+4. M37 は、`memo` で対象が無ければ 400 と MSG-054。1つの書き込みのトランザクションで、対象があれば `content` と `article`（ニュースなら元の記事の URL）を読み、M14 から対象の種類の渡す内容の組み立て（3章 P07 手順 3）で内容の写しを作り（20,000 文字で切る）、選んだ語句と文は対象の値を使う。対象の内容が無ければ 404 と MSG-019。会話が送られていれば `conversation` を読み、無ければ 404 と MSG-019（CR-032）。`capture` に1行を作る（`created_at` は今、`taken_at` は空、`conversation_id` は送られた会話）。`memo` のときは、同じトランザクションで `memo_followup` に1行を候補待ち（awaiting_candidates）で作る（CR-032）。`conversation`、`message`、`ai_run` は読み書きしない。
 5. M11 は 201 で書き残し（番号、種類、文、書いた日時、内容の見出し）を返す。失敗は 500 と MSG-056。画面は会話の中に「残した」の行を出し、欄を空にする。失敗したら MSG-056 を出し、文を欄に残す。
 6. 質問の受け付け（`postQuestion`。FN-015 手順 2）は、本文の `text` が手順 1 の決まりでコマンドなら、400 と MSG-019 で断り、発言も AI の実行も作らない（画面の誤りで届いたときも AI に渡さない。NFR-016）。
 
@@ -558,9 +558,10 @@ sequenceDiagram
 ### FN-045 メモの続きの表示（CR-032）
 
 1. M11 は 3章 P01 で端末の鍵を確かめる。
-2. M38 は `memo_followup` を `capture` と結び、`state` が done でない行と、`completed_at` が今の7日前より後の行を、`capture_id` の大きい順に50件まで読む（Q-117 の AI の案）。内容の見出しは `capture.content_copy_json` の `title`。
-3. M11 は `openapi.yaml` の `MemoFollowup` の並びで返す。読めなければ 500。画面（M05）は Inbox の先頭に「メモの続き」の節を出し、1件も無ければ節を出さない。読めなければ節の場所に MSG-019 を出す。
-4. 画面は状態ごとに出し分ける。候補待ちは待っていることだけ（Q-121 の AI の案）。言い直し待ちは一言、開いていた内容、候補（「AI。概念にはなりません」と書く）、言い直しの欄、「残す」「今回は概念なし」。想起・下書き待ちは言い直しと、受け取られる前なら「打ち直す」（Q-120 の AI の案）。完了は言い直し、想起（最大3件）、投稿の下書きと「コピー」。NEXUS は投稿しない。
+2. `listConversationCaptures`: M38 は1つの読むトランザクションで `conversation` を読み、無ければ 404 と MSG-019。`capture` の `conversation_id` がその会話の行を、`memo_followup` と外部結合して `capture_id` の小さい順に200件まで読む（Q-117 の答え）。内容の見出しは `capture.content_copy_json` の `title`。
+3. M11 は `openapi.yaml` の `ConversationCapture` の並びで返す（`/memo` には `followup` が付く）。読めなければ 500。画面（M06）は会話の発言（`getConversation`）と書いた日時の順に並べ、`/memo` の「残した」の行の下にメモの続きを出す。書き残しを読めなければ、会話の発言だけを出す。書き残しは会話の発言にしないので、AI に渡す直近の会話（3章 P07）には入らない（NFR-016）。
+4. 画面は、候補待ちか想起・下書き待ちのメモの続きがあるあいだ、20秒ごとに読み直す（届いた候補と想起を、開き直さずに出す）。言い直し待ちと完了だけになったら読み直さない。面を閉じると止める。
+5. 画面は状態ごとに出し分ける。候補待ちは待っていることだけ（Q-121 の AI の案）。言い直し待ちは一言、開いていた内容、候補（「AI。概念にはなりません」と書く）、言い直しの欄、「残す」「今回は概念なし」。想起・下書き待ちは言い直しと、受け取られる前なら「打ち直す」（Q-120 の AI の案）。完了は言い直し、想起（最大3件）、投稿の下書きと「コピー」。NEXUS は投稿しない。
 
 ### FN-046 言い直し（CR-032）
 
@@ -744,8 +745,8 @@ sequenceDiagram
 | FN-043 | BD-02 FN-043 | DD-01 M11、M06 | `capture`、`content`、`article` と種類ごとの中身（写しの組み立て）、`device` | 書く |
 | FN-044 | BD-02 FN-044、BD-06 IF-013 | DD-01 M11 | `capture`、`sender_key` | 書く |
 | IF-013 | BD-06 IF-013 | DD-01 M11 | FN-044 と同じ | FN-044 に書いた |
-| FN-045 | BD-02 FN-045 | DD-01 M11、DD-01 M05、DD-01 M38 | `memo_followup`、`capture`、`device` | 書く |
-| FN-046 | BD-02 FN-046 | DD-01 M11、DD-01 M05、DD-01 M38 | `memo_followup`、`device` | 書く |
+| FN-045 | BD-02 FN-045 | DD-01 M11、DD-01 M06、DD-01 M38 | `memo_followup`、`capture`、`conversation`、`device` | 書く |
+| FN-046 | BD-02 FN-046 | DD-01 M11、DD-01 M06、DD-01 M38 | `memo_followup`、`device` | 書く |
 | FN-047 | BD-02 FN-047、BD-06 IF-014 | DD-01 M11、DD-01 M38 | `memo_followup`、`sender_key` | 書く |
 | FN-048 | BD-02 FN-048、BD-06 IF-014 | DD-01 M11、DD-01 M38 | `memo_followup`、`capture`、`sender_key` | 書く |
 | IF-014 | BD-06 IF-014 | DD-01 M11 | FN-047、FN-048 と同じ | FN-047、FN-048 に書いた |
