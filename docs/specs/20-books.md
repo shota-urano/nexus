@@ -52,9 +52,9 @@ sharpen の側の作業（book-select を月に1回動かす仕組み、結果�
 
 ## 9. 実装単位
 
-- [ ] [Backend] マイグレーション `0009-books.sql`（`books_list`、`books_candidate`、索引）、M22 の読み書き、M43 の Books（受け取りと置き換え、月の一覧、中身、選択、sharpen に返す選択、未選択の数、AI に渡す内容）、配信元 sharpen に IF-017、IF-018、入口の5つの operation、`getHome` の `books`、Inbox と新着・未読の数から種類 books を外すこと、検索の本文を作り、`docs/api/openapi.yaml` に足す（FN-057〜FN-059、FN-017、FN-018、FN-020、DD-01 M10・M11・M12・M14・M17・M19・M22・M43、DD-02、DD-03、DD-04、BD-06 IF-017・IF-018、CR-036、Q-135、Q-136、Q-140）
+- [x] [Backend] マイグレーション `0009-books.sql`（`books_list`、`books_candidate`、索引）、M22 の読み書き、M43 の Books（受け取りと置き換え、月の一覧、中身、選択、sharpen に返す選択、未選択の数、AI に渡す内容）、配信元 sharpen に IF-017、IF-018、入口の5つの operation、`getHome` の `books`、Inbox と新着・未読の数から種類 books を外すこと、検索の本文を作り、`docs/api/openapi.yaml` に足す（FN-057〜FN-059、FN-017、FN-018、FN-020、DD-01 M10・M11・M12・M14・M17・M19・M22・M43、DD-02、DD-03、DD-04、BD-06 IF-017・IF-018、CR-036、Q-135、Q-136、Q-140）
   - 受け入れ基準: DD-10 TC193、TC194、TC195、TC196、TC197、TC102 が通る
-- [ ] [Frontend] Books の画面（M44。`/books`。月の選択、テーマのまとまりごとの候補と理由、選択の3つのボタン、AI に質問）、ホームの「Books {月}月 未定 {n}件」の行、一覧の行の種類 Books を作る（FN-058、FN-020、DD-01 M01・M02・M05・M44、BD-03 SCR-019、SCR-001、Q-137、Q-138、Q-139、CR-036）
+- [x] [Frontend] Books の画面（M44。`/books`。月の選択、テーマのまとまりごとの候補と理由、選択の3つのボタン、AI に質問）、ホームの「Books {月}月 未定 {n}件」の行、一覧の行の種類 Books を作る（FN-058、FN-020、DD-01 M01・M02・M05・M44、BD-03 SCR-019、SCR-001、Q-137、Q-138、Q-139、CR-036）
   - 受け入れ基準: DD-10 TC198、TC199 が通る; 幅 390 ピクセルと iPad の幅（1180 ピクセル）で撮った画面を本人が見て確かめる
 - [ ] [人間] sharpen の book-select を月に1回動かして IF-017 で送り、IF-018 で選択を読んで書棚に反映する処理を sharpen に作り、本番で Books を確かめる（IF-017、IF-018、BD-11、CR-036）
   - 受け入れ基準: RD-15 AC51、AC52 を本番で確かめる
