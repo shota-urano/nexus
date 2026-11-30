@@ -14,6 +14,7 @@ import {
   insertQueuedAnswerRun,
   insertQueuedRelateRun,
   insertQueuedSummarizeRun,
+  insertQueuedThinkingRun,
   isRunStopRequested,
   listRunningRuns,
   markQueuedRunCancelled,
@@ -39,6 +40,8 @@ export interface PickedRun {
   relateDeliveryId: number | null;
   replyMessageId: number | null;
   summaryConversationId: number | null;
+  // 思考トレの日付（目的が adversary か judge のとき。CR-038）。
+  thinkingDate: string | null;
 }
 
 export interface AiQueue {
@@ -61,6 +64,7 @@ function toPicked(row: AiRunRow): PickedRun {
     relateDeliveryId: row.relateDeliveryId,
     replyMessageId: row.replyMessageId,
     summaryConversationId: row.summaryConversationId,
+    thinkingDate: row.thinkingDate,
   };
 }
 
@@ -217,4 +221,22 @@ export function cancelRunningRun(
 // 求めを出せたかを返す。
 export function requestStop(db: Database, aiRunId: number): boolean {
   return requestRunStop(db, aiRunId) === 1;
+}
+
+// 思考トレの反論か評価を待ちに入れる（CR-038。DD-02 FN-061 手順 6、FN-062 手順 4・5）。
+// 呼んだ側のトランザクションの中で呼ぶ。作った実行ID を返す。
+export function enqueueThinking(
+  db: Database,
+  purpose: "adversary" | "judge",
+  thinkingDate: string,
+  attempt: number,
+  at: Date,
+): number {
+  return insertQueuedThinkingRun(
+    db,
+    purpose,
+    thinkingDate,
+    attempt,
+    formatDateTime(at),
+  );
 }

@@ -93,7 +93,9 @@ const SNAPSHOT_SQL = {
   delivery: "SELECT * FROM delivery ORDER BY delivery_id",
   sender_key: "SELECT * FROM sender_key ORDER BY sender",
   content: "SELECT * FROM content ORDER BY content_id",
-  ai_run: "SELECT * FROM ai_run ORDER BY ai_run_id",
+  // 0011（CR-038）で足した `thinking_date` は、0001 だけの DB に無いので比べない。
+  ai_run:
+    "SELECT ai_run_id, purpose, state, reply_message_id, summary_conversation_id, relate_delivery_id, attempt, created_at, started_at, finished_at, failure_reason, stop_requested, web_search_count, web_fetch_count, folder_read_count FROM ai_run ORDER BY ai_run_id",
 };
 function snapshot(db: Database): Record<string, unknown[]> {
   return Object.fromEntries(

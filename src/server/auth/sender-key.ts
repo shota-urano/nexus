@@ -31,6 +31,9 @@ export const SENDER_INTERFACES = {
     "IF-017",
     "IF-018",
     "IF-015",
+    // 思考トレのお題の受け取りと記録の提供（IF-019、IF-020。CR-038）。
+    "IF-019",
+    "IF-020",
   ],
   "brain-research": ["IF-005"],
   // brain-harness の書き残しを書き足す処理。書き残しを読み、受け取りを返す（CR-031）。

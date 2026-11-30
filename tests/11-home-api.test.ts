@@ -436,6 +436,7 @@ describe("ホームの表示 getHome（FN-020）", () => {
       noticeAlertCount: 0,
       vocabDueCount: 0,
       books: null,
+      thinking: { isRestDay: false, today: null, carryoverCount: 0 },
     });
   });
 

@@ -3,7 +3,9 @@ import type { Database } from "../db/connection";
 // ENT-009 AI の実行（DD-03 `ai_run`）の読み書き（DD-01 M22）。
 // 状態の遷移は全て、遷移の前の状態を条件にした更新で行う（DD-02 2章 状態の実装、DD-05 3章）。
 
-export type AiRunPurpose = "answer" | "relate" | "summarize";
+// adversary（反論）と judge（評価）は思考トレ（CR-038）。
+export type AiRunPurpose =
+  "answer" | "relate" | "summarize" | "adversary" | "judge";
 export type AiRunState = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export interface AiRunRow {
@@ -13,6 +15,8 @@ export interface AiRunRow {
   replyMessageId: number | null;
   summaryConversationId: number | null;
   relateDeliveryId: number | null;
+  // 思考トレの日付（目的が adversary か judge のとき。CR-038）。
+  thinkingDate: string | null;
   attempt: number;
   createdAt: string;
   startedAt: string | null;
@@ -21,7 +25,7 @@ export interface AiRunRow {
 }
 
 const COLUMNS =
-  "ai_run_id, purpose, state, reply_message_id, summary_conversation_id, relate_delivery_id, attempt, created_at, started_at, finished_at, failure_reason";
+  "ai_run_id, purpose, state, reply_message_id, summary_conversation_id, relate_delivery_id, thinking_date, attempt, created_at, started_at, finished_at, failure_reason";
 
 function toRow(row: Record<string, unknown>): AiRunRow {
   const nullableNumber = (value: unknown) =>
@@ -35,6 +39,7 @@ function toRow(row: Record<string, unknown>): AiRunRow {
     replyMessageId: nullableNumber(row.reply_message_id),
     summaryConversationId: nullableNumber(row.summary_conversation_id),
     relateDeliveryId: nullableNumber(row.relate_delivery_id),
+    thinkingDate: nullableString(row.thinking_date),
     attempt: Number(row.attempt),
     createdAt: String(row.created_at),
     startedAt: nullableString(row.started_at),
@@ -59,7 +64,7 @@ export function insertQueuedRelateRun(
 }
 
 // 次の待ちの実行を1つ選び、`state` が queued のときだけ running にする（DD-02 3章 P06 手順 2）。
-// 選ぶ順: 目的の順（answer、relate、summarize）、同じ目的なら `created_at` の古い順。
+// 選ぶ順: 目的の順（answer と思考トレの adversary・judge（本人が待っている。CR-038）、relate、summarize）、同じ目的なら `created_at` の古い順。
 // answer は、同じ会話の answer が running でないものだけを選ぶ。
 // 拾えなければ null。書き込みの権利を持つトランザクションの中で呼ぶ（M20）。
 export function claimNextQueuedRun(
@@ -84,7 +89,10 @@ export function claimNextQueuedRun(
              )
            )
          ORDER BY
-           CASE r.purpose WHEN 'answer' THEN 0 WHEN 'relate' THEN 1 ELSE 2 END,
+           CASE r.purpose
+             WHEN 'answer' THEN 0 WHEN 'adversary' THEN 0 WHEN 'judge' THEN 0
+             WHEN 'relate' THEN 1 ELSE 2
+           END,
            r.created_at,
            r.ai_run_id
          LIMIT 1
@@ -309,4 +317,36 @@ export function isRunStopRequested(db: Database, aiRunId: number): boolean {
     .prepare("SELECT stop_requested FROM ai_run WHERE ai_run_id = ?")
     .get(aiRunId);
   return row !== undefined && Number(row.stop_requested) === 1;
+}
+
+// 思考トレの反論か評価の実行を待ちに入れる（CR-038。DD-02 FN-061 手順 6、FN-062 手順 4・5）。作った実行ID を返す。
+export function insertQueuedThinkingRun(
+  db: Database,
+  purpose: "adversary" | "judge",
+  thinkingDate: string,
+  attempt: number,
+  createdAt: string,
+): number {
+  const result = db
+    .prepare(
+      "INSERT INTO ai_run (purpose, state, thinking_date, attempt, created_at) VALUES (?, 'queued', ?, ?, ?)",
+    )
+    .run(purpose, thinkingDate, attempt, createdAt);
+  return Number(result.lastInsertRowid);
+}
+
+// 思考トレの日付と目的ごとに一番新しい実行（CR-038。DD-02 FN-061 手順 4）。無ければ null。
+export function findLatestThinkingRun(
+  db: Database,
+  thinkingDate: string,
+  purpose: "adversary" | "judge",
+): AiRunRow | null {
+  const row = db
+    .prepare(
+      `SELECT ${COLUMNS} FROM ai_run
+        WHERE thinking_date = ? AND purpose = ?
+        ORDER BY ai_run_id DESC LIMIT 1`,
+    )
+    .get(thinkingDate, purpose);
+  return row === undefined ? null : toRow(row);
 }

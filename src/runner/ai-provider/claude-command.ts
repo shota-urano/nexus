@@ -55,6 +55,10 @@ export function buildClaudeArgs(
     // 記事の関係の判定と会話の要約ではツールを使わせない。`--add-dir` を付けない。
     args.push("--tools", "", "--disallowedTools", "mcp__*");
   }
+  // 思考トレの反論と評価は opus で動かす（今の sharpen の adversary・judge と同じ。X-02 ADR-023。CR-038）。
+  if (purpose === "adversary" || purpose === "judge") {
+    args.push("--model", "opus");
+  }
   args.push(
     "--permission-mode",
     "dontAsk",

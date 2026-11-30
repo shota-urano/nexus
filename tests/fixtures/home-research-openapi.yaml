@@ -3,6 +3,7 @@
 # CR-032 で Home に memoFollowupCount と memoFollowupConversationId（必須）を足した。
 # CR-033 で Home に noticeAlertCount（必須）を足した。
 # CR-034 で Home に vocabDueCount（必須）を足した。
+# CR-038 で Home に thinking（必須）を足した。
 # CR-036 で Home に books（必須。null か、いちばん新しい月と未選択の数）を足した。
 # tests/11-home-research.test.ts の TC102 が、docs/api/openapi.yaml の `Home` と形（description と summary を除く）を照らす。
 schemas:
@@ -23,8 +24,24 @@ schemas:
         noticeAlertCount,
         vocabDueCount,
         books,
+        thinking,
       ]
     properties:
+      thinking:
+        type: object
+        required: [isRestDay, today, carryoverCount]
+        properties:
+          isRestDay: { type: boolean }
+          today:
+            oneOf:
+              - type: "null"
+              - type: object
+                required: [date, kind, status]
+                properties:
+                  date: { $ref: "#/components/schemas/Date" }
+                  kind: { $ref: "#/components/schemas/ThinkingKind" }
+                  status: { $ref: "#/components/schemas/ThinkingStatus" }
+          carryoverCount: { type: integer, minimum: 0 }
       books:
         oneOf:
           - type: "null"

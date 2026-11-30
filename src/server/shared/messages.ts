@@ -190,6 +190,22 @@ export const MESSAGES = {
     kind: "error",
     text: "教材の候補を残せませんでした（{理由}）。この送信の候補は1件も残していません。送り直してください。",
   },
+  // MSG-072〜MSG-077 は思考トレ（CR-038）。
+  "MSG-072": { kind: "info", text: "思考トレのお題はまだありません。" },
+  "MSG-073": { kind: "confirm", text: "確定すると直せません。確定しますか。" },
+  "MSG-074": {
+    kind: "error",
+    text: "{段}を作れませんでした。「送り直す」を押してください。",
+  },
+  "MSG-075": {
+    kind: "error",
+    text: "{日付} の思考トレは始まっているので、お題を置き換えません。",
+  },
+  "MSG-076": {
+    kind: "error",
+    text: "この段は、今は確定できません（ほかの端末で確定したか、前の段が終わっていません）。画面を開き直してください。",
+  },
+  "MSG-077": { kind: "error", text: "{日付} のお題はありません。" },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

@@ -1,6 +1,7 @@
 import { createVocab, type VocabService } from "../../../server/vocab";
 import { createNotices, type Notices } from "../../../server/notices";
 import { type Books, createBooks } from "../../../server/books";
+import { createThinking, type ThinkingService } from "../../../server/thinking";
 import { type OpenedAiJobs, openAiJobs } from "../../../server/ai-jobs";
 import { createDeviceKeyVerifier } from "../../../server/auth/device-key";
 import { createDevices, type Devices } from "../../../server/auth/devices";
@@ -85,6 +86,8 @@ export interface WebContext {
   vocab: VocabService;
   // Books（DD-01 M43。FN-057〜FN-059。CR-036）。
   books: Books;
+  // 思考トレ（DD-01 M45。FN-060〜FN-064。CR-038）。
+  thinking: ThinkingService;
   clock: Clock;
 }
 
@@ -133,6 +136,7 @@ export function createWebContext(
     const notices = createNotices({ db, clock });
     const vocab = createVocab({ db, clock });
     const books = createBooks({ db, clock });
+    const thinking = createThinking({ db, clock });
     return {
       logger,
       devices,
@@ -154,6 +158,7 @@ export function createWebContext(
       notices,
       vocab,
       books,
+      thinking,
       clock,
     };
   } catch (error) {

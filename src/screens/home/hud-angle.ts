@@ -3,7 +3,8 @@
 // HUD を `turn` だけ回すと、右の真ん中に来るのは `-turn / STEP` に一番近いセグメントである。
 
 // 1つのセグメントの角度。HUD は8つのセグメント（FEATURES の数。CR-020 で7つ、CR-026 で本質を足して8つ）。
-export const SEGMENT_COUNT = 8;
+// 9つ目は Thinking（CR-038。Q-146 の答え）。
+export const SEGMENT_COUNT = 9;
 export const STEP_DEGREES = 360 / SEGMENT_COUNT;
 
 // -180 以上 180 未満にそろえる。

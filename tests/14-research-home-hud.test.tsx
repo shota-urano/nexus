@@ -151,18 +151,19 @@ async function renderHome() {
 }
 
 describe("TC143 ホームの HUD の Research（BD-03 SCR-001-O01、O10。Q-095）", () => {
-  it("HUD のセグメントが8つで、Research がある。並びは試作の7分割に、English の次の本質（CR-026）を足したもの", async () => {
+  it("HUD のセグメントが9つで、Research がある。並びは試作の7分割に、English の次の本質（CR-026）と Thinking（CR-038）を足したもの", async () => {
     await renderHome();
     const names = segments().map((segment) =>
       segment.getAttribute("aria-label"),
     );
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(9);
     expect(names).toContain("Research");
     const prototype = prototypeModuleNames();
     const english = prototype.indexOf("English");
     expect(names).toEqual([
       ...prototype.slice(0, english + 1),
       "Essence",
+      "Thinking",
       ...prototype.slice(english + 1),
     ]);
   });

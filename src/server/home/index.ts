@@ -1,6 +1,7 @@
 import { countDueVocab } from "../repositories/vocab";
 import { countUnreadAlerts } from "../repositories/notice";
 import { latestBooksForHome } from "../books";
+import { thinkingForHome } from "../thinking";
 import type { Database } from "../db/connection";
 import { inReadTransaction } from "../db/transaction";
 import {
@@ -70,6 +71,8 @@ export interface Home {
   vocabDueCount: number;
   // いちばん新しい月の Books と未選択の数（ホームの Books の行。CR-036。Q-139 の答え）。一覧が無ければ null。
   books: { contentId: number; month: string; undecidedCount: number } | null;
+  // Thinking のカード（今日の種目と進み具合、持ち越し、土日か。CR-038。Q-151、Q-154 の答え）。
+  thinking: ReturnType<typeof thinkingForHome>;
   essence: {
     contentId: number;
     unitTitle: string;
@@ -112,6 +115,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
         const noticeAlertCount = countUnreadAlerts(db);
         const vocabDueCount = countDueVocab(db, today);
         const books = latestBooksForHome(db);
+        const thinking = thinkingForHome(db, now);
 
         const notices: HomeNotice[] = [];
         if (jstHour(now) >= MISSING_DELIVERY_FROM_HOUR) {
@@ -138,6 +142,7 @@ export function createHomeView(deps: { db: Database; clock: Clock }): HomeView {
           noticeAlertCount,
           vocabDueCount,
           books,
+          thinking,
         };
       });
     },

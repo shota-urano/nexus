@@ -1,7 +1,9 @@
 // AI の呼び出し（DD-01 M26）の型。M25 はこの型だけで AI を呼ぶ。
 
 // 目的（DD-01 M25、DD-09 2.5）。
-export type AiPurpose = "answer" | "relate" | "summarize";
+// adversary（反論）と judge（評価）は思考トレ（CR-038）。
+export type AiPurpose =
+  "answer" | "relate" | "summarize" | "adversary" | "judge";
 
 // 呼ぶときに渡すもの（DD-01 M26「目的、渡す内容、止める合図」）。
 export interface AiRequest {
