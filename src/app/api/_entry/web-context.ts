@@ -1,5 +1,6 @@
 import { createVocab, type VocabService } from "../../../server/vocab";
 import { createNotices, type Notices } from "../../../server/notices";
+import { type Books, createBooks } from "../../../server/books";
 import { type OpenedAiJobs, openAiJobs } from "../../../server/ai-jobs";
 import { createDeviceKeyVerifier } from "../../../server/auth/device-key";
 import { createDevices, type Devices } from "../../../server/auth/devices";
@@ -82,6 +83,8 @@ export interface WebContext {
   memoFollowups: MemoFollowups;
   notices: Notices;
   vocab: VocabService;
+  // Books（DD-01 M43。FN-057〜FN-059。CR-036）。
+  books: Books;
   clock: Clock;
 }
 
@@ -129,6 +132,7 @@ export function createWebContext(
     const memoFollowups = createMemoFollowups({ db, clock });
     const notices = createNotices({ db, clock });
     const vocab = createVocab({ db, clock });
+    const books = createBooks({ db, clock });
     return {
       logger,
       devices,
@@ -149,6 +153,7 @@ export function createWebContext(
       memoFollowups,
       notices,
       vocab,
+      books,
       clock,
     };
   } catch (error) {

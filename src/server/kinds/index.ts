@@ -7,6 +7,7 @@ import { essenceChat } from "./essence/chat";
 import { essenceIngest } from "./essence/ingest";
 import { newsChat } from "./news/chat";
 import { noticeChat } from "./notice/chat";
+import { booksChat } from "./books/chat";
 import { newsIngest } from "./news/ingest";
 import { researchChat } from "./research/chat";
 import { researchIngest } from "./research/ingest";
@@ -109,6 +110,8 @@ const CHAT_KINDS = new Map<string, KindChat>([
   [essenceChat.kind, essenceChat satisfies KindChat],
   // 知らせ（DD-01 M39。CR-033）。受け取りは M13 を通らないので、受け取りの一覧には置かない。
   [noticeChat.kind, noticeChat satisfies KindChat],
+  // Books（DD-01 M43。CR-036）。受け取りは M13 を通らないので、受け取りの一覧には置かない。
+  [booksChat.kind, booksChat satisfies KindChat],
 ]);
 
 // 種類から AI チャットに渡す内容の組み立てを引く。一覧に無い種類は E16（プログラムの不具合）として断る。

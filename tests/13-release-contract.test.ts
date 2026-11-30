@@ -244,6 +244,14 @@ async function loadRoutes() {
     vocabAnswers:
       await import("../src/app/api/app/vocab/words/[wordId]/answers/route"),
     vocabSender: await import("../src/app/api/vocab/words/route"),
+    // Books（CR-036）。
+    booksForSender: await import("../src/app/api/books/route"),
+    booksSelections:
+      await import("../src/app/api/books/[month]/selections/route"),
+    books: await import("../src/app/api/app/books/route"),
+    booksList: await import("../src/app/api/app/books/[contentId]/route"),
+    bookSelection:
+      await import("../src/app/api/app/books/[contentId]/candidates/[candidateId]/selection/route"),
     // メモの続き（CR-032）。
     conversationCaptures:
       await import("../src/app/api/app/conversations/[conversationId]/captures/route"),
@@ -272,6 +280,8 @@ interface Seed {
   // vuln-watch の鍵と、知らせ N1（CR-033）。
   KV: string;
   N1: number;
+  // Books（CR-036）: 2026-11 の一覧（候補 b1）。
+  B1: number;
   // 単語帳（CR-034）: V1 未学習、V2 今日が期日の学習中、V3 未学習（消す）、V4 先が期日の学習中。
   V1W: number;
   V2W: number;
@@ -581,6 +591,17 @@ function seedD1(db: Database, logDir: string): Seed {
   const V3W = vocabWord("gamma", "unlearned", null, null);
   const V4W = vocabWord("delta", "learning", "2026-11-30", "2027-01-01");
 
+  // Books（CR-036）: 2026-11 の一覧に候補1件（b1）。
+  const B1 = run(
+    "INSERT INTO content (kind, title, target_date, received_at, delivery_id) VALUES ('books', 'Books 2026年11月', '2026-11-01', '2026-11-01T06:00:00.000+09:00', NULL)",
+  );
+  db.prepare(
+    "INSERT INTO books_list (content_id, month, first_received_at) VALUES (?, '2026-11', '2026-11-01T06:00:00.000+09:00')",
+  ).run(B1);
+  db.prepare(
+    "INSERT INTO books_candidate (content_id, candidate_key, position, lane, theme, title, kind, reason_md) VALUES (?, 'b1', 0, 'liberal', '行動経済学', 'ファスト＆スロー', 'book', '理由')",
+  ).run(B1);
+
   // 会話: A1 の会話 C1（発言なし）。
   const SPOKEN_AT = "2026-11-30T21:00:00.000+09:00";
   const conversation = () =>
@@ -626,6 +647,7 @@ function seedD1(db: Database, logDir: string): Seed {
     KC,
     KV,
     N1,
+    B1,
     V1W,
     V2W,
     V3W,
@@ -1930,6 +1952,159 @@ const CASES: Record<string, OperationCases> = {
       ];
     })(),
   },
+  // ---- Books（CR-036） ----
+  postBooksList: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const post =
+        (body: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.booksForSender.POST(
+            request(s, "POST", "/api/books", {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+          );
+      const KS = (s: Server) => s.seed.KS;
+      const list = {
+        month: "2026-12",
+        groups: [
+          {
+            lane: "en",
+            theme: "現在形",
+            candidates: [
+              {
+                id: "c1",
+                title: "English Grammar",
+                kind: "book",
+                reasonMd: "理由",
+              },
+            ],
+          },
+        ],
+      };
+      return [
+        { status: 200, label: "2026-12 の一覧", call: post(json(list), KS) },
+        {
+          status: 400,
+          label: "まとまりが0件",
+          call: post(json({ ...list, groups: [] }), KS),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: post(json(list), (s) => s.seed.KB),
+        },
+        {
+          status: 413,
+          label: "256 KiB を超える本文",
+          call: post(oversized(list, 256 * 1024), KS),
+        },
+      ];
+    })(),
+  },
+  getBooksSelections: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const get =
+        (month: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.booksSelections.GET(
+            request(s, "GET", `/api/books/${month}/selections`, {
+              cookie: null,
+              bearer: bearer(s),
+            }),
+            params({ month }),
+          );
+      const KS = (s: Server) => s.seed.KS;
+      return [
+        { status: 200, label: "2026-11", call: get("2026-11", KS) },
+        { status: 400, label: "形の違う月", call: get("2026-13", KS) },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: get("2026-11", (s) => s.seed.KB),
+        },
+        { status: 404, label: "無い月", call: get("2026-10", KS) },
+      ];
+    })(),
+  },
+  listBooksMonths: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "月の一覧",
+        call: (s) => s.routes.books.GET(request(s, "GET", "/api/app/books")),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.books.GET(request(s, "GET", "/api/app/books", NO_COOKIE)),
+      },
+    ],
+  },
+  getBooksList: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const get =
+        (id: (s: Server) => number, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.booksList.GET(
+            request(s, "GET", `/api/app/books/${id(s)}`, call),
+            params({ contentId: String(id(s)) }),
+          );
+      return [
+        { status: 200, label: "B1", call: get((s) => s.seed.B1) },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: get((s) => s.seed.B1, NO_COOKIE),
+        },
+        { status: 404, label: "無い一覧", call: get(() => MISSING_ID) },
+      ];
+    })(),
+  },
+  setBookSelection: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const put =
+        (
+          id: (s: Server) => number,
+          candidateId: string,
+          body: unknown,
+          call: Call = {},
+        ) =>
+        (s: Server) =>
+          s.routes.bookSelection.PUT(
+            request(
+              s,
+              "PUT",
+              `/api/app/books/${id(s)}/candidates/${candidateId}/selection`,
+              { ...call, body: json(body) },
+            ),
+            params({ contentId: String(id(s)), candidateId }),
+          );
+      const B1 = (s: Server) => s.seed.B1;
+      const read = { selection: "read" };
+      return [
+        { status: 200, label: "b1 を読む", call: put(B1, "b1", read) },
+        {
+          status: 400,
+          label: "無い選択",
+          call: put(B1, "b1", { selection: "maybe" }),
+        },
+        { status: 401, label: "鍵なし", call: put(B1, "b1", read, NO_COOKIE) },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: put(B1, "b1", read, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い候補", call: put(B1, "zz", read) },
+      ];
+    })(),
+  },
   // ---- 知らせ（CR-033） ----
   postNotices: {
     failure: "afterSenderKey",
@@ -2630,7 +2805,9 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // putEssenceImage、putEssenceGrading）を足した。
     // CR-031 で書き残しの3つ（postCapture、listCapturesForSender、markCapturesTaken）を足した。
     // CR-032 でメモの続きの6つを足した。
-    expect(OPERATIONS.size).toBe(57);
+    // CR-036 で Books の5つ（postBooksList、getBooksSelections、listBooksMonths、getBooksList、
+    // setBookSelection）を足した。
+    expect(OPERATIONS.size).toBe(62);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

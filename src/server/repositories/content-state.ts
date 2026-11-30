@@ -155,7 +155,7 @@ export interface ListAfter {
   id: number;
 }
 
-// 新着と未読の一覧（DD-02 FN-017 手順 2）。`content_state` が無いか、`opened_at` が空か、
+// 新着と未読の一覧（DD-02 FN-017 手順 2）。種類 books は入れない（既読を使わないため。CR-036。Q-136 の答え）。`content_state` が無いか、`opened_at` が空か、
 // `is_read` が 0 の行を、届いた日時と ID の大きい順に `count` 件まで読む（3章 P03 手順 2）。
 export function listInboxRows(
   db: Database,
@@ -174,6 +174,7 @@ export function listInboxRows(
          FROM content AS c
          LEFT JOIN content_state AS s ON s.content_id = c.content_id
         WHERE (s.content_id IS NULL OR s.opened_at IS NULL OR s.is_read = 0)
+          AND c.kind <> 'books'
           ${afterCondition}
         ORDER BY c.received_at DESC, c.content_id DESC
         LIMIT ?`,
