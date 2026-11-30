@@ -1050,6 +1050,126 @@ paths:
         '401': { $ref: '#/components/responses/DeviceUnauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/books:
+    post:
+      operationId: postBooksList
+      tags: [sender]
+      summary: 教材の候補の一覧を受け取る。同じ月は置き換え、同じ候補の ID の選択は残す（IF-017、FN-057。CR-036）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BooksListPayload' }
+      responses:
+        '200':
+          description: 残した一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contentId, created, candidates]
+                properties:
+                  contentId: { $ref: '#/components/schemas/Id' }
+                  created: { type: boolean, description: 真なら作った、偽なら置き換えた }
+                  candidates: { type: integer, minimum: 1, maximum: 60 }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/books/{month}/selections:
+    get:
+      operationId: getBooksSelections
+      tags: [sender]
+      summary: sharpen がその月の候補ごとの本人の選択を読む（IF-018、FN-059。CR-036）
+      security: [{ senderKey: [] }]
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BooksMonth' }
+      responses:
+        '200':
+          description: 候補ごとの選択（送られた順）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BooksSelections' }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '404':
+          description: その月の一覧が無い（MSG-070）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/app/books:
+    get:
+      operationId: listBooksMonths
+      tags: [app]
+      summary: Books の月の一覧（FN-058、SCR-019。CR-036）
+      security: [{ deviceKey: [] }]
+      responses:
+        '200':
+          description: 月の新しい順に全部
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/BooksMonthSummary' } }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/books/{contentId}:
+    get:
+      operationId: getBooksList
+      tags: [app]
+      summary: その月の教材の候補の一覧（FN-058、SCR-019。CR-036）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      responses:
+        '200':
+          description: テーマのまとまりごとの候補と内容の状態
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BooksListDetail' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/books/{contentId}/candidates/{candidateId}/selection:
+    put:
+      operationId: setBookSelection
+      tags: [app]
+      summary: 候補の選択を置き換える（FN-058、SCR-019-A04。CR-036）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+        - name: candidateId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BookCandidateId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [selection]
+              properties:
+                selection: { $ref: '#/components/schemas/BookSelection' }
+      responses:
+        '200':
+          description: 変えた後の選択
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookSelectionResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /api/captures:
     get:
       operationId: listCapturesForSender
@@ -1514,12 +1634,22 @@ components:
         nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
     Home:
       type: object
-      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId, noticeAlertCount, vocabDueCount]
+      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId, noticeAlertCount, vocabDueCount, books]
       properties:
         memoFollowupCount: { type: integer, minimum: 0, description: 言い直し待ちのメモの続きの数（ホームの「メモの続き」。CR-032） }
         memoFollowupConversationId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: ホームの「メモの続き」を押すと開く会話。一番古い言い直し待ちの /memo を残した会話。無ければ null（CR-032） }
         noticeAlertCount: { type: integer, minimum: 0, description: 読んでいない要対応（alert）の知らせの数。1以上のときホームの上に知らせの行を出す（CR-033） }
         vocabDueCount: { type: integer, minimum: 0, description: 単語帳の復習の期日の語の数。ホームの English のカードに出す（CR-034） }
+        books:
+          description: いちばん新しい月の Books と未選択の数。一覧が無ければ null（CR-036。Q-139 の答え）
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [contentId, month, undecidedCount]
+              properties:
+                contentId: { $ref: '#/components/schemas/Id' }
+                month: { $ref: '#/components/schemas/BooksMonth' }
+                undecidedCount: { type: integer, minimum: 0 }
         essence:
           description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
           oneOf:
@@ -2142,6 +2272,99 @@ components:
         firstReceivedAt: { $ref: '#/components/schemas/DateTime', description: 最初に届いた日時 }
         receivedAt: { $ref: '#/components/schemas/DateTime', description: 最後に届いた日時（置き換えで変わる） }
         state: { $ref: '#/components/schemas/ContentState' }
+    BooksMonth: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$', description: 月（YYYY-MM。CR-036） }
+    BooksLane: { type: string, enum: [liberal, en], description: テーマの区分（liberal は Essence、en は English。BD-07 4.2。CR-036） }
+    BookKind: { type: string, enum: [book, doc, paper, course], description: 教材の種類（BD-07 4.2。CR-036） }
+    BookSelection: { type: string, enum: [undecided, read, skip], description: 本人の選択（BD-07 4.2。CR-036） }
+    BookCandidateId: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+    BookCandidatePayload:
+      type: object
+      required: [id, title, kind, reasonMd]
+      properties:
+        id: { $ref: '#/components/schemas/BookCandidateId' }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        author: { type: string, maxLength: 200 }
+        year: { type: integer, minimum: 1000, maximum: 2100 }
+        kind: { $ref: '#/components/schemas/BookKind' }
+        reasonMd: { type: string, minLength: 1, maxLength: 4000 }
+        score: { type: number, minimum: 0, maximum: 100 }
+        url: { type: string, maxLength: 2000, pattern: '^https?://' }
+    BooksGroupPayload:
+      type: object
+      required: [lane, theme, candidates]
+      properties:
+        lane: { $ref: '#/components/schemas/BooksLane' }
+        theme: { type: string, minLength: 1, maxLength: 100 }
+        candidates: { type: array, minItems: 1, maxItems: 40, items: { $ref: '#/components/schemas/BookCandidatePayload' } }
+    BooksListPayload:
+      type: object
+      required: [month, groups]
+      description: IF-017 の本文（BD-06 IF-017 3.2。CR-036）。候補は一覧の全体で60件まで、`id` は重ならない。知らない項目は読み捨てる
+      properties:
+        month: { $ref: '#/components/schemas/BooksMonth' }
+        groups: { type: array, minItems: 1, maxItems: 4, items: { $ref: '#/components/schemas/BooksGroupPayload' } }
+    BooksSelections:
+      type: object
+      required: [month, selections]
+      properties:
+        month: { $ref: '#/components/schemas/BooksMonth' }
+        selections:
+          type: array
+          items:
+            type: object
+            required: [id, lane, selection, selectedAt]
+            properties:
+              id: { $ref: '#/components/schemas/BookCandidateId' }
+              lane: { $ref: '#/components/schemas/BooksLane' }
+              selection: { $ref: '#/components/schemas/BookSelection' }
+              selectedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    BooksMonthSummary:
+      type: object
+      required: [contentId, month, candidateCount, undecidedCount]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        month: { $ref: '#/components/schemas/BooksMonth' }
+        candidateCount: { type: integer, minimum: 0 }
+        undecidedCount: { type: integer, minimum: 0 }
+    BookCandidate:
+      type: object
+      required: [id, title, author, year, kind, reasonMd, score, url, selection, selectedAt]
+      properties:
+        id: { $ref: '#/components/schemas/BookCandidateId' }
+        title: { type: string }
+        author: { type: string }
+        year: { oneOf: [{ type: integer }, { type: 'null' }] }
+        kind: { $ref: '#/components/schemas/BookKind' }
+        reasonMd: { type: string }
+        score: { oneOf: [{ type: number }, { type: 'null' }] }
+        url: { oneOf: [{ type: string }, { type: 'null' }] }
+        selection: { $ref: '#/components/schemas/BookSelection' }
+        selectedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    BooksListDetail:
+      type: object
+      required: [contentId, month, receivedAt, groups, state]
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        month: { $ref: '#/components/schemas/BooksMonth' }
+        receivedAt: { $ref: '#/components/schemas/DateTime', description: 最後に届いた日時 }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [lane, theme, candidates]
+            properties:
+              lane: { $ref: '#/components/schemas/BooksLane' }
+              theme: { type: string }
+              candidates: { type: array, items: { $ref: '#/components/schemas/BookCandidate' } }
+        state: { $ref: '#/components/schemas/ContentState' }
+    BookSelectionResult:
+      type: object
+      required: [id, selection, selectedAt]
+      properties:
+        id: { $ref: '#/components/schemas/BookCandidateId' }
+        selection: { $ref: '#/components/schemas/BookSelection' }
+        selectedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+
     CaptureKind: { type: string, enum: [memo, try, neta], description: 書き残しの種類（BD-07 4.2。CR-031） }
     PostCaptureBody:
       type: object
