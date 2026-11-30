@@ -13,6 +13,7 @@ export type FeatureKey =
   | "news"
   | "english"
   | "essence"
+  | "thinking"
   | "research"
   | "inbox"
   | "explore"
@@ -83,6 +84,23 @@ export const FEATURES: readonly Feature[] = [
         <path d="M16 3 27 11 22.5 27h-13L5 11Z" />
         <path d="m16 10 5 4-2 6h-6l-2-6Z" />
         <path d="M16 3v7M27 11l-6 3M22.5 27 19 20M9.5 27 13 20M5 11l6 3" />
+      </>
+    ),
+  },
+  {
+    // 思考トレ（CR-038。Q-146 の答え: Essence の次）。アイコンは、問い（?）から考えの枝が分かれる形。
+    // 色とアイコンは撮った画像を本人が見て決める（BD-03 SCR-020 3.1）。
+    key: "thinking",
+    name: "Thinking",
+    href: "/thinking",
+    notice: null,
+    color: "#f6d36b",
+    icon: (
+      <>
+        <circle cx="16" cy="16" r="12" />
+        <path d="M12.5 12.5a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3v.8" />
+        <circle cx="16" cy="22.5" r="1" />
+        <path d="M4 16h3M25 16h3M16 2v2" />
       </>
     ),
   },

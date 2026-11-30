@@ -14,6 +14,10 @@ import { narrowSlots, SLOTS } from "./card-slots";
 import { type Feature, FeatureIcon, type FeatureKey } from "./features";
 import { cardOffset } from "./hud-angle";
 import { HOME_MESSAGES } from "./messages";
+import {
+  THINKING_KIND_LABELS,
+  THINKING_STATUS_LABELS,
+} from "../thinking/messages";
 
 // 機能のカード（BD-03 SCR-001-O03、O09、A02、A03）。
 // - 選んだ機能のカードを前に出し、ほかを上下に奥へ薄く置く（A02）。
@@ -63,6 +67,23 @@ function summaryOf(key: FeatureKey, home: Home | null): ReactNode {
             ? "採点済み"
             : "採点待ち"
       }）`;
+    case "thinking": {
+      // 思考トレ（SCR-001-O16。`getHome` の `thinking`。CR-038。Q-151、Q-154 の答え）。
+      const thinking = home?.thinking;
+      if (thinking === undefined) return "今日のお題";
+      const carry =
+        thinking.carryoverCount > 0
+          ? `持ち越し ${thinking.carryoverCount}件`
+          : "";
+      if (thinking.today === null) {
+        if (thinking.isRestDay) return carry === "" ? "今日はお休み" : carry;
+        return carry === "" ? "今日のお題" : carry;
+      }
+      const today = `${THINKING_KIND_LABELS[thinking.today.kind]}・${
+        THINKING_STATUS_LABELS[thinking.today.status]
+      }`;
+      return carry === "" ? today : `${today}・${carry}`;
+    }
     case "research":
       // 未読の週報の数（SCR-001-O10。`getHome` の `research.unreadCount`）。
       return (

@@ -244,6 +244,20 @@ async function loadRoutes() {
     vocabAnswers:
       await import("../src/app/api/app/vocab/words/[wordId]/answers/route"),
     vocabSender: await import("../src/app/api/vocab/words/route"),
+    // 思考トレ（CR-038）。
+    thinkingTopics: await import("../src/app/api/thinking/topics/route"),
+    thinkingRecord:
+      await import("../src/app/api/thinking/records/[date]/route"),
+    thinkingList: await import("../src/app/api/app/thinking/route"),
+    thinking: await import("../src/app/api/app/thinking/[date]/route"),
+    thinkingOpened:
+      await import("../src/app/api/app/thinking/[date]/opened/route"),
+    thinkingAnswer:
+      await import("../src/app/api/app/thinking/[date]/answers/[step]/route"),
+    thinkingWeakness:
+      await import("../src/app/api/app/thinking/[date]/weakness/route"),
+    thinkingRetry:
+      await import("../src/app/api/app/thinking/[date]/retry/route"),
     // Books（CR-036）。
     booksForSender: await import("../src/app/api/books/route"),
     booksSelections:
@@ -590,6 +604,32 @@ function seedD1(db: Database, logDir: string): Seed {
   const V2W = vocabWord("beta", "learning", "2026-11-30", "2026-12-01");
   const V3W = vocabWord("gamma", "unlearned", null, null);
   const V4W = vocabWord("delta", "learning", "2026-11-30", "2027-01-01");
+
+  // 思考トレ（CR-038）: 11-21 は v1 まで、11-22 と 11-23 はお題だけ、11-24 は評価まで、11-25 は反論が失敗。
+  const AT = "2026-11-20T08:00:00.000+09:00";
+  for (const date of [
+    "2026-11-21",
+    "2026-11-22",
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+  ]) {
+    db.prepare(
+      "INSERT INTO thinking_topic (thinking_date, kind, theme, topic_md, answer_format_md, adversary_role_md, judge_role_md, received_at) VALUES (?, 'judgment', 'テーマ', 'お題', '型', '反論役', '評価役', ?)",
+    ).run(date, AT);
+  }
+  db.prepare(
+    "INSERT INTO thinking_record (thinking_date, opened_at, v1_text, v1_confidence, v1_locked_at) VALUES ('2026-11-21', ?, 'v1', 50, ?)",
+  ).run(AT, AT);
+  db.prepare(
+    "INSERT INTO thinking_record (thinking_date, opened_at, v1_text, v1_confidence, v1_locked_at, adversary_md, adversary_done_at, v2_text, v2_confidence, v2_locked_at, evaluation_md, evaluation_done_at, weakness_draft) VALUES ('2026-11-24', ?, 'v1', 50, ?, '反論', ?, 'v2', 60, ?, '評価', ?, '下書き')",
+  ).run(AT, AT, AT, AT, AT);
+  db.prepare(
+    "INSERT INTO thinking_record (thinking_date, opened_at, v1_text, v1_confidence, v1_locked_at) VALUES ('2026-11-25', ?, 'v1', 50, ?)",
+  ).run(AT, AT);
+  db.prepare(
+    "INSERT INTO ai_run (purpose, state, thinking_date, attempt, created_at, started_at, finished_at, failure_reason) VALUES ('adversary', 'failed', '2026-11-25', 2, ?, ?, ?, 'AI_TIMEOUT: 時間の上限')",
+  ).run(AT, AT, AT);
 
   // Books（CR-036）: 2026-11 の一覧に候補1件（b1）。
   const B1 = run(
@@ -1952,6 +1992,258 @@ const CASES: Record<string, OperationCases> = {
       ];
     })(),
   },
+  // ---- 思考トレ（CR-038） ----
+  postThinkingTopic: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const post =
+        (body: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.thinkingTopics.POST(
+            request(s, "POST", "/api/thinking/topics", {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+          );
+      const KS = (s: Server) => s.seed.KS;
+      const topic = {
+        date: "2026-12-02",
+        kind: "question",
+        theme: "テーマ",
+        topicMd: "お題",
+        answerFormatMd: "型",
+        adversaryRoleMd: "反論役",
+        judgeRoleMd: "評価役",
+      };
+      return [
+        { status: 200, label: "新しい日付", call: post(json(topic), KS) },
+        {
+          status: 400,
+          label: "無い種目",
+          call: post(json({ ...topic, kind: "chat" }), KS),
+        },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: post(json(topic), (s) => s.seed.KB),
+        },
+        {
+          status: 409,
+          label: "v1 の後の送り直し",
+          call: post(json({ ...topic, date: "2026-11-21" }), KS),
+        },
+        {
+          status: 413,
+          label: "256 KiB を超える本文",
+          call: post(oversized(topic, 256 * 1024), KS),
+        },
+      ];
+    })(),
+  },
+  getThinkingRecordForSender: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const get =
+        (date: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.thinkingRecord.GET(
+            request(s, "GET", `/api/thinking/records/${date}`, {
+              cookie: null,
+              bearer: bearer(s),
+            }),
+            params({ date }),
+          );
+      const KS = (s: Server) => s.seed.KS;
+      return [
+        { status: 200, label: "11-21", call: get("2026-11-21", KS) },
+        { status: 400, label: "形の違う日付", call: get("2026-1", KS) },
+        {
+          status: 401,
+          label: "brain-harness の鍵",
+          call: get("2026-11-21", (s) => s.seed.KB),
+        },
+        { status: 404, label: "無い日付", call: get("2026-10-01", KS) },
+      ];
+    })(),
+  },
+  listThinking: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "一覧",
+        call: (s) =>
+          s.routes.thinkingList.GET(request(s, "GET", "/api/app/thinking")),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.thinkingList.GET(
+            request(s, "GET", "/api/app/thinking", NO_COOKIE),
+          ),
+      },
+    ],
+  },
+  getThinking: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const get =
+        (date: string, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.thinking.GET(
+            request(s, "GET", `/api/app/thinking/${date}`, call),
+            params({ date }),
+          );
+      return [
+        { status: 200, label: "11-21", call: get("2026-11-21") },
+        { status: 401, label: "鍵なし", call: get("2026-11-21", NO_COOKIE) },
+        { status: 404, label: "無い日付", call: get("2026-10-01") },
+      ];
+    })(),
+  },
+  openThinking: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (date: string, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.thinkingOpened.POST(
+            request(s, "POST", `/api/app/thinking/${date}/opened`, call),
+            params({ date }),
+          );
+      return [
+        { status: 200, label: "11-22", call: post("2026-11-22") },
+        { status: 401, label: "鍵なし", call: post("2026-11-22", NO_COOKIE) },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post("2026-11-22", OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い日付", call: post("2026-10-01") },
+      ];
+    })(),
+  },
+  putThinkingAnswer: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const put =
+        (date: string, step: string, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.thinkingAnswer.PUT(
+            request(s, "PUT", `/api/app/thinking/${date}/answers/${step}`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ date, step }),
+          );
+      const answer = { text: "答え", confidence: 70 };
+      return [
+        {
+          status: 200,
+          label: "11-23 の v1",
+          call: put("2026-11-23", "v1", answer),
+        },
+        {
+          status: 400,
+          label: "10刻みでない確信度",
+          call: put("2026-11-23", "v2", { ...answer, confidence: 35 }),
+        },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: put("2026-11-23", "v2", answer, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: put("2026-11-23", "v2", answer, OTHER_ORIGIN),
+        },
+        {
+          status: 404,
+          label: "無い日付",
+          call: put("2026-10-01", "v1", answer),
+        },
+        {
+          status: 409,
+          label: "反論の前の v2",
+          call: put("2026-11-23", "v2", answer),
+        },
+      ];
+    })(),
+  },
+  putThinkingWeakness: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const put =
+        (date: string, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.thinkingWeakness.PUT(
+            request(s, "PUT", `/api/app/thinking/${date}/weakness`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ date }),
+          );
+      const body = { text: "根拠を数で示さない" };
+      return [
+        { status: 200, label: "11-24", call: put("2026-11-24", body) },
+        { status: 400, label: "空", call: put("2026-11-24", { text: "" }) },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: put("2026-11-24", body, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: put("2026-11-24", body, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い日付", call: put("2026-10-01", body) },
+        { status: 409, label: "評価の前", call: put("2026-11-21", body) },
+      ];
+    })(),
+  },
+  retryThinkingRun: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (date: string, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.thinkingRetry.POST(
+            request(s, "POST", `/api/app/thinking/${date}/retry`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ date }),
+          );
+      const body = { step: "adversary" };
+      return [
+        { status: 200, label: "11-25 の反論", call: post("2026-11-25", body) },
+        {
+          status: 400,
+          label: "無い段",
+          call: post("2026-11-25", { step: "v3" }),
+        },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: post("2026-11-25", body, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post("2026-11-25", body, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い日付", call: post("2026-10-01", body) },
+        {
+          status: 409,
+          label: "失敗していない",
+          call: post("2026-11-21", body),
+        },
+      ];
+    })(),
+  },
   // ---- Books（CR-036） ----
   postBooksList: {
     failure: "afterSenderKey",
@@ -2807,7 +3099,8 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // CR-032 でメモの続きの6つを足した。
     // CR-036 で Books の5つ（postBooksList、getBooksSelections、listBooksMonths、getBooksList、
     // setBookSelection）を足した。
-    expect(OPERATIONS.size).toBe(62);
+    // CR-038 で思考トレの8つを足した。
+    expect(OPERATIONS.size).toBe(70);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

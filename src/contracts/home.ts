@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { homeThinkingSchema } from "./thinking";
 
 // 共有の型層 M10（DD-01 1.1、ADR-019）。ホームの表示の応答の形（`docs/api/openapi.yaml` の `Home`。
 // DD-04 `getHome`、DD-02 FN-020）。
@@ -73,6 +74,8 @@ export const homeSchema = z.object({
     })
     .nullable()
     .optional(),
+  // ホームの Thinking のカード（DD-02 FN-020。CR-038）。サーバは必ず送る。
+  thinking: homeThinkingSchema.optional(),
 });
 
 export type HomeNotice = z.infer<typeof homeNoticeSchema>;

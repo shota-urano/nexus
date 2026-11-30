@@ -1,0 +1,543 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  fetchThinking,
+  fetchThinkingList,
+  openThinking,
+  putThinkingAnswer,
+  putThinkingWeakness,
+  retryThinkingRun,
+  type ThinkingResult,
+} from "../../client/thinking";
+import type {
+  ThinkingDetail,
+  ThinkingList,
+  ThinkingSummary,
+} from "../../contracts/thinking";
+import { THINKING_WEAKNESS_MAX_CHARS } from "../../contracts/thinking";
+import { type BottomNotice, BottomNotices } from "../../ui/bottom-notices";
+import { ConfirmPanel } from "../../ui/confirm-panel";
+import { EmptyState } from "../../ui/empty-state";
+import { formatListDate } from "../../ui/list-date";
+import { ReceivedText } from "../../ui/received-text";
+import {
+  CONFIDENCE_CHOICES,
+  THINKING_KIND_LABELS,
+  THINKING_MESSAGES,
+  THINKING_STATUS_LABELS,
+  aiFailedText,
+  failedText,
+} from "./messages";
+
+// SCR-020 Thinking（DD-01 M46。BD-03 SCR-020、BD-02 FN-061〜FN-063。CR-038）。
+// - 開いたら一覧（`listThinking`）を読み、今日のお題、持ち越し（今日より前で完了していない）、過去（完了した）に分ける。
+//   今日のお題が無ければ、いちばん新しい持ち越しを選ぶ（A01）。選んだお題を開くと `openThinking` を呼ぶ（A02）。
+// - 1本道の段: v1（答えと確信度）→ 証拠パックと反論 → v2 → 評価 → 弱点1行。確定した段は読むだけ。
+//   先の段は前の段が終わるまで出さない（RD-03 R54）。確定の前に MSG-073 で確かめる（Q-149 の答え）。
+// - 反論か評価の実行が待ちか処理中なら、2秒ごとに読み直して届いた分を出す。失敗は MSG-074 と「送り直す」（A06）。
+// - 409 は MSG-076 を出して読み直す。ほかの失敗は MSG-003。チャットの入口は置かない（Q-145 の答え）。
+
+export const THINKING_POLL_MS = 2000;
+
+const buttonClass =
+  "min-h-11 rounded-full border border-hud-line px-4 text-sm disabled:opacity-50";
+
+function thisYearInJapan(now: Date): number {
+  return new Date(now.getTime() + 9 * 60 * 60 * 1000).getUTCFullYear();
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+type Phase = "loading" | "ready" | "failed" | "unauthorized";
+
+function AnswerForm({
+  label,
+  disabled,
+  onConfirm,
+}: {
+  label: string;
+  disabled: boolean;
+  onConfirm: (text: string, confidence: number) => void;
+}) {
+  const [text, setText] = useState("");
+  const [confidence, setConfidence] = useState<number | null>(null);
+  const ready = text.trim() !== "" && confidence !== null;
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea
+        aria-label={`${label} の答え`}
+        value={text}
+        rows={5}
+        maxLength={4000}
+        onChange={(event) => setText(event.target.value)}
+        className="w-full rounded border border-hud-line bg-hud-field px-3 py-2 text-base"
+      />
+      <label className="flex items-center gap-2 text-sm">
+        確信度
+        <select
+          aria-label={`${label} の確信度`}
+          value={confidence === null ? "" : String(confidence)}
+          onChange={(event) =>
+            setConfidence(
+              event.target.value === "" ? null : Number(event.target.value),
+            )
+          }
+          className="min-h-11 rounded border border-hud-line bg-hud-field px-2"
+        >
+          <option value="">選ぶ</option>
+          {CONFIDENCE_CHOICES.map((value) => (
+            <option key={value} value={value}>
+              {value}%
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className={buttonClass}
+        disabled={!ready || disabled}
+        aria-busy={disabled}
+        onClick={() => {
+          if (confidence !== null) onConfirm(text, confidence);
+        }}
+      >
+        確定
+      </button>
+    </div>
+  );
+}
+
+function LockedAnswer({
+  label,
+  step,
+}: {
+  label: string;
+  step: NonNullable<ThinkingDetail["v1"]>;
+}) {
+  return (
+    <div className="rounded-hud border border-hud-line px-3 py-2">
+      <p className="text-xs text-hud-muted">
+        {label}（確信度 {step.confidence}%。確定済み）
+      </p>
+      <p className="whitespace-pre-wrap">{step.text}</p>
+    </div>
+  );
+}
+
+function AiStep({
+  title,
+  ai,
+  failedMessage,
+  pending,
+  onRetry,
+}: {
+  title: string;
+  ai: ThinkingDetail["adversary"];
+  failedMessage: string;
+  pending: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <h3 className="font-bold">{title}</h3>
+      {ai.text !== "" && <ReceivedText markdown={ai.text} />}
+      {ai.doneAt === null &&
+        (ai.state === "failed" ? (
+          <div className="flex flex-col gap-2">
+            <p role="alert" className="text-sm text-hud-warn">
+              {failedMessage}
+            </p>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={pending}
+              onClick={onRetry}
+            >
+              送り直す
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-hud-muted">
+            {title}を作っています
+          </p>
+        ))}
+    </section>
+  );
+}
+
+export function ThinkingScreen() {
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [list, setList] = useState<ThinkingList | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ThinkingDetail | null>(null);
+  const [confirm, setConfirm] = useState<{
+    step: "v1" | "v2";
+    text: string;
+    confidence: number;
+  } | null>(null);
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const [weakness, setWeakness] = useState<string | null>(null);
+  const [notices, setNotices] = useState<BottomNotice[]>([]);
+  const thisYear = thisYearInJapan(new Date());
+
+  const showError = (text: string) =>
+    setNotices([{ id: "thinking", kind: "error", text }]);
+
+  const applyList = useCallback((result: ThinkingResult<ThinkingList>) => {
+    if (result.status === "unauthorized") return setPhase("unauthorized");
+    if (result.status !== "ok") return setPhase("failed");
+    setList(result.value);
+    setPhase("ready");
+    setSelected((previous) => {
+      if (previous !== null) return previous;
+      const { today, items } = result.value;
+      const todayItem = items.find((item) => item.date === today);
+      const carry = items.find(
+        (item) => item.date < today && item.status !== "done",
+      );
+      return (todayItem ?? carry ?? null)?.date ?? null;
+    });
+  }, []);
+  const loadList = useCallback(
+    () => fetchThinkingList().then(applyList),
+    [applyList],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchThinkingList(controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) applyList(result);
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted && !isAbortError(error)) {
+          setPhase("failed");
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [applyList]);
+
+  // 選んだお題を開く（A02）。初めて開いた日時を残す。
+  useEffect(() => {
+    if (selected === null) return;
+    let cancelled = false;
+    openThinking(selected).then(
+      (result) => {
+        if (cancelled) return;
+        if (result.status === "ok") {
+          setDetail(result.value);
+          setWeakness(null);
+        } else if (result.status !== "unauthorized") {
+          showError(THINKING_MESSAGES["MSG-019"]);
+        }
+      },
+      () => {
+        if (!cancelled) showError(THINKING_MESSAGES["MSG-019"]);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [selected]);
+
+  // 反論か評価が待ちか処理中なら、2秒ごとに読み直す。
+  const running =
+    detail !== null &&
+    [detail.adversary, detail.evaluation].some(
+      (ai) =>
+        ai.doneAt === null && (ai.state === "queued" || ai.state === "running"),
+    );
+  useEffect(() => {
+    if (!running || detail === null) return;
+    const date = detail.date;
+    const timer = setInterval(() => {
+      fetchThinking(date).then(
+        (result) => {
+          if (result.status === "ok") setDetail(result.value);
+        },
+        () => undefined,
+      );
+    }, THINKING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [running, detail]);
+
+  async function apply(
+    action: () => Promise<ThinkingResult<ThinkingDetail>>,
+    operation: "確定" | "送り直す",
+  ) {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    let result: ThinkingResult<ThinkingDetail>;
+    try {
+      result = await action();
+    } catch {
+      result = { status: "failed" };
+    }
+    pendingRef.current = false;
+    setPending(false);
+    if (result.status === "ok") {
+      setDetail(result.value);
+      setNotices([]);
+      void loadList().catch(() => undefined);
+    } else if (result.status === "conflict") {
+      showError(THINKING_MESSAGES["MSG-076"]);
+      if (detail !== null) {
+        const reloaded = await fetchThinking(detail.date).catch(() => null);
+        if (reloaded?.status === "ok") setDetail(reloaded.value);
+      }
+    } else if (result.status !== "unauthorized") {
+      showError(failedText(operation));
+    }
+  }
+
+  if (phase === "unauthorized") return null;
+  if (phase === "loading") {
+    return (
+      <p role="status" className="py-8 text-center text-sm text-hud-muted">
+        読み込み中
+      </p>
+    );
+  }
+  if (phase === "failed" || list === null) {
+    return <EmptyState message={THINKING_MESSAGES["MSG-019"]} />;
+  }
+
+  const today = list.items.find((item) => item.date === list.today) ?? null;
+  const carryovers = list.items.filter(
+    (item) => item.date < list.today && item.status !== "done",
+  );
+  const past = list.items.filter((item) => item.status === "done");
+  const dateLabel = (date: string) => formatListDate(date, thisYear);
+  const summaryLine = (item: ThinkingSummary) =>
+    `${THINKING_KIND_LABELS[item.kind]}・${THINKING_STATUS_LABELS[item.status]}`;
+  const weaknessValue = weakness ?? detail?.weaknessDraft ?? "";
+
+  return (
+    <div className="mx-auto flex max-w-[720px] flex-col gap-5 px-4 pt-2 pb-12">
+      <section aria-label="今日のお題" className="flex flex-col gap-2">
+        <h2 className="text-sm text-hud-muted">今日 {dateLabel(list.today)}</h2>
+        {today !== null ? (
+          <button
+            type="button"
+            aria-pressed={selected === today.date}
+            onClick={() => setSelected(today.date)}
+            className="min-h-11 rounded-hud border border-hud-line px-4 py-2 text-left aria-pressed:border-hud-amber"
+          >
+            <b>{summaryLine(today)}</b>
+            <span className="ml-2 text-sm text-hud-muted">{today.theme}</span>
+          </button>
+        ) : (
+          <p className="text-sm">
+            {list.isRestDay ? "今日はお休み" : THINKING_MESSAGES["MSG-072"]}
+          </p>
+        )}
+      </section>
+
+      {carryovers.length > 0 && (
+        <section aria-label="持ち越し" className="flex flex-col gap-2">
+          <h2 className="text-sm text-hud-muted">持ち越し</h2>
+          {carryovers.map((item) => (
+            <button
+              key={item.date}
+              type="button"
+              aria-pressed={selected === item.date}
+              onClick={() => setSelected(item.date)}
+              className="min-h-11 rounded-hud border border-hud-line px-4 py-2 text-left text-sm aria-pressed:border-hud-amber"
+            >
+              {dateLabel(item.date)} {summaryLine(item)}（続きから）
+            </button>
+          ))}
+        </section>
+      )}
+
+      {detail !== null && (
+        <article
+          aria-label={`${detail.date} の思考トレ`}
+          className="flex flex-col gap-4 rounded-hud border border-hud-line bg-hud-panel px-4 py-4"
+        >
+          <header>
+            <p className="text-xs text-hud-muted">
+              {dateLabel(detail.date)}・{THINKING_KIND_LABELS[detail.kind]}・
+              {detail.theme}
+            </p>
+            <ReceivedText markdown={detail.topicMd} />
+            <details className="mt-2">
+              <summary className="cursor-pointer py-3 text-sm leading-5">
+                回答の型
+              </summary>
+              <ReceivedText markdown={detail.answerFormatMd} />
+            </details>
+          </header>
+
+          <section aria-label="v1" className="flex flex-col gap-2">
+            <h3 className="font-bold">① 最初の答え（v1）</h3>
+            {detail.v1 === null ? (
+              <AnswerForm
+                label="v1"
+                disabled={pending}
+                onConfirm={(text, confidence) =>
+                  setConfirm({ step: "v1", text, confidence })
+                }
+              />
+            ) : (
+              <LockedAnswer label="v1" step={detail.v1} />
+            )}
+          </section>
+
+          {detail.v1 !== null && (
+            <>
+              {detail.evidenceMd !== null && (
+                <section aria-label="証拠パック">
+                  <details>
+                    <summary className="cursor-pointer py-3 text-sm leading-5">
+                      証拠パック
+                    </summary>
+                    <ReceivedText markdown={detail.evidenceMd} />
+                  </details>
+                </section>
+              )}
+              <AiStep
+                title="反論"
+                ai={detail.adversary}
+                failedMessage={aiFailedText("反論")}
+                pending={pending}
+                onRetry={() =>
+                  void apply(
+                    () => retryThinkingRun(detail.date, "adversary"),
+                    "送り直す",
+                  )
+                }
+              />
+            </>
+          )}
+
+          {detail.adversary.doneAt !== null && (
+            <section aria-label="v2" className="flex flex-col gap-2">
+              <h3 className="font-bold">② 答え直し（v2）</h3>
+              {detail.v2 === null ? (
+                <AnswerForm
+                  label="v2"
+                  disabled={pending}
+                  onConfirm={(text, confidence) =>
+                    setConfirm({ step: "v2", text, confidence })
+                  }
+                />
+              ) : (
+                <LockedAnswer label="v2" step={detail.v2} />
+              )}
+            </section>
+          )}
+
+          {detail.v2 !== null && (
+            <AiStep
+              title="評価"
+              ai={detail.evaluation}
+              failedMessage={aiFailedText("評価")}
+              pending={pending}
+              onRetry={() =>
+                void apply(
+                  () => retryThinkingRun(detail.date, "judge"),
+                  "送り直す",
+                )
+              }
+            />
+          )}
+
+          {detail.evaluation.doneAt !== null && (
+            <section aria-label="弱点1行" className="flex flex-col gap-2">
+              <h3 className="font-bold">③ 弱点1行</h3>
+              {detail.weakness === null ? (
+                <>
+                  <input
+                    aria-label="弱点1行"
+                    value={weaknessValue}
+                    maxLength={THINKING_WEAKNESS_MAX_CHARS}
+                    onChange={(event) =>
+                      setWeakness(event.target.value.replace(/[\r\n]/g, ""))
+                    }
+                    className="min-h-11 w-full rounded border border-hud-line bg-hud-field px-3"
+                  />
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={pending || weaknessValue.trim() === ""}
+                    onClick={() =>
+                      void apply(
+                        () => putThinkingWeakness(detail.date, weaknessValue),
+                        "確定",
+                      )
+                    }
+                  >
+                    確定
+                  </button>
+                </>
+              ) : (
+                <p role="status">
+                  <b>{detail.weakness}</b>
+                  <span className="ml-2 text-sm text-hud-muted">
+                    完了（所要時間 {detail.durationMinutes ?? 0}分）
+                  </span>
+                </p>
+              )}
+            </section>
+          )}
+        </article>
+      )}
+
+      {past.length > 0 && (
+        <section aria-label="過去の記録" className="flex flex-col gap-1">
+          <h2 className="text-sm text-hud-muted">過去の記録</h2>
+          <ol className="flex flex-col">
+            {past.map((item) => (
+              <li key={item.date}>
+                <button
+                  type="button"
+                  onClick={() => setSelected(item.date)}
+                  className="flex min-h-11 w-full items-center gap-3 border-b border-hud-line py-2 text-left text-sm"
+                >
+                  <span className="shrink-0 text-hud-muted">
+                    {dateLabel(item.date)}
+                  </span>
+                  <span className="shrink-0">
+                    {THINKING_KIND_LABELS[item.kind]}
+                  </span>
+                  <span className="min-w-0 truncate">{item.weakness}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <ConfirmPanel
+        open={confirm !== null}
+        message={THINKING_MESSAGES["MSG-073"]}
+        confirmLabel="確定する"
+        cancelLabel="やめる"
+        onConfirm={() => {
+          const current = confirm;
+          setConfirm(null);
+          if (current === null || detail === null) return;
+          void apply(
+            () =>
+              putThinkingAnswer(
+                detail.date,
+                current.step,
+                current.text,
+                current.confidence,
+              ),
+            "確定",
+          );
+        }}
+        onCancel={() => setConfirm(null)}
+      />
+      <BottomNotices notices={notices} onClose={() => setNotices([])} />
+    </div>
+  );
+}

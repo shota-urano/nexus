@@ -355,6 +355,7 @@ describe("TC102 openapi.yaml の Home に research（必須）がある（DD-04 
       noticeAlertCount: 0,
       vocabDueCount: 0,
       books: null,
+      thinking: { isRestDay: false, today: null, carryoverCount: 0 },
     };
     expect(validate(body)).toBe(false);
     expect(validate({ ...body, research: { unreadCount: -1 } })).toBe(false);

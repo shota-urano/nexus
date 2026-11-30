@@ -3,6 +3,7 @@ import {
   failRun,
   requeueAnswer,
   requeueRelate,
+  enqueueThinking,
   type PickedRun,
 } from "../../server/ai-jobs";
 import type { Database } from "../../server/db/connection";
@@ -24,6 +25,8 @@ import { RunStopRequested } from "./outcome";
 import { runAnswer } from "./answer";
 import { runRelate } from "./relate";
 import { enqueueSummarizeIfNeeded, runSummarize } from "./summarize";
+import { runThinking } from "./thinking";
+import { setThinkingAiText } from "../../server/repositories/thinking";
 
 export type { ExecuteContext } from "./context";
 
@@ -68,6 +71,9 @@ export function createPurposes(deps: PurposesDeps): Purposes {
           await runRelate(deps, run, context);
         } else if (run.purpose === "answer") {
           if (await runAnswer(deps, run, context)) afterAnswer(run);
+        } else if (run.purpose === "adversary" || run.purpose === "judge") {
+          // 思考トレの反論と評価（FN-062。CR-038）。
+          await runThinking(deps, run, context);
         } else {
           await runSummarize(deps, run, context);
         }
@@ -159,6 +165,24 @@ export function createPurposes(deps: PurposesDeps): Purposes {
           return "retried" as const;
         }
         markReplyFailed(db, run.replyMessageId);
+      }
+      // 思考トレの反論と評価は、1回目の E09〜E11 なら途中の文を空に戻して attempt 2 を待ちに入れる
+      // （RD-03 R58。DD-02 FN-062 手順 4。CR-038）。
+      if (
+        (run.purpose === "adversary" || run.purpose === "judge") &&
+        run.thinkingDate !== null &&
+        run.attempt === 1 &&
+        RETRYABLE_CODES.includes(nexus.code)
+      ) {
+        setThinkingAiText(db, run.thinkingDate, run.purpose, "");
+        enqueueThinking(
+          db,
+          run.purpose,
+          run.thinkingDate,
+          run.attempt + 1,
+          now,
+        );
+        return "retried" as const;
       }
       return "failed" as const;
     });

@@ -258,8 +258,8 @@ describe("TC165 ホームの本質（SCR-001-O01、O09、O11。CR-026）", () =>
     },
   };
 
-  it("HUD の機能は8つで、本質は English の次。本質のカードは /essence へ移り、単元の名前と採点待ちと未着を出す", () => {
-    expect(FEATURES).toHaveLength(8);
+  it("HUD の機能は9つ（CR-038 で Thinking を足した）で、本質は English の次。本質のカードは /essence へ移り、単元の名前と採点待ちと未着を出す", () => {
+    expect(FEATURES).toHaveLength(9);
     expect(FEATURES.map((feature) => feature.key).slice(0, 3)).toEqual([
       "news",
       "english",

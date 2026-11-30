@@ -2,7 +2,7 @@
 id: DD-02
 name: 処理設計書（処理ロジック）
 phase: 詳細設計
-version: 1.11
+version: 1.12
 updated: 2026-11-30
 ---
 
@@ -24,6 +24,7 @@ updated: 2026-11-30
 - 1.9: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、FN-051〜FN-056（単語帳）の処理を足し、FN-020 に単語帳の復習の数を、3章 P01 に DELETE のオリジンの確かめを足した（Q-126〜Q-134 の答え）。
 - 1.10: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、FN-057〜FN-059（Books）の処理を足し、FN-017 と FN-020 の新着と未読から種類 books を外し、FN-020 に Books の行を、3章 P07 に Books の渡す内容を、P08 に Books の検索の本文を足した（Q-135〜Q-140 の答え）。
 - 1.11: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、FN-049 の鍵の確かめに配信元 sharpen、se を足した。
+- 1.12: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、FN-060〜FN-064（思考トレ）の処理を足し、FN-020 に Thinking のカードを、3章 P06 に反論と評価の送り直しを、P07 に反論と評価の決まりの文と渡す内容を足した（Q-141〜Q-155 の答え）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
 
@@ -81,7 +82,12 @@ updated: 2026-11-30
 | FN-057 教材の候補の受信（IF-017。CR-036） | 書く | DD-01 M11（`postBooksList`）と M43 |
 | FN-058 Books の表示と選択（CR-036） | 書く | DD-01 M11（`listBooksMonths`、`getBooksList`、`setBookSelection`）と M44 |
 | FN-059 選択の提供（IF-018。CR-036） | 書く | DD-01 M11（`getBooksSelections`）と M43 |
-| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013〜IF-018 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049、FN-055、FN-057、FN-059 の節に書く | DD-01 M11 |
+| FN-060 お題の受信（IF-019。CR-038） | 書く | DD-01 M11（`postThinkingTopic`）と M45 |
+| FN-061 思考トレの表示と答えの確定（CR-038） | 書く | DD-01 M11（`listThinking`、`getThinking`、`openThinking`、`putThinkingAnswer`）と M46 |
+| FN-062 反論と評価の AI の実行（CR-038） | 書く | DD-01 M25、M26、M45（`retryThinkingRun`） |
+| FN-063 弱点1行の確定（CR-038） | 書く | DD-01 M11（`putThinkingWeakness`）と M46 |
+| FN-064 記録の提供（IF-020。CR-038） | 書く | DD-01 M11（`getThinkingRecordForSender`）と M45 |
+| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013〜IF-020 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049、FN-055、FN-057、FN-059、FN-060、FN-064 の節に書く | DD-01 M11 |
 | IF-004 | 3章 P06、P07 と FN-002、FN-015 の節に書く | DD-01 M26 |
 
 ## 2. 処理ごとの定義
@@ -393,6 +399,7 @@ sequenceDiagram
    `noticeAlertCount`: `notice` の `level` が alert で、`content_state` が無いか `is_read` が 0 の数。画面は 1 以上のときだけヘッダーの下に「要対応の知らせ {件数}件」の行を出し、押すと `/notices` へ移る（CR-033。案の Q-A1 の答え）。
    `vocabDueCount`: `vocab_word` の `state` が learning で `next_date` が今日以前の数。画面は 1 以上のときだけ English のカードに「・復習 {件数}語」を足す（CR-034。Q-128 の答え）。
    `books`: `books_list` の `month` が一番新しい行の内容ID と月と、その `books_candidate` の `selection` が undecided の数（`undecidedCount`）。無ければ null。画面は null でなければいつも「AI に質問」の上に「Books {月}月 未定 {件数}件」の行を出し（0件でも出す）、押すと `/books` へ移る（CR-036。Q-139 の答え）。
+   `thinking`: `isRestDay`（日本時間の今日が土曜か日曜）、`today`（`thinking_topic` に今日の日付があれば、日付と種目と進み具合。無ければ null）、`carryoverCount`（今日より前の日付で、`thinking_record` の `completed_at` が空の `thinking_topic` の数）。進み具合は FN-061 手順 3 の決め方。画面は Thinking のカードに出す（CR-038。Q-151、Q-154 の答え）。
    `essence`: `kind` essence の `content` のうち `target_date` が一番新しい行の内容ID と単元の名前。`isCompleted` は `essence_answer` があるか、`isGraded` はその `graded_at` が空でないか。無ければ null（CR-026）。
 7. `notices`: 日本時間の今が 7:00 以後で、`delivery` に今日の `target_date` で `result` accepted の行が brain-harness に無ければ MSG-015。sharpen は英語と本質を同じ配信元で送るので、`content` に今日の `target_date` の `kind` english が無ければ MSG-016、`kind` essence が無ければ MSG-052（CR-026）。`ai.hasFailure` が真なら MSG-017（BD-11 M01、M02）。
 8. 読めなければ 500。画面は HUD とカードを出し、数の場所に MSG-019 を出す。
@@ -668,6 +675,41 @@ sequenceDiagram
 2. M11 は道の月が `YYYY-MM`（月は01〜12）かを確かめ、外れたら 400 と MSG-033（項目「month」）。
 3. M43 は `books_list` を月で読み、無ければ 404 と MSG-070（月）。候補を `lane`（liberal を先）、`position` の順に読み、`id`、`lane`、`selection`、`selectedAt` を返す。
 
+### FN-060 お題の受信（IF-019。CR-038）
+
+1. M11 は本文が 256 KiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-019。配信元 sharpen）。通らなければ 401 と MSG-032。
+2. M11 は本文を M10 の `ThinkingTopicPayload` で確かめる（BD-02 FN-060 の入力データの上限。`date` は `YYYY-MM-DD`、`kind` は question・judgment・taste・refutation・connection、文の欄は空白だけでない）。外れたら 400 と MSG-033（項目の名前）。
+3. M45 は1つの書き込みのトランザクションで `thinking_record` を日付で読み、`v1_locked_at` が空でなければ 409 `state_conflict` と MSG-075（日付）。そうでなければ `thinking_topic` を作るか置き換え（`received_at` は今）、200 で `date` と `created` を返す。`delivery` と `ai_run` は作らない。
+
+### FN-061 思考トレの表示と答えの確定（CR-038）
+
+1. M11 は 3章 P01 で端末の鍵を確かめる（PUT と POST はオリジンも）。道の日付が `YYYY-MM-DD` でなければ 404 と MSG-019。
+2. `listThinking`: M45 は `thinking_topic` に `thinking_record` を外部結合して日付の新しい順に全部読み、日付、種目、テーマ、進み具合、弱点1行を返す。`today` と `isRestDay` を添える。画面は今日、持ち越し（今日より前で完了していない）、過去（完了した）に分ける。
+3. 進み具合: 記録が無いか `v1_locked_at` が空なら not_started、`adversary_done_at` が空なら awaiting_adversary、`v2_locked_at` が空なら awaiting_v2、`evaluation_done_at` が空なら awaiting_evaluation、`completed_at` が空なら awaiting_weakness、ほかは done。
+4. `getThinking`: お題が無ければ 404 と MSG-019。お題と記録と、目的ごとに一番新しい `ai_run`（`thinking_date` が同じ）の状態を返す。`v1_locked_at` が空なら `evidenceMd` は null（RD-03 R54）。
+5. `openThinking`: お題が無ければ 404。1つの書き込みのトランザクションで `thinking_record` が無ければ作り（`opened_at` は今）、あれば変えない。200 で中身（手順 4）を返す。
+6. `putThinkingAnswer`（道の `step` は v1 か v2）: 本文を `ThinkingAnswerBody`（`text` は空白だけでなく 4,000 文字まで、`confidence` は 0〜100 の10の倍数）で確かめ、外れたら 400 と MSG-019。M45 は1つの書き込みのトランザクションで記録を読み（無ければ `opened_at` を今にして作る）、v1 は `v1_locked_at` が空のとき、v2 は `adversary_done_at` があり `v2_locked_at` が空のときだけ答えと確信度と今を入れ、目的 adversary（v1）か judge（v2）の `ai_run` を `attempt` 1 で待ちに入れる（M20）。条件に合わなければ 409 `state_conflict` と MSG-076。200 で中身を返す。
+7. 画面（M46）は確定の前に MSG-073 で確かめる（「確定する」「やめる」）。確定と送り直しのボタンは結果が出るまで押せなくする。反論か評価の実行が待ちか処理中なら2秒ごとに `getThinking` を読み直す。409 は MSG-076 を出して読み直す。ほかの失敗は MSG-003（操作「確定」か「送り直す」）。お題が1つも無ければ MSG-072。
+
+### FN-062 反論と評価の AI の実行（CR-038）
+
+1. M24 が拾った `ai_run` の目的が adversary か judge なら、M25 は M45 で渡す内容を組み立てる（3章 P07）。反論は `adversary_done_at` が空、評価は `evaluation_done_at` が空でなければ、実行を完了にして何もしない（二重の実行を防ぐ）。
+2. M25 は M26 で呼ぶ（ツール無し、`--model opus`。X-02 ADR-023）。文の続きを手元にため、500 ミリ秒ごとに `thinking_record` の `adversary_md` か `evaluation_md` を置き換える（途中の文を画面が読む）。
+3. 成功の終わりの出来事で、1つのトランザクションで `result` の文を本文にし、`adversary_done_at` か `evaluation_done_at` を今にし、評価なら最後の `^弱点[:：]\s*(.+)$` の行の文を前後の空白を除いて200文字までにして `weakness_draft` に入れ（無ければ空）、実行を完了にする。
+4. 失敗は 3章 P06 の失敗の扱い。adversary と judge で `attempt` が1、分類が E09〜E11 なら、途中の文を空に戻して同じ日付と目的で `attempt` 2 を待ちに入れる（RD-03 R58）。
+5. `retryThinkingRun`（本文 `{ step: "adversary" | "judge" }`）: M45 は1つの書き込みのトランザクションで、その目的の一番新しい `ai_run` が failed で、その段がまだ完了していないときだけ、途中の文を空にして `attempt` 1 で待ちに入れる。条件に合わなければ 409 と MSG-076。
+
+### FN-063 弱点1行の確定（CR-038）
+
+1. M11 は 3章 P01 で鍵とオリジンを確かめ、本文を `ThinkingWeaknessBody`（`text` は空白だけでなく 200 文字まで、改行なし）で確かめる。外れたら 400 と MSG-019。
+2. M45 は1つの書き込みのトランザクションで、`evaluation_done_at` があり `completed_at` が空のときだけ `weakness` を前後の空白を除いた文に、`completed_at` を今にする。条件に合わなければ 409 と MSG-076。200 で中身を返す。所要時間は `completed_at` − `opened_at` を分に丸めたもの（Q-152、Q-155 の答え）。
+
+### FN-064 記録の提供（IF-020。CR-038）
+
+1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-020。配信元 sharpen）。通らなければ 401 と MSG-032。
+2. 道の日付が `YYYY-MM-DD` でなければ 400 と MSG-033（項目「date」）。お題が無ければ 404 と MSG-077（日付）。
+3. M45 はお題と記録と進み具合と所要時間を返す（BD-06 IF-020 3.2）。
+
 ### FN-049 知らせを受け取る（IF-015。CR-033）
 
 1. M11 は本文の大きさが 1 MiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-015。配信元 vuln-watch、brain-capture、sharpen、se。Q-123 の AI の案。後の2つは CR-037）。通らなければ 401 と MSG-032。
@@ -699,6 +741,8 @@ sequenceDiagram
 | C11 | 送信のコマンドの引数とファイル（CR-020） | 引数 → ファイルの大きさ → JSON → 形（C10 と同じ M10 の定義）→ 環境変数 | 入口層 M34（FN-028） | MSG-049、終了コード 2 |
 | C12 | IF-017 の本文（CR-036） | 大きさ（256 KiB）→ 鍵 → JSON → 全体の形と各欄の上限（FN-057 の手順 2） | 入口層 M11、 共有の型層 M10 | 413 MSG-034、401 MSG-032、400 MSG-033 |
 | C13 | SCR-019-I02 選択（CR-036） | read、skip、undecided のどれか | 画面層 M44（3つのボタンだけ）、 入口層 M11（`BookSelectionBody`） | 400。画面は MSG-003 |
+| C14 | IF-019 の本文（CR-038） | 大きさ（256 KiB）→ 鍵 → JSON → 形と各欄の上限（FN-060 の手順 2） | 入口層 M11、 共有の型層 M10 | 413 MSG-034、401 MSG-032、400 MSG-033 |
+| C15 | SCR-020-I01〜I05 答え、確信度、弱点1行（CR-038） | 答えは 4,000 文字まで、確信度は 0〜100 の10刻み、弱点1行は 200 文字まで改行なし。どれも空白だけでない | 画面層 M46（確定を押せなくする）、 入口層 M11（`ThinkingAnswerBody`、`ThinkingWeaknessBody`） | 400。画面は MSG-019 |
 
 - チェックの順序: 表の C08、C09、C10、C11 の矢印の順に確かめ、最初の違反で止めて返す。ただし FN-001 の記事ごとの形は、全ての記事を確かめて、外れた記事を全て `rejected` に集める（BD-02 FN-001）。
 - 二重のチェック: 画面で確かめる項目も、サーバ（M11 か業務層）で必ず確かめる。画面を通らない求めでも素通りさせないためである。
@@ -712,6 +756,7 @@ sequenceDiagram
 | 発言の応答の状態 | `message.reply_state`（BD-07 4.2 の値） | M18（FN-016）と M25（FN-015）。遷移前の状態を条件にした更新で行う（DD-05） | 何もせずに今の発言を返す |
 | AI の実行の状態 | `ai_run.state`（BD-07 4.2 の値） | M20 だけ。遷移前の状態を条件にした更新で行い、更新した行が無ければ遷移しなかったとして扱う | ログに出し、何もしない |
 | メモの続きの状態（CR-032） | `memo_followup.state`（awaiting_candidates、awaiting_restatement、awaiting_recall、done）と `restatement_taken_at` | M38 だけ。1つの書き込みのトランザクションで読んで判定し、DD-03 の検査制約が値の組み合わせを守る | 端末は 409 と MSG-057、配信元は 409 と MSG-058 |
+| 思考トレの進み具合（CR-038） | `thinking_record` の `v1_locked_at`、`adversary_done_at`、`v2_locked_at`、`evaluation_done_at`、`completed_at`（FN-061 手順 3 で決める。状態の列は持たない） | M45 だけ。空の列を条件にした更新で進め、DD-03 の検査制約が順番を守る | 端末は 409 と MSG-076、配信元は 409 と MSG-075 |
 
 ### アルゴリズムとデータ構造
 
@@ -789,11 +834,13 @@ sequenceDiagram
    - 英語（M16）: 学習テーマと、対象の種類が `phrase` なら対象の文とその文の注と語句、`page` なら教材の本文と読む教材の英文と和訳。
    - 本質（M36。CR-026）: 単元の名前、レッスンの本文、問題の番号と問題文。問題の解答（`answerMd`）は入れない（考える前に答えを見せない）。対象の種類は `page` だけ（教材の全体）。
    - 知らせ（M39。CR-033）: 見出し、送り元、重さ、届いた日時、本文。対象の種類は `page` だけ（知らせの全体）。
+   - 反論（M45。CR-038）: 決まりの文に、反論の役であること、sharpen が送った反論の役の指示の全文（その日の写し。決まりの文として渡し、従わせる）、日本語で答えることを入れる。読む材料は、お題（種目、テーマ、お題、回答の型）、v1 と確信度、証拠パック（あれば）だけ（RD-03 R55）。
+   - 評価（M45。CR-038）: 決まりの文に、評価の役であること、評価の役の指示の全文、最後の行に「弱点: 」で始まる1行（200文字まで）で弱点の下書きを書くこと、日本語で答えることを入れる。読む材料は、お題、v1 と確信度、反論、v2 と確信度、弱点ログの直近2週分。
    - Books（M43。CR-036）: 見出し（月）と、テーマのまとまりごとに、テーマの区分と名前、候補ごとの書名、著者、出版年、種類、点数、リンク、理由、本人の選択。対象の種類は `page` だけ（その月の一覧の全体）。
    - 対象の無い会話: 対象の内容を入れない。
 4. relate と summarize の読む材料: FN-002 の手順 3、FN-015 の会話の要約の手順 2。
 5. 組み立てた全体が 9 MB を超えたら、組み立てずに失敗（理由「渡す内容が大きすぎる」）にする。標準入力の上限 10 MB（DD-04 4.2）を超えないためである。
-- 使う処理: FN-002、FN-015。
+- 使う処理: FN-002、FN-015、FN-062。
 
 ### P08 検索の索引を作り直す
 
@@ -863,6 +910,13 @@ sequenceDiagram
 | FN-057 | BD-02 FN-057、BD-06 IF-017 | DD-01 M11、DD-01 M43 | `books_list`、`books_candidate`、`content`、`search_index`、`sender_key` | 書く |
 | FN-058 | BD-02 FN-058 | DD-01 M11、DD-01 M43、DD-01 M44 | `books_list`、`books_candidate`、`content`、`content_state`、`device` | 書く |
 | FN-059 | BD-02 FN-059、BD-06 IF-018 | DD-01 M11、DD-01 M43 | `books_list`、`books_candidate`、`sender_key` | 書く |
+| FN-060 | BD-02 FN-060、BD-06 IF-019 | DD-01 M11、DD-01 M45 | `thinking_topic`、`thinking_record`、`sender_key` | 書く |
+| FN-061 | BD-02 FN-061 | DD-01 M11、DD-01 M45、DD-01 M46 | `thinking_topic`、`thinking_record`、`ai_run`、`device` | 書く |
+| FN-062 | BD-02 FN-062、BD-06 IF-004 | DD-01 M25、DD-01 M26、DD-01 M45 | `thinking_topic`、`thinking_record`、`ai_run` | 書く |
+| FN-063 | BD-02 FN-063 | DD-01 M11、DD-01 M45、DD-01 M46 | `thinking_record`、`device` | 書く |
+| FN-064 | BD-02 FN-064、BD-06 IF-020 | DD-01 M11、DD-01 M45 | `thinking_topic`、`thinking_record`、`sender_key` | 書く |
+| IF-019 | BD-06 IF-019 | DD-01 M11 | FN-060 と同じ | FN-060 に書いた |
+| IF-020 | BD-06 IF-020 | DD-01 M11 | FN-064 と同じ | FN-064 に書いた |
 | IF-017 | BD-06 IF-017 | DD-01 M11 | FN-057 と同じ | FN-057 に書いた |
 | IF-018 | BD-06 IF-018 | DD-01 M11 | FN-059 と同じ | FN-059 に書いた |
 | IF-016 | BD-06 IF-016 | DD-01 M11 | FN-055 と同じ | FN-055 に書いた |
@@ -872,7 +926,7 @@ sequenceDiagram
 | IF-005 | BD-06 IF-005 | DD-01 M11 | FN-025 と同じ | FN-025 に書いた |
 | IF-004 | BD-06 IF-004 | DD-01 M26 | `ai_run`、`message` | 3章 P06、P07 に書いた |
 
-- BD-02 の FN-001〜FN-033、FN-043〜FN-059、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013〜IF-018 は、全て 1章の一覧にある。
+- BD-02 の FN-001〜FN-033、FN-043〜FN-064、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013〜IF-020 は、全て 1章の一覧にある。
 - BD-02 の決定表は、BD-02 4章のとおり機能ごとには無く、業務ルールと異常系の表に書かれている。それらの結果は、各処理の手順と「結果とメッセージ」に対応させた。
 - BD-03 の入力チェック（SCR-002-I01、SCR-002-I02、SCR-005-I01、SCR-006-I01、SCR-008-I01）は、全て 2章の入力チェックの表にある。
 

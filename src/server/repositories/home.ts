@@ -101,6 +101,7 @@ export function hasRecentUnrecoveredFailure(
                  AND (
                    (f.reply_message_id IS NOT NULL AND n.reply_message_id = f.reply_message_id)
                    OR (f.relate_delivery_id IS NOT NULL AND n.relate_delivery_id = f.relate_delivery_id)
+                   OR (f.thinking_date IS NOT NULL AND n.thinking_date = f.thinking_date AND n.purpose = f.purpose)
                  )
             )
        ) AS has_failure`,
