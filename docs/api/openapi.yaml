@@ -41,8 +41,11 @@ paths:
         - name: date
           in: query
           required: false
-          description: 対象日。省くと日本時間の今日
-          schema: { $ref: '#/components/schemas/Date' }
+          description: 対象日。省くと日本時間の今日。`all` なら日付の選択肢の全ての日の記事を返し、`date` は今日にする（CR-039）
+          schema:
+            oneOf:
+              - { $ref: '#/components/schemas/Date' }
+              - { type: string, enum: [all] }
       responses:
         '200':
           description: 図のデータ
