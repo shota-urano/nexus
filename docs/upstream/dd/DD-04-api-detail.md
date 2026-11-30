@@ -2,8 +2,8 @@
 id: DD-04
 name: API 詳細設計書
 phase: 詳細設計
-version: 1.11
-updated: 2026-11-29
+version: 1.12
+updated: 2026-11-30
 ---
 
 # DD-04 API 詳細設計書（NEXUS）
@@ -25,6 +25,7 @@ updated: 2026-11-29
 - 1.9: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、メモの続きの operation（`listConversationCaptures`、`putMemoRestatement`、`putMemoCandidates`、`putMemoRecall`、`listMemoRestatements`、`markMemoRestatementsTaken`）と、エラーの `code` の `state_conflict` を足した（`openapi.yaml`）。`getHome` に `memoFollowupCount` を足した。初めは Inbox の先頭に出す AI の案で書いたが、本人回答（2026-11-29）で AI チャットの中（`/memo` を送った会話）に変えた（Q-117 の答え）。一覧は `listConversationCaptures`（会話の書き残しとメモの続き）にし、`postCapture` に `conversationId` を、`getHome` に `memoFollowupConversationId` を足した。
 - 1.10: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、知らせの operation（`postNotices`、`listNotices`、`getNotice`）を足した（`openapi.yaml`）。`getHome` に `noticeAlertCount` を足した。
 - 1.11: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、単語帳の operation（`getVocabState`、`listVocabWords`、`addVocabWord`、`editVocabWord`、`deleteVocabWord`、`markVocabLearned`、`answerVocab`、`listVocabWordsForSender`、`addVocabWordsFromSender`）と、エラーの `code` の `duplicate` を足した（`openapi.yaml`）。`getHome` に `vocabDueCount` を足し、端末の API のオリジンの確かめに DELETE を足した。
+- 1.12: X-04 CR-035（2026-11-30）で、`setRead` と `setSaved` の画面の欄に SCR-013-A08、A12 と SCR-017-A04、A05 を足した。API は変えていない。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -267,8 +268,8 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `getGalaxy` | FN-003、SCR-002-A01、SCR-002-A02、SCR-002-A03 | 本人 | ENT-001、ENT-002、ENT-004、ENT-006 |
 | `getArticle` | FN-004、SCR-002-A04、SCR-003-A01、SCR-003-A06、SCR-001-A04 | 本人 | ENT-001、ENT-002、ENT-004、ENT-006 |
 | `markOpened` | FN-004、FN-009、FN-027、FN-032、SCR-003-A01、SCR-005-A01、SCR-011-A01、SCR-013-A01 | 本人 | ENT-006 |
-| `setRead` | FN-005、SCR-003-A02、SCR-003-A03、SCR-005-A12、SCR-011-A04、SCR-011-A05 | 本人 | ENT-006 |
-| `setSaved` | FN-006、SCR-003-A04、SCR-005-A08、SCR-011-A06 | 本人 | ENT-006 |
+| `setRead` | FN-005、SCR-003-A02、SCR-003-A03、SCR-005-A12、SCR-011-A04、SCR-011-A05、SCR-013-A12、SCR-017-A04 | 本人 | ENT-006 |
+| `setSaved` | FN-006、SCR-003-A04、SCR-005-A08、SCR-011-A06、SCR-013-A08、SCR-017-A05 | 本人 | ENT-006 |
 | `listEnglishSets` | FN-008、SCR-004-A01、SCR-004-A03 | 本人 | ENT-001、ENT-003、ENT-005、ENT-006 |
 | `getEnglishSet` | FN-009、SCR-004-A02、SCR-005-A01、SCR-005-A11 | 本人 | ENT-001、ENT-003、ENT-005、ENT-006 |
 | `putEnglishAnswer` | FN-012、SCR-005-A07 | 本人 | ENT-005、ENT-006 |
