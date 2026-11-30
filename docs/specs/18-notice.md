@@ -58,9 +58,9 @@ MSG-019、MSG-032〜MSG-034、MSG-060、MSG-061（BD-09 1.1）。DD-06 E01〜E03
   - 受け入れ基準: DD-10 TC180、TC181 が通る; 幅 390 ピクセルと iPad の幅（1180 ピクセル）で撮った画面を本人が見て確かめる
 - [ ] [人間] vuln-watch の送り先を NEXUS にし、brain-harness の書き残しの取り込みの失敗の知らせを NEXUS に送るようにし、本人が `sender-key issue vuln-watch` で鍵を作って vuln-watch に入れ、本番で知らせが届くことを確かめる（IF-015、BD-11、CR-033）
   - 受け入れ基準: RD-15 AC47、AC48 を本番で確かめる
-- [ ] [Backend] マイグレーション `0010-notice-senders.sql`（`sender_key` に se、dev-run、`notice` の送り元に sharpen、se、dev-run）、配信元 se と dev-run（IF-015 だけ）と sharpen の IF-015、M10 の知らせの送り元、M39 と入口 `postNotices` の送り元を足す（FN-049、DD-01 M10・M12・M39、DD-02 FN-049、DD-03、DD-04、BD-06 IF-015、CR-037）
+- [x] [Backend] マイグレーション `0010-notice-senders.sql`（`sender_key` に se、dev-run、`notice` の送り元に sharpen、se、dev-run）、配信元 se と dev-run（IF-015 だけ）と sharpen の IF-015、M10 の知らせの送り元、M39 と入口 `postNotices` の送り元を足す（FN-049、DD-01 M10・M12・M39、DD-02 FN-049、DD-03、DD-04、BD-06 IF-015、CR-037）
   - 受け入れ基準: DD-10 TC200、TC102 が通る
-- [ ] [Frontend] 知らせの一覧と中身（M40）の送り元の名前に「学習セットの配信」「/se の質問」「夜勤の報告」を足す（FN-050、DD-01 M40、BD-03 SCR-017-O02、CR-037）
+- [x] [Frontend] 知らせの一覧と中身（M40）の送り元の名前に「学習セットの配信」「/se の質問」「夜勤の報告」を足す（FN-050、DD-01 M40、BD-03 SCR-017-O02、CR-037）
   - 受け入れ基準: DD-10 TC201 が通る
 - [ ] [人間] 本人が `sender-key issue se` と `sender-key issue dev-run` で鍵を作って software-engineer ハーネスと kit の設定に入れ、sharpen、/se、dev-run から本番で知らせが届くことを確かめてから、cerebellum への送信をやめる（IF-015、BD-11、CR-037）
   - 受け入れ基準: RD-15 AC47、AC48 を本番で確かめる
