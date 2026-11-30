@@ -1,4 +1,8 @@
-import { noticeBatchSchema } from "../../../contracts/notice";
+import {
+  NOTICE_SENDERS,
+  type NoticeSender,
+  noticeBatchSchema,
+} from "../../../contracts/notice";
 import { failureReason } from "../../../server/ingest";
 import type { Notices } from "../../../server/notices";
 import { logLevelOf } from "../../../server/shared/errors";
@@ -8,7 +12,7 @@ import { errorResponse } from "./errors";
 import { readJsonBody, type SenderApiContext, senderApi } from "./sender-api";
 
 // 知らせの API（DD-01 M11。DD-02 FN-049、FN-050、DD-04。CR-033）。
-// 配信元 vuln-watch、brain-capture（IF-015）:
+// 配信元 vuln-watch、brain-capture、sharpen、se、dev-run（IF-015。後の3つは CR-037）:
 //   `postNotices`  POST `/api/notices`  本文 `{ items: [{ slug, kind, title, bodyMd? }] }`（1〜100件）
 // 端末:
 //   `listNotices`  GET `/api/app/notices`
@@ -52,7 +56,7 @@ export function postNotices(
       if (
         parsed === null ||
         !parsed.success ||
-        (sender !== "vuln-watch" && sender !== "brain-capture")
+        !(NOTICE_SENDERS as readonly string[]).includes(sender)
       ) {
         const field =
           parsed === null || parsed.success
@@ -70,7 +74,9 @@ export function postNotices(
           values: { 項目: field === "items" ? "items" : field },
         });
       }
-      return Response.json(context.notices.receive(sender, parsed.data.items));
+      return Response.json(
+        context.notices.receive(sender as NoticeSender, parsed.data.items),
+      );
     },
     {
       usedInterface: "IF-015",
