@@ -213,6 +213,40 @@ describe("getGalaxy（FN-003）", () => {
     expect([...body.themes].sort()).toEqual(["AI", "半導体"].sort());
   });
 
+  it("CR-039 date=all は日付の選択肢の全ての日の記事を返し、date は今日", async () => {
+    const { status, json } = await galaxy("all");
+    expect(status).toBe(200);
+    const body = json as Galaxy;
+    expect(body.date).toBe("2026-12-01");
+    expect(
+      body.nodes.map((node) => node.contentId).sort((a, b) => a - b),
+    ).toEqual([d1.A1, d1.A2, d1.A3, d1.P1, d1.P2, d1.P8].sort((a, b) => a - b));
+    expect([...body.themes].sort()).toEqual(["AI", "半導体"].sort());
+    expect(body.links).toEqual(
+      expect.arrayContaining([
+        { fromContentId: d1.A1, toContentId: d1.A2, relationType: "follow_up" },
+        {
+          fromContentId: d1.A1,
+          toContentId: d1.P1,
+          relationType: "background",
+        },
+      ]),
+    );
+  });
+
+  it("CR-039 見出しの先頭のタグ（[金融] など）を外して返す", async () => {
+    db.prepare("UPDATE content SET title = ? WHERE content_id = ?").run(
+      "[問い:プログラミングハーネスに必要なもの] コンテキストの組み方",
+      d1.A1,
+    );
+    const body = (await galaxy()).json as Galaxy;
+    expect(body.nodes.find((node) => node.contentId === d1.A1)?.title).toBe(
+      "コンテキストの組み方",
+    );
+    const detail = (await article(d1.A1)).json as ArticleDetail;
+    expect(detail.title).toBe("コンテキストの組み方");
+  });
+
   it("TC20 記事の無い日は 200 で nodes が空", async () => {
     const { status, json } = await galaxy("2026-11-30");
     expect(status).toBe(200);

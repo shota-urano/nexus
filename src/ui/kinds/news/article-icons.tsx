@@ -1,5 +1,6 @@
 // 記事の案内のアイコンのボタンの図（DD-01 M08。BD-03 SCR-003 の 3.2、SCR-003-O07、CR-018）。
-// 「読んだ」「未読に戻す」は本、「保存」「保存を外す」はブックマーク、「AI に質問」は吹き出し。
+// 「読んだ」「未読に戻す」は本、「保存」「保存を外す」はブックマーク、「AI に質問」は吹き出し、
+// 「元の記事を開く」は外へ出る矢印（CR-039）。
 // 既読と保存は、状態が入のときにアイコンを塗る（`filled`）。
 // アイコンは SVG をここに書き、外から読み込まない。ボタンの名前は使う側が `aria-label` で付ける。
 
@@ -42,6 +43,16 @@ export function ChatIcon() {
     <svg {...SVG_PROPS} fill="none">
       <path d="M4 5h16v11H9l-5 4z" />
       <path d="M8 9.5h8M8 12.5h5" />
+    </svg>
+  );
+}
+
+export function ExternalLinkIcon() {
+  return (
+    <svg {...SVG_PROPS} fill="none">
+      <path d="M14 4h6v6" />
+      <path d="M20 4 11 13" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
     </svg>
   );
 }

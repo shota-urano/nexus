@@ -29,10 +29,13 @@ import { WaitMark } from "./wait-mark";
 //   `related` のうち、図に無い記事と線を図に足す（DD-02 FN-003 手順 5）。動いている間に押し直すと、
 //   前の読み込みを止め、最後の1回だけを受ける。
 // - 案内で関係のある記事を押すと、図の中心もその記事に移す（BD-03 遷移表 SCR-003-A06）。
+// - 日付（I01）の選択肢は「全日」と日付（CR-039）。初めは今日。全日はサーバに `date=all` で頼む。
 // - テーマ（I02）は選択欄にする（CR-019）。選択肢は「すべて」と応答の `themes`（選んだ日の記事のテーマ）。
 // - 「未読だけ」のスイッチ（I03、A06。CR-018、CR-019）を入にすると、図を未読の記事だけにし、切にすると
-//   全てに戻す。テーマの絞り込みと重ね、サーバは呼ばない。スイッチには選んだ日の記事のうち未読の数を
-//   添え、案内で既読を変えるとその数も変える。
+//   全てに戻す。日付とテーマで絞った上に重ねる（かつ。CR-039）。サーバは呼ばない。スイッチには
+//   日付とテーマで絞った記事のうち未読の数を添え、案内で既読を変えるとその数も変える。
+// - 日付、テーマ、「未読だけ」は1行に並べる（CR-039）。日付を替えても、テーマと「未読だけ」は保つ。
+//   替えた日にそのテーマの記事が無ければ、テーマを「すべて」に戻す。
 // - 0件は MSG-001、読めなければ MSG-019。読み込み中は図の場所に待つ印を出し、日付とテーマは選べる。
 //   401 のときは図を出さない（全面の知らせは M01 の枠が出す）。
 // - 案内の面を開いている間は、図を指でずらす操作と拡大縮小を切る。案内で関係のある記事を
@@ -43,6 +46,8 @@ import { WaitMark } from "./wait-mark";
 type Phase = "loading" | "ready" | "failed" | "unauthorized";
 
 const ALL_THEMES = "";
+// 日付の選択肢の「全日」（サーバの `date=all`。CR-039）。
+const ALL_DATES = "all";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
@@ -58,7 +63,7 @@ export function NewsGalaxyScreen({
   /** 案内で「AI に質問」を押したとき（SCR-003-A05）。その記事の内容ID を渡す */
   onAskAi?: (contentId: number) => void;
 } = {}) {
-  // 選んだ日。省くとサーバが今日にする。
+  // 選んだ日（`all` なら全日）。省くとサーバが今日にする。
   const [requestedDate, setRequestedDate] = useState<string | undefined>();
   const [phase, setPhase] = useState<Phase>("loading");
   const [galaxy, setGalaxy] = useState<Galaxy | null>(null);
@@ -85,8 +90,10 @@ export function NewsGalaxyScreen({
         setExtraNodes([]);
         setExtraLinks([]);
         setReadStates(new Map());
-        setTheme(ALL_THEMES);
-        setUnreadOnly(false);
+        const themes = result.value.themes;
+        setTheme((previous) =>
+          themes.includes(previous) ? previous : ALL_THEMES,
+        );
         setCenter(null);
         setOpened(null);
         setPhase("ready");
@@ -100,6 +107,17 @@ export function NewsGalaxyScreen({
   }, [requestedDate]);
 
   const thisYear = thisYearInJapan(new Date());
+  const allDates = requestedDate === ALL_DATES;
+
+  // 日付で選んだ記事か（関係の先の過去の記事でないか）。全日のときは日付の選択肢の日の記事。
+  const isOfChosenDates = useCallback(
+    (node: GalaxyNode) =>
+      galaxy !== null &&
+      (allDates
+        ? galaxy.availableDates.includes(node.targetDate)
+        : node.targetDate === galaxy.date),
+    [galaxy, allDates],
+  );
 
   // 図に出すノードと線。応答の記事に、案内で足した記事を加え、テーマと未読で絞る。
   const { nodes, links } = useMemo(() => {
@@ -128,17 +146,18 @@ export function NewsGalaxyScreen({
     return { nodes: shown, links: allLinks };
   }, [galaxy, extraNodes, extraLinks, theme, unreadOnly, readStates]);
 
-  // 選んだ日の記事（関係の先の過去の記事は除く）のうち未読の数。
+  // 日付とテーマで絞った記事（関係の先の過去の記事は除く）のうち未読の数。
   const counts = useMemo(() => {
     let unread = 0;
     if (galaxy !== null) {
       for (const node of galaxy.nodes) {
-        if (node.targetDate !== galaxy.date) continue;
+        if (!isOfChosenDates(node)) continue;
+        if (theme !== ALL_THEMES && node.theme !== theme) continue;
         if (!withState(node, readStates).isRead) unread += 1;
       }
     }
     return { unread };
-  }, [galaxy, readStates]);
+  }, [galaxy, readStates, theme, isOfChosenDates]);
 
   // 図を画面に合わせ直すきっかけ。日付かテーマが替わって、案内で足した記事も含めた出すノードの組が
   // 前と替わったら数を進める。案内で関係のある記事を足しただけのときは組を覚え直すだけで数を
@@ -224,7 +243,7 @@ export function NewsGalaxyScreen({
     setRequestedDate(value);
   }
 
-  const date = galaxy?.date;
+  const dateValue = allDates ? ALL_DATES : (galaxy?.date ?? "");
   const dateOptions = useMemo(() => {
     if (galaxy === null) return [];
     return [...new Set([galaxy.date, ...galaxy.availableDates])].sort((a, b) =>
@@ -243,7 +262,11 @@ export function NewsGalaxyScreen({
   } else if (!hasArticles) {
     body = (
       <EmptyState
-        message={noArticleMessage(formatListDate(galaxy.date, thisYear))}
+        message={
+          allDates
+            ? noArticleMessage("全日")
+            : noArticleMessage(formatListDate(galaxy.date, thisYear))
+        }
       />
     );
   } else {
@@ -251,7 +274,7 @@ export function NewsGalaxyScreen({
       <GalaxyGraph
         nodes={nodes}
         links={links}
-        date={galaxy.date}
+        date={allDates ? null : galaxy.date}
         center={center}
         thisYear={thisYear}
         onSelect={select}
@@ -263,43 +286,42 @@ export function NewsGalaxyScreen({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* 日付は題名の下に置き、その下にテーマの選択欄と、離して「未読だけ」のスイッチを置く（BD-03 SCR-002 の 3.2、CR-019）。 */}
-      <div className="flex flex-col gap-2 px-4 pb-2 text-sm">
+      {/* 日付、テーマ、「未読だけ」を1行に並べる。幅が足りなければ折り返す（CR-039）。 */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-4 pb-2 text-sm sm:gap-x-3">
         <select
           aria-label="日付"
-          value={date ?? ""}
+          value={dateValue}
           disabled={dateOptions.length === 0}
           onChange={(event) => chooseDate(event.target.value)}
-          className="min-h-11 min-w-11 self-start rounded-hud border border-hud-line bg-hud-field px-3 text-hud-amber disabled:opacity-60"
+          className="min-h-11 min-w-11 rounded-hud border border-hud-line bg-hud-field px-2 text-hud-amber disabled:opacity-60 sm:px-3"
         >
+          <option value={ALL_DATES}>全日</option>
           {dateOptions.map((option) => (
             <option key={option} value={option}>
               {formatListDate(option, thisYear)}
             </option>
           ))}
         </select>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <select
-            aria-label="テーマ"
-            value={theme}
-            disabled={!hasArticles}
-            onChange={(event) => setTheme(event.target.value)}
-            className="min-h-11 min-w-11 max-w-full rounded-hud border border-hud-line bg-hud-field px-3 text-hud-amber disabled:opacity-60"
-          >
-            <option value={ALL_THEMES}>すべて</option>
-            {(galaxy?.themes ?? []).map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <UnreadSwitch
-            count={counts.unread}
-            checked={unreadOnly}
-            disabled={!hasArticles}
-            onToggle={() => setUnreadOnly((previous) => !previous)}
-          />
-        </div>
+        <select
+          aria-label="テーマ"
+          value={theme}
+          disabled={!hasArticles}
+          onChange={(event) => setTheme(event.target.value)}
+          className="min-h-11 min-w-11 max-w-[6rem] rounded-hud border border-hud-line bg-hud-field px-2 sm:max-w-[11rem] sm:px-3 text-hud-amber disabled:opacity-60"
+        >
+          <option value={ALL_THEMES}>すべて</option>
+          {(galaxy?.themes ?? []).map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <UnreadSwitch
+          count={counts.unread}
+          checked={unreadOnly}
+          disabled={!hasArticles}
+          onToggle={() => setUnreadOnly((previous) => !previous)}
+        />
       </div>
       <div className="relative min-h-[60dvh] flex-1 overflow-hidden">
         {body}
@@ -357,9 +379,12 @@ function UnreadSwitch({
       aria-label={`未読だけ ${count}件`}
       disabled={disabled}
       onClick={onToggle}
-      className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-3 rounded-hud px-1 whitespace-nowrap text-hud-text disabled:opacity-60"
+      className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded-hud px-1 whitespace-nowrap text-hud-text disabled:opacity-60 sm:gap-3"
     >
-      <span>未読だけ</span>
+      {/* 幅の狭い画面では、日付とテーマと同じ行に収めるため「未読」とだけ出す（名前は「未読だけ」のまま）。 */}
+      <span>
+        未読<span className="hidden sm:inline">だけ</span>
+      </span>
       <span className={checked ? "text-hud-amber" : "text-hud-muted"}>
         {count}
       </span>

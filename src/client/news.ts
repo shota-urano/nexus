@@ -53,7 +53,7 @@ async function callJson<T>(
     : { status: "failed" };
 }
 
-// `getGalaxy`（FN-003）。`date` を省くとサーバが日本時間の今日にする。
+// `getGalaxy`（FN-003）。`date` を省くとサーバが日本時間の今日にする。`all` なら全日（CR-039）。
 export function fetchGalaxy(
   request: { date?: string; signal?: AbortSignal } = {},
 ): Promise<ApiResult<Galaxy>> {

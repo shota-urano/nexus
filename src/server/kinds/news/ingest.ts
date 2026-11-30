@@ -6,6 +6,7 @@ import {
   updateArticleRow,
 } from "../../repositories/news";
 import { daysBetween } from "../../shared/datetime";
+import { stripNewsTitleTag } from "./title";
 
 // ニュースの受け取りの形の確かめと、記事を残す処理（DD-01 M15。DD-02 FN-001 手順 4、6、7.2）。
 // 形は `openapi.yaml` の `NewsBatch`、`NewsItem` と BD-06 IF-001 3.2 による（ADR-019 で zod を使う）。
@@ -149,7 +150,8 @@ export function checkNewsItem(raw: unknown): ItemCheck {
     ok: true,
     item: {
       key: slug,
-      title,
+      // 見出しの先頭のタグ（「[金融] 」など）は外して残す（CR-039）。
+      title: stripNewsTitleTag(title),
       searchBody: bodyMd,
       insertDetail: (db, contentId) =>
         insertArticleRow(db, contentId, slug, values),

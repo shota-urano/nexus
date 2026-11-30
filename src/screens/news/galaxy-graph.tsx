@@ -30,7 +30,7 @@ import { layoutGalaxy } from "./galaxy-layout";
 type ArticleNodeData = {
   node: GalaxyNode;
   isCenter: boolean;
-  date: string;
+  date: string | null;
   thisYear: number;
 };
 type ArticleFlowNode = Node<ArticleNodeData, "article">;
@@ -74,8 +74,8 @@ export function GalaxyGraph(props: GraphProps) {
 interface GraphProps {
   nodes: readonly GalaxyNode[];
   links: readonly GalaxyLink[];
-  /** 図で選んでいる日 */
-  date: string;
+  /** 図で選んでいる日。全日のときは null（CR-039） */
+  date: string | null;
   center: number | null;
   thisYear: number;
   onSelect: (contentId: number) => void;

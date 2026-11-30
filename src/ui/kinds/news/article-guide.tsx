@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { ArticleDetail } from "../../../contracts/news";
 import { formatListDate } from "../../list-date";
 import { ReceivedText } from "../../received-text";
+import { ExternalLinkIcon } from "./article-icons";
+import { splitGuide } from "./guide-sections";
 import { NewsImage } from "./news-image";
 import { RELATION_TYPE_LABELS } from "./relation-type";
 
@@ -13,9 +15,13 @@ import { RELATION_TYPE_LABELS } from "./relation-type";
 //   関係のある記事は小さい画像付きの行にする（CR-018）。下から出る面でも全画面でも同じ見た目にする。
 // - 画像が無いか読み込めなければ、テーマの代わりの絵を出す（SCR-003-O01・O06。CR-025）。
 // - 届いた日時は BD-09 5章の日付と時刻で出す（SCR-003-O03）。
-// - 案内は届いた文の表示（M07）で出す（SCR-003-O05）。
-// - 元の記事は端末のブラウザで開く（SCR-003-A07。NEXUS は何もしない）。
-// - 関係のある記事は、関係の種類の名前、見出し、根拠（AI の判定として）を出す（SCR-003-O06）。
+// - 案内は届いた文の表示（M07）で出す（SCR-003-O05）。見出しごとにブロックに分け、見出しの下の行に
+//   中身を出す（CR-039。分け方は `guide-sections.ts`）。案内の最後の元の記事へのリンクの行は外し、
+//   出どころの名前は届いた日時の後ろに添える。
+// - 元の記事は、操作の並びの最後のアイコンのボタン（外へ出る矢印）で端末のブラウザで開く
+//   （SCR-003-A07。NEXUS は何もしない。CR-039 で文字のリンクから替えた）。
+// - 関係のある記事は、関係の種類の名前、見出し、根拠（AI の判定として）と、既読か未読かを出す
+//   （SCR-003-O06。CR-039）。既読の記事は薄く出し、「既読」と添える。未読の記事は「未読」と印を出す。
 //   無いときは欄を出さない（SCR-003 の 3.5）。押すと `onSelectRelated` を呼ぶ（SCR-003-A06）。
 // - 押す場所は 44 ピクセル四方以上にする（RD-11 NFR-008）。
 
@@ -37,6 +43,7 @@ export function ArticleGuide({
   actions: ReactNode;
   onSelectRelated: (contentId: number) => void;
 }) {
+  const guide = splitGuide(article.guideMd, article.sourceUrl);
   return (
     <article className="flex flex-col gap-4 px-4 pb-6 pt-3 text-hud-text">
       {/* 画像と記事の情報と操作の並び。幅の狭い画面（640 ピクセル未満）では操作を下の行の右に移し、
@@ -59,26 +66,47 @@ export function ArticleGuide({
             <span>
               {" ・ "}
               {formatDateTime(article.receivedAt, thisYear)}
+              {guide.sourceName !== null && ` ・ ${guide.sourceName}`}
             </span>
           </p>
           <h3 className="text-lg font-bold leading-snug">{article.title}</h3>
         </div>
         <div className="col-span-2 flex gap-1 justify-self-end sm:col-span-1 sm:col-start-3 sm:row-start-1">
           {actions}
+          <a
+            href={article.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="元の記事を開く"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-hud-line text-hud-text"
+          >
+            <ExternalLinkIcon />
+          </a>
         </div>
       </div>
-      <ReceivedText
-        markdown={article.guideMd}
-        linkClassName="inline-flex min-h-11 min-w-11 items-center justify-center text-hud-amber underline underline-offset-2"
-      />
-      <a
-        href={article.sourceUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex min-h-11 min-w-11 items-center self-start text-hud-amber underline underline-offset-2"
-      >
-        元の記事を開く
-      </a>
+      <div className="flex flex-col gap-3">
+        {guide.sections.map((section, index) => (
+          <section
+            key={index}
+            aria-label={section.heading ?? undefined}
+            className="rounded-xl border border-hud-line bg-hud-field/40 px-3 py-2"
+          >
+            {section.heading !== null && (
+              <h4 className="text-sm font-semibold text-hud-amber">
+                {section.heading}
+              </h4>
+            )}
+            {section.bodyMd !== "" && (
+              <div className="[&>div>*:first-child]:mt-1 [&>div>*:last-child]:mb-0">
+                <ReceivedText
+                  markdown={section.bodyMd}
+                  linkClassName="inline-flex min-h-11 min-w-11 items-center justify-center text-hud-amber underline underline-offset-2"
+                />
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
       {article.related.length > 0 && (
         <section
           aria-label="関係のある記事"
@@ -93,7 +121,10 @@ export function ArticleGuide({
                 <button
                   type="button"
                   onClick={() => onSelectRelated(related.node.contentId)}
-                  className="flex min-h-11 w-full items-center gap-3 py-2 text-left"
+                  data-read={related.node.isRead}
+                  className={`flex min-h-11 w-full items-center gap-3 py-2 text-left ${
+                    related.node.isRead ? "opacity-60" : ""
+                  }`}
                 >
                   <NewsImage
                     imageUrl={related.node.imageUrl}
@@ -105,6 +136,19 @@ export function ArticleGuide({
                       {RELATION_TYPE_LABELS[related.relationType]}
                     </span>
                     {related.node.title}
+                    <span className="mt-0.5 flex items-center gap-1 text-xs">
+                      {related.node.isRead ? (
+                        <span className="text-hud-muted">既読</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-hud-amber">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 rounded-full bg-hud-amber"
+                          />
+                          未読
+                        </span>
+                      )}
+                    </span>
                     <span className="block truncate text-xs text-hud-muted">
                       AI の判定: {related.reason}
                     </span>
