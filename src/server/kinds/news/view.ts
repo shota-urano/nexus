@@ -8,9 +8,11 @@ import {
   type NewsViewRow,
   listNewsTargetDates,
   listNewsViewRowsByDate,
+  listNewsViewRowsByDates,
   listNewsViewRowsByIds,
 } from "../../repositories/news";
 import { NexusError } from "../../shared/errors";
+import { stripNewsTitleTag } from "./title";
 
 // 記事の図と案内のデータ（DD-01 M15。DD-02 FN-003、FN-004）。読むだけで、データを変えない。
 // 図は2つ以上の文で同じ時点の値を読むので、読むためのトランザクション（`BEGIN`）で読む（DD-05 1章）。
@@ -77,7 +79,9 @@ export interface ArticleDetail {
 
 export interface NewsView {
   // その日の記事と、有効な関係と、関係の先の記事（FN-003 手順 2〜3）。
-  getGalaxy(date: string): Galaxy;
+  // `allDates` のときは、日付の選択肢の全ての日の記事を読む（図の「全日」。CR-039）。
+  // そのときの `date` は今日（基準の日）を渡す。
+  getGalaxy(date: string, options?: { allDates?: boolean }): Galaxy;
   // 記事の案内と、有効な関係のある記事（FN-004 手順 2〜3）。
   // 内容が無いかニュースでなければ NOT_FOUND（MSG-002）を投げる。
   getArticle(contentId: number): ArticleDetail;
@@ -86,7 +90,8 @@ export interface NewsView {
 function toNode(row: NewsViewRow): GalaxyNode {
   return {
     contentId: row.contentId,
-    title: row.title,
+    // 前に届いた記事の見出しに残る先頭のタグも外して出す（CR-039）。
+    title: stripNewsTitleTag(row.title),
     theme: row.theme,
     imageUrl: row.imageUrl,
     targetDate: row.targetDate,
@@ -99,10 +104,17 @@ export function createNewsView(deps: { db: Database }): NewsView {
   const { db } = deps;
 
   return {
-    getGalaxy(date) {
+    getGalaxy(date, options = {}) {
       return inReadTransaction(db, () => {
-        // 1. その日の記事。
-        const dayRows = listNewsViewRowsByDate(db, date);
+        // 4. 日付の選択肢。
+        const availableDates = listNewsTargetDates(
+          db,
+          GALAXY_AVAILABLE_DATES_LIMIT,
+        );
+        // 1. その日の記事（全日のときは、日付の選択肢の全ての日の記事）。
+        const dayRows = options.allDates
+          ? listNewsViewRowsByDates(db, availableDates)
+          : listNewsViewRowsByDate(db, date);
         const dayIds = new Set(dayRows.map((row) => row.contentId));
         // 2. その日の記事のどれかを含む有効な関係。
         const relations = listActiveRelationsTouching(db, [...dayIds]);
@@ -114,11 +126,6 @@ export function createNewsView(deps: { db: Database }): NewsView {
           }
         }
         const otherRows = listNewsViewRowsByIds(db, [...otherIds]);
-        // 4. 日付の選択肢。
-        const availableDates = listNewsTargetDates(
-          db,
-          GALAXY_AVAILABLE_DATES_LIMIT,
-        );
 
         // 線の両端がノードにあるものだけを返す（ニュースでない内容への関係は無いはずだが、図が崩れないように）。
         const nodeIds = new Set([
@@ -184,7 +191,7 @@ export function createNewsView(deps: { db: Database }): NewsView {
         }
         return {
           contentId: row.contentId,
-          title: row.title,
+          title: stripNewsTitleTag(row.title),
           theme: row.theme,
           guideMd: row.guideMd,
           sourceUrl: row.sourceUrl,

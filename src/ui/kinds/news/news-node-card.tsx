@@ -4,7 +4,7 @@ import { NewsImage } from "./news-image";
 
 // ニュースの記事のカード（DD-01 M08。BD-03 SCR-002-O01）。図のノードの中身として、
 // 記事の画像（無いか読み込めなければテーマの代わりの絵。CR-025）と見出しを出す。既読の記事は薄く出す。
-// 選んだ日でない記事（関係の先の過去の記事）には、その日付を添える。
+// 選んだ日でない記事（関係の先の過去の記事）と、全日を出しているとき（CR-039）の記事には、その日付を添える。
 // 画像は端末が記事のサイトから直に読む（RD-12 T12）。
 export function NewsNodeCard({
   node,
@@ -15,8 +15,8 @@ export function NewsNodeCard({
   node: GalaxyNode;
   /** 中心の記事か */
   isCenter: boolean;
-  /** 図で選んでいる日（日本時間の `YYYY-MM-DD`） */
-  date: string;
+  /** 図で選んでいる日（日本時間の `YYYY-MM-DD`）。全日のときは null */
+  date: string | null;
   /** 今年（日本時間）。日付の書式を決める */
   thisYear: number;
 }) {

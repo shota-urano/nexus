@@ -5,7 +5,7 @@ import { type DeviceApiContext, deviceApi } from "./device-api";
 import { errorResponse } from "./errors";
 
 // ニュースの図と案内の端末の API（DD-01 M11。DD-02 FN-003、FN-004、DD-04）。
-//   `getGalaxy`  GET `/api/app/news/galaxy`               問い合わせ `date`（省くと日本時間の今日）
+//   `getGalaxy`  GET `/api/app/news/galaxy`               問い合わせ `date`（省くと日本時間の今日、`all` で全日）
 //   `getArticle` GET `/api/app/news/articles/{contentId}`
 // 1. 3章 P01 で端末の鍵を確かめる（`deviceApi`）。
 // 2. `getGalaxy` は `date` が `YYYY-MM-DD` の日付で、今日より後でないことを確かめる。
@@ -27,13 +27,21 @@ export interface ArticleRouteContext {
   params: Promise<{ contentId: string }>;
 }
 
-// 問い合わせの `date` を読む。省けば今日。日付でないか今日より後なら null。
-export function readGalaxyDate(url: URL, today: string): string | null {
+// 図の「全日」を表す `date` の値（CR-039）。
+export const GALAXY_ALL_DATES = "all";
+
+// 問い合わせの `date` を読む。省けば今日。`all` なら全日（今日を基準の日にする）。
+// 日付でないか今日より後なら null。
+export function readGalaxyDate(
+  url: URL,
+  today: string,
+): { date: string; allDates: boolean } | null {
   const date = url.searchParams.get("date");
-  if (date === null) return today;
+  if (date === null) return { date: today, allDates: false };
+  if (date === GALAXY_ALL_DATES) return { date: today, allDates: true };
   if (!DATE_PATTERN.test(date)) return null;
   const days = daysBetween(date, today);
-  return days === null || days < 0 ? null : date;
+  return days === null || days < 0 ? null : { date, allDates: false };
 }
 
 export function getGalaxy(
@@ -45,8 +53,8 @@ export function getGalaxy(
     context.deviceApi,
     (request, { requestId }) => {
       const today = formatDate(clock.now());
-      const date = readGalaxyDate(new URL(request.url), today);
-      if (date === null) {
+      const query = readGalaxyDate(new URL(request.url), today);
+      if (query === null) {
         logger.log({
           level: logLevelOf("INPUT_INVALID"),
           code: "INPUT_INVALID",
@@ -56,7 +64,9 @@ export function getGalaxy(
         });
         return errorResponse(400, "bad_request", "MSG-019");
       }
-      return Response.json(context.news.getGalaxy(date));
+      return Response.json(
+        context.news.getGalaxy(query.date, { allDates: query.allDates }),
+      );
     },
     { target },
   );

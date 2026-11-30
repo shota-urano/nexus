@@ -197,6 +197,22 @@ export function listNewsViewRowsByDate(
     .map(toNewsViewRow);
 }
 
+// 複数の対象日のニュースの記事を、対象日の新しい順、内容ID の順に読む（図の「全日」。CR-039）。
+export function listNewsViewRowsByDates(
+  db: Database,
+  targetDates: readonly string[],
+): NewsViewRow[] {
+  if (targetDates.length === 0) return [];
+  return db
+    .prepare(
+      `${NEWS_VIEW_SELECT}
+       WHERE c.kind = 'news' AND c.target_date IN (SELECT value FROM json_each(?))
+       ORDER BY c.target_date DESC, c.content_id`,
+    )
+    .all(JSON.stringify(targetDates))
+    .map(toNewsViewRow);
+}
+
 // 内容ID のニュースの記事を、内容ID の順に読む。ニュースでない内容と無い内容ID は含めない。
 export function listNewsViewRowsByIds(
   db: Database,

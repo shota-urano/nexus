@@ -587,7 +587,7 @@ describe("M03 News Galaxy（SCR-002）", () => {
       within(dateSelect)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["12月1日（火）", "11月28日（土）", "11月23日（月）"]);
+    ).toEqual(["全日", "12月1日（火）", "11月28日（土）", "11月23日（月）"]);
 
     fireEvent.change(dateSelect, { target: { value: "2026-11-28" } });
     await waitFor(() => expect(shownTitles()).toEqual(["3日前の記事 P1"]));
