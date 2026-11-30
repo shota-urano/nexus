@@ -29,7 +29,7 @@ status: draft
 - 脆弱性の知らせには任意の危険度 `severity`（critical、high、medium、low。画面は 緊急・高・中・小で、緊急と高は目立つ色）を付けられる。本文は送り元が「## 対象」「## 危険度」「## どのような脆弱性か」「## 直さないと起こりうること」の見出しで書くことを勧め（BD-06 IF-015 3.2）、NEXUS は Markdown のまま出す（本人の要望 2026-11-29）。
 - 同じ送り元の同じ slug は置き換え、既読と保存と最初に届いた日時を残す。一覧は100件まで。
 - 配信元 vuln-watch の鍵は IF-015 だけ。brain-capture の鍵は IF-013、IF-014、IF-015。
-- CR-037（2026-11-30 本人決定。cerebellum を止めるため）: sharpen の今の鍵で IF-015 も使える（学習セットの失敗）。新しい配信元 se（/se が質問で止まったとき）と dev-run（夜勤の朝の報告と失敗）は IF-015 だけ。送り元の名前は「学習セットの配信」「/se の質問」「夜勤の報告」。
+- CR-037（2026-11-30 本人決定。cerebellum を止めるため）: sharpen の今の鍵で IF-015 も使える（学習セットの失敗）。新しい配信元 se（/se が質問で止まったとき）と dev-run（夜勤の朝の報告と失敗）は IF-015 だけ。送り元の名前はsharpen、se、dev-run（識別子と同じ英語の字）（2026-11-30 本人の答え）。
 - 一覧は専用の画面で HUD に置かない（Q-122）、vuln-watch は新しい鍵で brain-capture は今の鍵（Q-123）、消さずに残す（Q-124）、送り元の失敗は要対応と同じ扱い（Q-125）。どれも 2026-11-29 に本人が画面と一緒に確定した。
 
 ## 5. インターフェース
@@ -60,7 +60,7 @@ MSG-019、MSG-032〜MSG-034、MSG-060、MSG-061（BD-09 1.1）。DD-06 E01〜E03
   - 受け入れ基準: RD-15 AC47、AC48 を本番で確かめる
 - [x] [Backend] マイグレーション `0010-notice-senders.sql`（`sender_key` に se、dev-run、`notice` の送り元に sharpen、se、dev-run）、配信元 se と dev-run（IF-015 だけ）と sharpen の IF-015、M10 の知らせの送り元、M39 と入口 `postNotices` の送り元を足す（FN-049、DD-01 M10・M12・M39、DD-02 FN-049、DD-03、DD-04、BD-06 IF-015、CR-037）
   - 受け入れ基準: DD-10 TC200、TC102 が通る
-- [x] [Frontend] 知らせの一覧と中身（M40）の送り元の名前に「学習セットの配信」「/se の質問」「夜勤の報告」を足す（FN-050、DD-01 M40、BD-03 SCR-017-O02、CR-037）
+- [x] [Frontend] 知らせの一覧と中身（M40）の送り元の名前にsharpen、se、dev-run（識別子と同じ英語の字）を足す（FN-050、DD-01 M40、BD-03 SCR-017-O02、CR-037）
   - 受け入れ基準: DD-10 TC201 が通る
 - [ ] [人間] 本人が `sender-key issue se` と `sender-key issue dev-run` で鍵を作って software-engineer ハーネスと kit の設定に入れ、sharpen、/se、dev-run から本番で知らせが届くことを確かめてから、cerebellum への送信をやめる（IF-015、BD-11、CR-037）
   - 受け入れ基準: RD-15 AC47、AC48 を本番で確かめる

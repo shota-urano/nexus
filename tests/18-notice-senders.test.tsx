@@ -132,7 +132,7 @@ function summary(
 }
 
 describe("TC201 知らせの一覧の送り元の名前（SCR-017-O02。CR-037）", () => {
-  it("sharpen、se、dev-run の知らせは「学習セットの配信」「/se の質問」「夜勤の報告」と出す", async () => {
+  it("sharpen、se、dev-run の知らせは識別子と同じ英語の字（sharpen、se、dev-run）で出す", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -150,8 +150,8 @@ describe("TC201 知らせの一覧の送り元の名前（SCR-017-O02。CR-037�
       ),
     );
     render(<NoticesScreen />);
-    expect(await screen.findByText("学習セットの配信")).toBeTruthy();
-    expect(screen.getByText("/se の質問")).toBeTruthy();
-    expect(screen.getByText("夜勤の報告")).toBeTruthy();
+    expect(await screen.findByText("sharpen")).toBeTruthy();
+    expect(screen.getByText("se")).toBeTruthy();
+    expect(screen.getByText("dev-run")).toBeTruthy();
   });
 });
