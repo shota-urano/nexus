@@ -15,6 +15,7 @@ import { type BottomNotice, BottomNotices } from "../../ui/bottom-notices";
 import { ConfirmPanel } from "../../ui/confirm-panel";
 import { EssenceLesson } from "../../ui/kinds/essence/lesson";
 import { ReceivedText } from "../../ui/received-text";
+import { StudyStateButtons } from "../english/study-state-buttons";
 import { ESSENCE_MESSAGES } from "./messages";
 
 // SCR-013 本質の学習の部品（DD-01 M35。BD-03 SCR-013、BD-02 FN-032、FN-033。CR-026）。
@@ -29,6 +30,8 @@ import { ESSENCE_MESSAGES } from "./messages";
 // 完了したことのある教材は、教材の段に前の答えと採点の段への入口を出し、「やり直す」（A11）で前の答えを
 // 初めの値にして問題の段の1問目から始め直す。置き換えは MSG-006 で確かめる（RD-03 R29）。
 // 残せなければ MSG-007、送り直しても通らない誤り（400、403）は MSG-019 を下の知らせに出す。
+// 3つの段の下に「保存」「保存を外す」（A08）と「未読に戻す」（A12。既読のときだけ）を置く（CR-035）。
+// 失敗は MSG-003 を下の知らせに出す。
 
 type Stage = "material" | "questions" | "grading";
 
@@ -100,7 +103,11 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
         setSet((previous) =>
           reloaded !== null && reloaded.status === "ok"
             ? reloaded.value
-            : { ...previous, lastAnswer: result.value },
+            : {
+                ...previous,
+                lastAnswer: result.value,
+                state: { ...previous.state, isRead: true },
+              },
         );
         setStage("grading");
       } else if (result.status === "rejected") {
@@ -312,6 +319,24 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
           </div>
         </section>
       )}
+      <StudyStateButtons
+        contentId={set.contentId}
+        isRead={set.state.isRead}
+        isSaved={set.state.isSaved}
+        onChange={(state) =>
+          setSet((previous) => ({
+            ...previous,
+            state: { ...previous.state, ...state },
+          }))
+        }
+        onFailed={(action, text) => {
+          const id = `state-${action}`;
+          setNotices((previous) => [
+            ...previous.filter((notice) => notice.id !== id),
+            ...(text === null ? [] : [{ id, kind: "error" as const, text }]),
+          ]);
+        }}
+      />
       <ConfirmPanel
         open={confirming}
         message={ESSENCE_MESSAGES["MSG-006"]}
