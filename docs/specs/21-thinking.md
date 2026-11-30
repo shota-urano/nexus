@@ -60,5 +60,5 @@ sharpen の側の作業（契約 `docs/Thinking Gym.md` と `thinking-gym/SKILL.
   - 受け入れ基準: DD-10 TC204、TC205 が通る
 - [x] [Frontend] Thinking の画面（M46。`/thinking`。今日のお題、持ち越し、過去の記録、1本道の段、確定の確認、処理中の読み直し、送り直す）と、ホームの円形 HUD の9つ目の Thinking とカードを作る（FN-061〜FN-063、FN-020、DD-01 M01・M02・M46、BD-03 SCR-020、SCR-001、Q-146〜Q-154、CR-038）
   - 受け入れ基準: DD-10 TC208、TC209 が通る; 幅 390 ピクセルと iPad の幅（1180 ピクセル）で撮った画面を本人が見て、Thinking のアイコンと色を決める
-- [ ] [人間] sharpen の契約と thinking-gym を NEXUS で進める形に直し、平日の毎朝お題を IF-019 で送り、IF-020 で記録を読む処理を sharpen に作り、本番で思考トレを確かめる（IF-019、IF-020、BD-11、CR-038）
+- [x] [人間] sharpen の契約と thinking-gym を NEXUS で進める形に直し、平日の毎朝お題を IF-019 で送り、IF-020 で記録を読む処理を sharpen に作り、本番で思考トレを確かめる（IF-019、IF-020、BD-11、CR-038）（2026-12-01 本人が本番の画面で Thinking が出ていることを確かめた。2026-11-30 に sharpen が 2026-12-01 のお題を IF-019 で初めて送り、HTTP 200 created:true）
   - 受け入れ基準: RD-15 AC53、AC54 を本番で確かめる
