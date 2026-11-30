@@ -2,8 +2,8 @@
 id: DD-02
 name: 処理設計書（処理ロジック）
 phase: 詳細設計
-version: 1.9
-updated: 2026-11-29
+version: 1.10
+updated: 2026-11-30
 ---
 
 # DD-02 処理設計書（処理ロジック）（NEXUS）
@@ -22,6 +22,7 @@ updated: 2026-11-29
 - 1.7: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、FN-045〜FN-048（メモの続き）の処理と状態の実装を足し、FN-043 に `/memo` のときメモの続きを作ること、FN-020 に言い直し待ちの数、FN-022 に投稿の下書きを消すことを足した（Q-117〜Q-121 の AI の案）。初めは Inbox の先頭に出す AI の案で書いたが、本人回答（2026-11-29）で AI チャットの中（`/memo` を送った会話）に変えた（Q-117 の答え）。FN-043 は書き残しに出している会話を残し、FN-045 は会話の書き残しを読む形に、FN-020 は押すと開く会話を返す形にした。
 - 1.8: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、FN-049（知らせを受け取る）と FN-050（知らせの一覧と中身）の処理を足し、FN-020 に読んでいない要対応の知らせの数を、3章 P07 と P08 に知らせを足した（Q-122〜Q-125 の AI の案）。
 - 1.9: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、FN-051〜FN-056（単語帳）の処理を足し、FN-020 に単語帳の復習の数を、3章 P01 に DELETE のオリジンの確かめを足した（Q-126〜Q-134 の答え）。
+- 1.10: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、FN-057〜FN-059（Books）の処理を足し、FN-017 と FN-020 の新着と未読から種類 books を外し、FN-020 に Books の行を、3章 P07 に Books の渡す内容を、P08 に Books の検索の本文を足した（Q-135〜Q-140 の答え）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
 
@@ -76,7 +77,10 @@ updated: 2026-11-29
 | FN-054 語を足す・直す・消す（CR-034） | 書く | DD-01 M11（`listVocabWords`、`addVocabWord`、`editVocabWord`、`deleteVocabWord`）と M42 |
 | FN-055 単語の補充と語の一覧（IF-016。CR-034） | 書く | DD-01 M11（`listVocabWordsForSender`、`addVocabWordsFromSender`） |
 | FN-056 台帳の取り込みと書き出し（CR-034） | 書く | DD-01 M30（`vocab import|export`） |
-| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013、IF-014、IF-015、IF-016 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049、FN-055 の節に書く | DD-01 M11 |
+| FN-057 教材の候補の受信（IF-017。CR-036） | 書く | DD-01 M11（`postBooksList`）と M43 |
+| FN-058 Books の表示と選択（CR-036） | 書く | DD-01 M11（`listBooksMonths`、`getBooksList`、`setBookSelection`）と M44 |
+| FN-059 選択の提供（IF-018。CR-036） | 書く | DD-01 M11（`getBooksSelections`）と M43 |
+| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013〜IF-018 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049、FN-055、FN-057、FN-059 の節に書く | DD-01 M11 |
 | IF-004 | 3章 P06、P07 と FN-002、FN-015 の節に書く | DD-01 M26 |
 
 ## 2. 処理ごとの定義
@@ -364,7 +368,7 @@ sequenceDiagram
 ### FN-017 新着と未読の一覧
 
 1. M11 は 3章 P01 で端末の鍵を確かめる。
-2. M17 は `content` に `content_state` を外部結合し、`content_state` が無いか、`opened_at` が空か、`is_read` が 0 の行を、`received_at` の新しい順に 3章 P03 で返す（RD-03 R18）。`isNew` は `opened_at` が空か `content_state` が無いとき真。
+2. M17 は `content` に `content_state` を外部結合し、`content_state` が無いか、`opened_at` が空か、`is_read` が 0 の行を、`received_at` の新しい順に 3章 P03 で返す（RD-03 R18）。`kind` books の行は入れない（既読を使わないため。CR-036。Q-136 の答え）。`isNew` は `opened_at` が空か `content_state` が無いとき真。
 3. 無ければ画面が MSG-008 を出す。
 
 ### FN-018 検索
@@ -378,7 +382,7 @@ sequenceDiagram
 ### FN-020 ホームの表示
 
 1. M11 は 3章 P01 で端末の鍵を確かめる。M19 が次を読み、`openapi.yaml` の `Home` の形で返す。
-2. `newCount`: `content` のうち、`content_state` が無いか `opened_at` が空の数。`unreadCount`: `content_state` が無いか `is_read` が 0 の数（FN-017 と同じ決め方）。
+2. `newCount`: `content` のうち（`kind` books を除く。CR-036）、`content_state` が無いか `opened_at` が空の数。`unreadCount`: `content_state` が無いか `is_read` が 0 の数（FN-017 と同じ決め方）。
 3. `learning`: `kind` english の `content` のうち `target_date` が一番新しい行。`isCompleted` は `english_answer` があるか。無ければ null。
 4. `ai.writingCount`: `message` の `speaker` ai で `reply_state` writing の数。
 5. `ai.hasFailure`: `ai_run` の `state` failed で `finished_at` が今から24時間以内の行のうち、同じ求め（同じ `reply_message_id`、または同じ `relate_delivery_id`）の後の実行（`attempt` 2）が done のものを除いて、1件以上あるか（Q-078 の答え。BD-02 FN-020）。summarize の失敗も数える（目的は問わない）。
@@ -387,6 +391,7 @@ sequenceDiagram
    `memoFollowupCount`: `memo_followup` の `state` が awaiting_restatement の数。`memoFollowupConversationId`: 言い直し待ちのうち `capture_id` が一番小さく、`capture.conversation_id` が空でない行の会話。無ければ null。画面は数が 0 より多いときだけ「AI に質問」の上に「メモの続き {件数}件」を出し、押すとその会話を AI チャットで開く（CR-032。Q-117 の答え）。
    `noticeAlertCount`: `notice` の `level` が alert で、`content_state` が無いか `is_read` が 0 の数。画面は 1 以上のときだけヘッダーの下に「要対応の知らせ {件数}件」の行を出し、押すと `/notices` へ移る（CR-033。案の Q-A1 の答え）。
    `vocabDueCount`: `vocab_word` の `state` が learning で `next_date` が今日以前の数。画面は 1 以上のときだけ English のカードに「・復習 {件数}語」を足す（CR-034。Q-128 の答え）。
+   `books`: `books_list` の `month` が一番新しい行の内容ID と月と、その `books_candidate` の `selection` が undecided の数（`undecidedCount`）。無ければ null。画面は null でなければいつも「AI に質問」の上に「Books {月}月 未定 {件数}件」の行を出し（0件でも出す）、押すと `/books` へ移る（CR-036。Q-139 の答え）。
    `essence`: `kind` essence の `content` のうち `target_date` が一番新しい行の内容ID と単元の名前。`isCompleted` は `essence_answer` があるか、`isGraded` はその `graded_at` が空でないか。無ければ null（CR-026）。
 7. `notices`: 日本時間の今が 7:00 以後で、`delivery` に今日の `target_date` で `result` accepted の行が brain-harness に無ければ MSG-015。sharpen は英語と本質を同じ配信元で送るので、`content` に今日の `target_date` の `kind` english が無ければ MSG-016、`kind` essence が無ければ MSG-052（CR-026）。`ai.hasFailure` が真なら MSG-017（BD-11 M01、M02）。
 8. 読めなければ 500。画面は HUD とカードを出し、数の場所に MSG-019 を出す。
@@ -639,6 +644,29 @@ sequenceDiagram
 1. M30 は `vocab import <パス>` と `vocab export` を受ける（ほかは使い方を出して終了コード 1）。DB のマイグレーションの番号が違えば何もせずに終わる（DD-06 E17）。
 2. `import`: ファイルを読む（読めなければ MSG-068 と終了コード 1）。M41 は表の見出しの行（9列）の後の行を、表が終わるまで読む。行ごとに列の数（9）、状態（未学習→unlearned、学習中→learning）、日付（`YYYY-MM-DD` か空）、学習中なら最終提示日と次回提示日がある、連続正解（0以上の整数。空は0）、同じ語が2回ないかを確かめ、1つでも外れたら1件も入れずに MSG-068（理由に行番号）と終了コード 1。1つの書き込みのトランザクションで、`vocab_word` が空でなければ断り（MSG-068「単語帳が空でない」）、空なら全部 `added_by` import で入れ、MSG-067（件数）と終了コード 0。
 3. `export`: 見出しの行と区切りの行と、全部の語を `word_id` の順に「| 語 | 意味 | 例 | 未学習か学習中 | 初出日 | 最終提示日（空可） | 連続正解 | 次回提示日（空可） | 直近の結果 |」で標準出力に書く。
+### FN-057 教材の候補の受信（IF-017。CR-036）
+
+1. M11 は本文の大きさが 256 KiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-017。配信元 sharpen）。通らなければ 401 と MSG-032。
+2. M11 は本文を M10 の `BooksListPayload` で確かめる（`month` は `YYYY-MM`（月は01〜12）。`groups` 1〜4件で、1件は `lane`（liberal か en）、`theme`（空白だけでなく100文字まで、改行なし）、`candidates` 1〜40件。候補の全体は60件まで、`id` は一覧の全体で重ならない。候補は `id`（`^[A-Za-z0-9._-]{1,64}$`）、`title`（空白だけでなく200文字まで、改行なし）、`author`（200文字まで、改行なし。省くと空）、`year`（1000〜2100 の整数。省ける）、`kind`（book、doc、paper、course）、`reasonMd`（空白だけでなく 4,000 文字まで）、`score`（0〜100 の数。省ける）、`url`（`http://` か `https://` で始まる 2,000 文字までの文。省ける））。知らない項目は読み捨てる。外れたら 400 と MSG-033（外れた項目の名前）で、何も残さない。
+3. M43 は1つの書き込みのトランザクションで、`books_list` を月で読む。無ければ `content`（`kind` books、見出しは「Books {年}年{月}月」（月は先頭の0を除く）、対象日は月の1日、届いた日時は今、受け取りの記録ID は空）と `books_list`（最初に届いた日時は今）を作る。あれば `content` の届いた日時を今にする。
+4. 続けて同じトランザクションで、候補を送られた順（まとまりの順、まとまりの中の順）に `position` 0 から振り、`books_candidate` を内容ID と `candidate_key` で読む。あれば `selection` と `selected_at` を残して中身を置き換え、無ければ `selection` undecided で作る。送られなかった `candidate_key` の行は消す（RD-03 R50）。
+5. 3章 P08 で検索の本文（見出しと、候補ごとの書名、著者、理由）を入れ直す。`delivery` に行を作らない。`ai_run` を作らない。
+6. M11 は 200 で `contentId`、`created`（作ったら真）、`candidates`（候補の件数）を返す。残す途中の失敗はトランザクションを戻し、500 と MSG-071。
+
+### FN-058 Books の表示と選択（CR-036）
+
+1. M11 は 3章 P01 で端末の鍵を確かめる（PUT はオリジンも）。
+2. `listBooksMonths`: M43 は `books_list` を `month` の新しい順に全部読み、月ごとに候補の数と `selection` が undecided の数を返す（年に12件なので続きを持たない）。
+3. `getBooksList`: 内容ID が数字でなければ 404 と MSG-019。M43 は `books_list` と `content` と `content_state` を読み、無ければ 404 と MSG-019。候補を `lane`（liberal を先、en を後）、`position` の順に読み、`lane` と `theme` の組ごとにまとめて返す（BD-03 SCR-019 3.2）。
+4. `setBookSelection`: 本文を M10 の `BookSelectionBody`（`selection` は read、skip、undecided）で確かめ、外れたら 400 と MSG-019。M43 は1つの書き込みのトランザクションで候補を内容ID と `candidate_key` で読み、無ければ 404 と MSG-019。今と同じ `selection` なら変えずに今の値を返す。違えば `selection` を変え、`selected_at` を undecided なら空、ほかは今にする。200 で候補の `id`、`selection`、`selectedAt` を返す。
+5. 画面（M44）は `/books` ならいちばん新しい月、`/books?list={内容ID}` ならその月を出し、出した後に `markOpened` を呼ぶ（Explore の新着の印を消すため）。選択のボタンは押した候補だけ結果が出るまで押せなくし、失敗は MSG-003（操作「記録」）を下の知らせに出して前の選択のままにする。「AI に質問」は対象 `page` とその月の内容ID で AI チャットを開く（FN-014）。月の一覧が0件なら MSG-069、読めなければ MSG-019。
+
+### FN-059 選択の提供（IF-018。CR-036）
+
+1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-018。配信元 sharpen）。通らなければ 401 と MSG-032。
+2. M11 は道の月が `YYYY-MM`（月は01〜12）かを確かめ、外れたら 400 と MSG-033（項目「month」）。
+3. M43 は `books_list` を月で読み、無ければ 404 と MSG-070（月）。候補を `lane`（liberal を先）、`position` の順に読み、`id`、`lane`、`selection`、`selectedAt` を返す。
+
 ### FN-049 知らせを受け取る（IF-015。CR-033）
 
 1. M11 は本文の大きさが 1 MiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-015。配信元 vuln-watch と brain-capture。Q-123 の AI の案）。通らなければ 401 と MSG-032。
@@ -668,6 +696,8 @@ sequenceDiagram
 | C09 | 端末の API の全て | 鍵 → オリジン（POST、PUT、DELETE。DELETE は CR-034）→ 本文の形 | 入口層 M11（3章 P01）、 共有の型層 M10 | 401 MSG-020、403、400 |
 | C10 | IF-005 の本文（CR-020） | 大きさ（256 KiB）→ 鍵 → JSON → 全体の形と各欄の上限（Q-096 の答え。CR-024 の `steps` は30件まで、段の `title` は200文字まで、`stepChangesMd` は 4 KiB まで）→ 方法ごとの形（件数の上限は無い。CR-024。出典の URL は50件まで、1件 2,048 文字まで、重ならない。印は重ならない）→ 段の欄のつながり（段と方法の番号が重ならない、`current` は1つまで、`step` は `steps` にある段。CR-024） | 入口層 M11、 業務層 M13、M33（FN-025） | 413 MSG-034、401 MSG-032、400 MSG-033 |
 | C11 | 送信のコマンドの引数とファイル（CR-020） | 引数 → ファイルの大きさ → JSON → 形（C10 と同じ M10 の定義）→ 環境変数 | 入口層 M34（FN-028） | MSG-049、終了コード 2 |
+| C12 | IF-017 の本文（CR-036） | 大きさ（256 KiB）→ 鍵 → JSON → 全体の形と各欄の上限（FN-057 の手順 2） | 入口層 M11、 共有の型層 M10 | 413 MSG-034、401 MSG-032、400 MSG-033 |
+| C13 | SCR-019-I02 選択（CR-036） | read、skip、undecided のどれか | 画面層 M44（3つのボタンだけ）、 入口層 M11（`BookSelectionBody`） | 400。画面は MSG-003 |
 
 - チェックの順序: 表の C08、C09、C10、C11 の矢印の順に確かめ、最初の違反で止めて返す。ただし FN-001 の記事ごとの形は、全ての記事を確かめて、外れた記事を全て `rejected` に集める（BD-02 FN-001）。
 - 二重のチェック: 画面で確かめる項目も、サーバ（M11 か業務層）で必ず確かめる。画面を通らない求めでも素通りさせないためである。
@@ -758,6 +788,7 @@ sequenceDiagram
    - 英語（M16）: 学習テーマと、対象の種類が `phrase` なら対象の文とその文の注と語句、`page` なら教材の本文と読む教材の英文と和訳。
    - 本質（M36。CR-026）: 単元の名前、レッスンの本文、問題の番号と問題文。問題の解答（`answerMd`）は入れない（考える前に答えを見せない）。対象の種類は `page` だけ（教材の全体）。
    - 知らせ（M39。CR-033）: 見出し、送り元、重さ、届いた日時、本文。対象の種類は `page` だけ（知らせの全体）。
+   - Books（M43。CR-036）: 見出し（月）と、テーマのまとまりごとに、テーマの区分と名前、候補ごとの書名、著者、出版年、種類、点数、リンク、理由、本人の選択。対象の種類は `page` だけ（その月の一覧の全体）。
    - 対象の無い会話: 対象の内容を入れない。
 4. relate と summarize の読む材料: FN-002 の手順 3、FN-015 の会話の要約の手順 2。
 5. 組み立てた全体が 9 MB を超えたら、組み立てずに失敗（理由「渡す内容が大きすぎる」）にする。標準入力の上限 10 MB（DD-04 4.2）を超えないためである。
@@ -765,8 +796,8 @@ sequenceDiagram
 
 ### P08 検索の索引を作り直す
 
-1. 業務層は、内容を作るか置き換えるのと同じトランザクションで、`search_index` から内容ID の行を消し、`body` に、見出しと、種類の操作（DD-01 M14）が返す検索の本文（ニュースは案内、英語は教材の本文、週報は現時点の答えと方法の見出し。週報の見出しは「{課題名}（{週}週目）」なので課題名も入る。CR-020。知らせは本文。CR-033）を改行でつなぎ、NFKC で正規化して小文字にした文を入れる（DD-03 2.2）。共通の部分は種類ごとの列を読まない（NFR-004。RV16-05）。
-- 使う処理: FN-001、FN-007、FN-025、FN-049。
+1. 業務層は、内容を作るか置き換えるのと同じトランザクションで、`search_index` から内容ID の行を消し、`body` に、見出しと、種類の操作（DD-01 M14）が返す検索の本文（ニュースは案内、英語は教材の本文、週報は現時点の答えと方法の見出し。週報の見出しは「{課題名}（{週}週目）」なので課題名も入る。CR-020。知らせは本文。CR-033。Books は候補ごとの書名、著者、理由。CR-036）を改行でつなぎ、NFKC で正規化して小文字にした文を入れる（DD-03 2.2）。共通の部分は種類ごとの列を読まない（NFR-004。RV16-05）。
+- 使う処理: FN-001、FN-007、FN-025、FN-049、FN-057。
 
 ### P09 日時
 
@@ -828,6 +859,11 @@ sequenceDiagram
 | FN-054 | BD-02 FN-054 | DD-01 M11、DD-01 M41、DD-01 M42 | `vocab_word`、`vocab_answer`、`device` | 書く |
 | FN-055 | BD-02 FN-055、BD-06 IF-016 | DD-01 M11、DD-01 M41 | `vocab_word`、`sender_key` | 書く |
 | FN-056 | BD-02 FN-056 | DD-01 M30、DD-01 M41 | `vocab_word` | 書く |
+| FN-057 | BD-02 FN-057、BD-06 IF-017 | DD-01 M11、DD-01 M43 | `books_list`、`books_candidate`、`content`、`search_index`、`sender_key` | 書く |
+| FN-058 | BD-02 FN-058 | DD-01 M11、DD-01 M43、DD-01 M44 | `books_list`、`books_candidate`、`content`、`content_state`、`device` | 書く |
+| FN-059 | BD-02 FN-059、BD-06 IF-018 | DD-01 M11、DD-01 M43 | `books_list`、`books_candidate`、`sender_key` | 書く |
+| IF-017 | BD-06 IF-017 | DD-01 M11 | FN-057 と同じ | FN-057 に書いた |
+| IF-018 | BD-06 IF-018 | DD-01 M11 | FN-059 と同じ | FN-059 に書いた |
 | IF-016 | BD-06 IF-016 | DD-01 M11 | FN-055 と同じ | FN-055 に書いた |
 | IF-001 | BD-06 IF-001 | DD-01 M11 | FN-001 と同じ | FN-001 に書いた |
 | IF-002 | BD-06 IF-002 | DD-01 M11 | FN-007 と同じ | FN-007 に書いた |
@@ -835,7 +871,7 @@ sequenceDiagram
 | IF-005 | BD-06 IF-005 | DD-01 M11 | FN-025 と同じ | FN-025 に書いた |
 | IF-004 | BD-06 IF-004 | DD-01 M26 | `ai_run`、`message` | 3章 P06、P07 に書いた |
 
-- BD-02 の FN-001〜FN-033、FN-043〜FN-056、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013〜IF-016 は、全て 1章の一覧にある。
+- BD-02 の FN-001〜FN-033、FN-043〜FN-059、5章の BAT-001、BAT-002、BD-06 の IF-001〜IF-006、IF-013〜IF-018 は、全て 1章の一覧にある。
 - BD-02 の決定表は、BD-02 4章のとおり機能ごとには無く、業務ルールと異常系の表に書かれている。それらの結果は、各処理の手順と「結果とメッセージ」に対応させた。
 - BD-03 の入力チェック（SCR-002-I01、SCR-002-I02、SCR-005-I01、SCR-006-I01、SCR-008-I01）は、全て 2章の入力チェックの表にある。
 

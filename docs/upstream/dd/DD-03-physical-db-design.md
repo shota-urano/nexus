@@ -2,8 +2,8 @@
 id: DD-03
 name: DB 物理設計書
 phase: 詳細設計
-version: 1.7
-updated: 2026-11-29
+version: 1.8
+updated: 2026-11-30
 ---
 
 # DD-03 DB 物理設計書（NEXUS）
@@ -20,6 +20,7 @@ updated: 2026-11-29
 - 1.5: X-04 CR-032（2026-11-29 RD-01 SH01 が承認）で、`memo_followup`（ENT-024）と索引 `memo_followup_state_ix` を足した。マイグレーション `0006-memo-followup.sql` を足した（既存の `/memo` の書き残しに候補待ちの行を作る）。`capture` に `conversation_id`（残した会話）と索引 `capture_conversation_ix` を足した（会話の中に出すため。Q-117 の答え、Q-113 の答えの変更）。
 - 1.6: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、`notice`（ENT-025）と索引 `notice_level_ix` を足し、`sender_key` の検査制約に vuln-watch を足した。マイグレーション `0007-notice.sql` を足した。
 - 1.7: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、`vocab_word`（ENT-026）と `vocab_answer`（ENT-027）と索引 `vocab_word_due_ix`、`vocab_answer_day_ix` を足した。マイグレーション `0008-vocab.sql` を足した。台帳の取り込みは管理のコマンドでする。
+- 1.8: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、`books_list`（ENT-028）と `books_candidate`（ENT-029）と索引 `books_candidate_order_ix` を足した。マイグレーション `0009-books.sql` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -65,6 +66,8 @@ updated: 2026-11-29
 | `memo_followup` | ENT-024 メモの続き（CR-032） | 主キーを書き残しの番号にした（`/memo` 1件に1つ）。候補と想起を JSON の1列にした。どちらも3件までで、まとめて置き換え、1件ずつ引かないため | `capture` の memo と同じ数 |
 | `notice` | ENT-025 知らせ（CR-033） | 見出しと届いた日時は `content` に持ち、`notice` は送り元、slug、重さ、本文、最初に届いた日時を持つ。内容の種類の1つにして、既読と保存と検索と AI に質問を共通の仕組みで使うため。送り元と slug の組を一意にする | 1日数件 |
 | `vocab_word` | ENT-026 単語（CR-034） | 語の一意は大文字と小文字を区別しない（`COLLATE NOCASE`）。台帳の md の9列に書き出せるよう、文字の列に改行と `|` を許さない | 今 304件、年に数百件増える |
+| `books_list` | ENT-028 教材の候補の一覧（CR-036） | 内容（`content`）の種類 books の中身。月は一意 | 月に1件 |
+| `books_candidate` | ENT-029 教材の候補（CR-036） | 一覧と sharpen の候補の ID の組で一意。選択と選んだ日時の組を検査制約で守る | 1か月に10〜30件（60件まで） |
 | `vocab_answer` | ENT-027 単語の答え（CR-034） | 答えた日付の列（`answered_on`）を別に持つ。その日のやり直しの残りを日付で引くため | 1日数十件 |
 | `search_index` | 物理のみ（ENT-001、ENT-002、ENT-003、ENT-015、ENT-016 の検索の写し） | FN-018 の検索（大文字と小文字、全角と半角を区別せず、空白で区切った言葉を全て含む。Q-081 の答え）を、NFR-001 の時間に収めるため。FTS5 の仮想のテーブルにする（3章） | `content` と同じ数 |
 | `schema_migration` | 物理のみ | 当てたマイグレーションを残すため（5章） | マイグレーションの数 |
@@ -199,6 +202,34 @@ updated: 2026-11-29
 | `kind` | 種類 | TEXT | 不可 | なし | 検査制約 `learned`、`answer`、`retry` のどれか |
 | `grade` | 判定 | TEXT | 可 | なし | 検査制約 空か `o`、`d`、`x`。`kind` が learned のときだけ空 |
 | `given` | 書いた英語 | TEXT | 不可 | 空 | 検査制約 200 文字まで |
+
+#### `books_list`（ENT-028。CR-036）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `content_id` | 内容ID | INTEGER | 不可 | なし | 主キー。外部キー `content`。削除と更新は拒否する |
+| `month` | 月 | TEXT | 不可 | なし | 一意。検査制約 `YYYY-MM` の形（月は01〜12） |
+| `first_received_at` | 最初に届いた日時 | TEXT | 不可 | なし | 日時の検査 |
+
+#### `books_candidate`（ENT-029。CR-036）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `candidate_row_id` | 候補の番号 | INTEGER | 不可 | なし | 主キー。自動採番 |
+| `content_id` | 内容ID | INTEGER | 不可 | なし | 外部キー `books_list`。削除と更新は拒否する。一意（`content_id`、`candidate_key` の組） |
+| `candidate_key` | 候補の ID | TEXT | 不可 | なし | 一意（同上）。検査制約 1〜64 文字で英数字と `.`、`_`、`-` だけ |
+| `position` | 並び順 | INTEGER | 不可 | なし | 検査制約 0 以上 |
+| `lane` | テーマの区分 | TEXT | 不可 | なし | 検査制約 `liberal`、`en` のどれか |
+| `theme` | テーマの名前 | TEXT | 不可 | なし | 検査制約 空でなく、100 文字まで、改行なし |
+| `title` | 書名 | TEXT | 不可 | なし | 検査制約 空でなく、200 文字まで、改行なし |
+| `author` | 著者 | TEXT | 不可 | 空 | 検査制約 200 文字まで、改行なし |
+| `published_year` | 出版年 | INTEGER | 可 | なし | 検査制約 1000〜2100 |
+| `kind` | 種類 | TEXT | 不可 | なし | 検査制約 `book`、`doc`、`paper`、`course` のどれか |
+| `reason_md` | 理由 | TEXT | 不可 | なし | 検査制約 空でなく、4,000 文字まで |
+| `score` | 点数 | REAL | 可 | なし | 検査制約 0〜100 |
+| `url` | リンク | TEXT | 可 | なし | 検査制約 `http://` か `https://` で始まり、2,000 文字まで |
+| `selection` | 選択 | TEXT | 不可 | `undecided` | 検査制約 `undecided`、`read`、`skip` のどれか |
+| `selected_at` | 選んだ日時 | TEXT | 可 | なし | 日時の検査。検査制約 `selection` が `undecided` のときだけ空 |
 #### `article_relation`（ENT-004）
 
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
@@ -413,6 +444,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `notice_level_ix` | `notice` | `level` | - | FN-020 の読んでいない要対応の数（CR-033）。送り元と slug の一意の索引は FN-049 の置き換えで引く |
 | `vocab_word_due_ix` | `vocab_word` | `state`、`next_date` | - | FN-051 の復習の語、FN-020 の復習の数（CR-034） |
 | `vocab_answer_day_ix` | `vocab_answer` | `answered_on`、`word_id` | - | FN-051、FN-053 のその日のやり直しの残り（CR-034） |
+| `books_candidate_order_ix` | `books_candidate` | `content_id`、`lane`、`position` | - | FN-058、FN-059 の候補の並び、FN-020 の未選択の数（CR-036）。月の一意の索引は FN-057 の置き換えと FN-059 で引く |
 | `content_kind_date_ix` | `content` | `kind`、`target_date` | - | FN-002（7日前までの記事）、FN-003（日付の図）、FN-008（教材の一覧） |
 | `content_received_ix` | `content` | `received_at` | - | FN-017、FN-018 の新しい順の並び、FN-020 |
 | `content_delivery_ix` | `content` | `delivery_id` | - | FN-022（受け取りの記録ID を空にする） |
@@ -473,6 +505,8 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `notice` | 約2,000（1日数件と置いた。確かめていない見積り） | 約5 KB（本文を含む。上限は約100,000文字） | 約10 MB | BD-07 2章 ENT-025（CR-033） |
 | `vocab_word` | 約2,000（今 304件。年に数百件と置いた。確かめていない見積り） | 約0.3 KB | 1 MB 未満 | BD-07 2章 ENT-026（CR-034） |
 | `vocab_answer` | 約20,000（1日数十件と置いた。確かめていない見積り） | 約0.1 KB | 約2 MB | BD-07 2章 ENT-027（CR-034） |
+| `books_list` | 約60（年に12件、5年と置いた） | 約0.1 KB | 1 MB 未満 | BD-07 2章 ENT-028（CR-036） |
+| `books_candidate` | 約1,800（1か月に30件と置いた。確かめていない見積り） | 約2 KB（理由を含む） | 約4 MB | BD-07 2章 ENT-029（CR-036） |
 | `search_index` | 最大 約18,000 | 元の文の約3.7倍 | 最大 約150 MB | 元の文は `article` と `english_set` の文で約40 MB。倍率は、日本語と英語の混じった文 2,000件（約2.9 MB）を trigram で入れて測った（2026-11-24。DB は約10.9 MB で約3.7倍） |
 | 索引（主キー以外） | - | - | 約10 MB | 上の表の合計の数%と置いた |
 
@@ -498,7 +532,8 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0006-memo-followup.sql` の中身（CR-032） | `capture` に `conversation_id`（空を許し、既定値は空）を `ALTER TABLE … ADD COLUMN` で足し、3章の索引 `capture_conversation_ix` を作る。`memo_followup` と、3章の索引 `memo_followup_state_ix` を作り、今ある `capture` の `kind` が `memo` の行ごとに候補待ちの行を作る。既存の表は変えないので、外部キーの検査は止めない。件数は数件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
 | `0007-notice.sql` の中身（CR-033） | (1) `sender_key` を、`sender` の検査制約に `vuln-watch` を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える。`0005-capture.sql` と同じ）。`sender_key` を参照する表は無いので、外部キーの検査は止めない。(2) `notice` と、3章の索引 `notice_level_ix` を作る。件数は `sender_key` が数件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
 | `0008-vocab.sql` の中身（CR-034） | `vocab_word`、`vocab_answer` と、3章の索引 `vocab_word_due_ix`、`vocab_answer_day_ix` を作る。既存の表は変えないので、外部キーの検査は止めない。sharpen の台帳は移行のファイルでは取り込まず、切り替えの日に管理のコマンド `vocab import` で取り込む（DD-02 FN-056） |
-| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、`0008-vocab.sql`（CR-034）は表を足すだけで、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
+| `0009-books.sql` の中身（CR-036） | `books_list`、`books_candidate` と、3章の索引 `books_candidate_order_ix` を作る。既存の表は変えないので、外部キーの検査は止めない。`sender_key` は変えない（sharpen の鍵に連携を足すのは M12 の一覧だけ） |
+| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、`0008-vocab.sql`（CR-034）と `0009-books.sql`（CR-036）は表を足すだけで、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応
 
@@ -519,6 +554,8 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | ENT-013 | `sender_key` | なし |
 | ENT-014 | `research_topic` | なし（CR-020） |
 | ENT-015 | `research_report` | なし（CR-020） |
+| ENT-028 | `books_list` | なし（CR-036） |
+| ENT-029 | `books_candidate` | なし（CR-036） |
 | ENT-006（確かめた方法。CR-024） | `research_approach_seen` | 方法ごとの1行に分けた（2.1） |
 | 物理のみ | `search_index` | FN-018 の検索のための写し（2.1） |
 | 物理のみ | `schema_migration` | マイグレーションの記録（5章。NFR-005、NFR-023） |

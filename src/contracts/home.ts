@@ -64,6 +64,15 @@ export const homeSchema = z.object({
   noticeAlertCount: count.optional(),
   // ホームの English のカードに出す、単語帳の復習の期日の語の数（DD-02 FN-020。CR-034）。サーバは必ず送る。
   vocabDueCount: count.optional(),
+  // ホームの Books の行（いちばん新しい月と未選択の数。DD-02 FN-020。CR-036）。サーバは必ず送る。
+  books: z
+    .object({
+      contentId: id,
+      month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
+      undecidedCount: count,
+    })
+    .nullable()
+    .optional(),
 });
 
 export type HomeNotice = z.infer<typeof homeNoticeSchema>;

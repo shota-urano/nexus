@@ -435,6 +435,7 @@ describe("ホームの表示 getHome（FN-020）", () => {
       memoFollowupConversationId: null,
       noticeAlertCount: 0,
       vocabDueCount: 0,
+      books: null,
     });
   });
 

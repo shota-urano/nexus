@@ -3,6 +3,7 @@
 # CR-032 で Home に memoFollowupCount と memoFollowupConversationId（必須）を足した。
 # CR-033 で Home に noticeAlertCount（必須）を足した。
 # CR-034 で Home に vocabDueCount（必須）を足した。
+# CR-036 で Home に books（必須。null か、いちばん新しい月と未選択の数）を足した。
 # tests/11-home-research.test.ts の TC102 が、docs/api/openapi.yaml の `Home` と形（description と summary を除く）を照らす。
 schemas:
   Home:
@@ -21,8 +22,18 @@ schemas:
         memoFollowupConversationId,
         noticeAlertCount,
         vocabDueCount,
+        books,
       ]
     properties:
+      books:
+        oneOf:
+          - type: "null"
+          - type: object
+            required: [contentId, month, undecidedCount]
+            properties:
+              contentId: { $ref: "#/components/schemas/Id" }
+              month: { $ref: "#/components/schemas/BooksMonth" }
+              undecidedCount: { type: integer, minimum: 0 }
       vocabDueCount:
         {
           type: integer,

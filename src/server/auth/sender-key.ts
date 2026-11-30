@@ -21,7 +21,8 @@ import { createSecret, hashSecret } from "../shared/secret";
 export const SENDER_INTERFACES = {
   "brain-harness": ["IF-001"],
   // 単語の補充と語の一覧（IF-016。CR-034。V5 の答え）も同じ鍵で使う。
-  sharpen: ["IF-002", "IF-003", "IF-006", "IF-016"],
+  // 教材の候補の一覧の受け取りと選択の提供（IF-017、IF-018。CR-036）も同じ鍵で使う。
+  sharpen: ["IF-002", "IF-003", "IF-006", "IF-016", "IF-017", "IF-018"],
   "brain-research": ["IF-005"],
   // brain-harness の書き残しを書き足す処理。書き残しを読み、受け取りを返す（CR-031）。
   // メモの続きの候補と想起を送り、言い直しを読む（IF-014。CR-032）。

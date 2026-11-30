@@ -180,6 +180,16 @@ export const MESSAGES = {
     kind: "error",
     text: "単語帳に取り込めませんでした（{理由}）。単語帳は変えていません。",
   },
+  // MSG-069〜MSG-071 は Books（CR-036）。
+  "MSG-069": {
+    kind: "info",
+    text: "Books の教材の候補はまだ届いていません。",
+  },
+  "MSG-070": { kind: "error", text: "{月} の教材の候補の一覧はありません。" },
+  "MSG-071": {
+    kind: "error",
+    text: "教材の候補を残せませんでした（{理由}）。この送信の候補は1件も残していません。送り直してください。",
+  },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

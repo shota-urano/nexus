@@ -283,6 +283,7 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
 
   const memoFollowupCount = home?.memoFollowupCount ?? 0;
   const noticeAlertCount = home?.noticeAlertCount ?? 0;
+  const books = home?.books ?? null;
 
   // A03 選んだ機能の画面へ移る。光 → カードの移動 → 広がる、の順に動かしてから移る。
   // 動きを減らす設定のときは、道（Link）のとおりにすぐ移る。
@@ -429,6 +430,26 @@ export function HomeScreen({ now }: { now?: Date } = {}) {
               →
             </span>
           </button>
+        )}
+
+        {books !== null && (
+          // O15 Books の行（CR-036。Q-139 の答え）。一覧があればいつも出す（未定が0件でも出す）。
+          // 押すと Books（SCR-019）へ移る（A08）。
+          <Link
+            href="/books"
+            className="mt-5 flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[18px] border border-[#d9b26f] bg-[#1b1d24] px-[18px] text-left text-sm"
+          >
+            <span>
+              <b className="text-base">
+                Books {Number(books.month.slice(5, 7))}月 未定{" "}
+                {books.undecidedCount}件
+              </b>
+              <span className="block text-xs text-[#aab0c1]">教材の候補</span>
+            </span>
+            <span aria-hidden="true" className="text-[#ffcf87]">
+              →
+            </span>
+          </Link>
         )}
 
         <button

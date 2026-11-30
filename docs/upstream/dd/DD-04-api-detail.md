@@ -2,7 +2,7 @@
 id: DD-04
 name: API 詳細設計書
 phase: 詳細設計
-version: 1.12
+version: 1.13
 updated: 2026-11-30
 ---
 
@@ -26,6 +26,7 @@ updated: 2026-11-30
 - 1.10: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、知らせの operation（`postNotices`、`listNotices`、`getNotice`）を足した（`openapi.yaml`）。`getHome` に `noticeAlertCount` を足した。
 - 1.11: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、単語帳の operation（`getVocabState`、`listVocabWords`、`addVocabWord`、`editVocabWord`、`deleteVocabWord`、`markVocabLearned`、`answerVocab`、`listVocabWordsForSender`、`addVocabWordsFromSender`）と、エラーの `code` の `duplicate` を足した（`openapi.yaml`）。`getHome` に `vocabDueCount` を足し、端末の API のオリジンの確かめに DELETE を足した。
 - 1.12: X-04 CR-035（2026-11-30）で、`setRead` と `setSaved` の画面の欄に SCR-013-A08、A12 と SCR-017-A04、A05 を足した。API は変えていない。
+- 1.13: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、Books の operation（`listBooksMonths`、`getBooksList`、`setBookSelection`、`postBooksList`、`getBooksSelections`）を足した（`openapi.yaml`）。`getHome` に `books` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -91,6 +92,11 @@ updated: 2026-11-30
 | `answerVocab` | POST `/api/app/vocab/words/{wordId}/answers` | 端末に公開（CR-034） | Create（答えを残し、予定を進める） | E01、E03、E04、E05、E06、E08、E16 |
 | `listVocabWordsForSender` | GET `/api/vocab/words` | 配信元に公開（CR-034。使う連携 IF-016） | List（全部の語） | E03、E08、E16 |
 | `addVocabWordsFromSender` | POST `/api/vocab/words` | 配信元に公開（CR-034。使う連携 IF-016） | Create（未学習の語を足す。同じ語は足さない） | E01、E02、E03、E08、E16 |
+| `listBooksMonths` | GET `/api/app/books` | 端末に公開（CR-036） | List（月の新しい順に全部。続きは持たない） | E03、E08、E16 |
+| `getBooksList` | GET `/api/app/books/{contentId}` | 端末に公開（CR-036） | Get（その月の一覧。テーマのまとまりごとの候補） | E03、E05、E08、E16 |
+| `setBookSelection` | PUT `/api/app/books/{contentId}/candidates/{candidateId}/selection` | 端末に公開（CR-036） | Update（候補の選択を置き換える） | E01、E03、E04、E05、E08、E16 |
+| `postBooksList` | POST `/api/books` | 配信元に公開（CR-036。使う連携 IF-017） | Create（同じ月は置き換える。同じ候補の ID の選択は残す） | E01、E02、E03、E08、E16 |
+| `getBooksSelections` | GET `/api/books/{month}/selections` | 配信元に公開（CR-036。使う連携 IF-018） | Get（その月の候補ごとの選択） | E01、E03、E05、E08、E16 |
 | `listNotices` | GET `/api/app/notices` | 端末に公開（CR-033） | List（最後に届いた日時の新しい順に100件まで。続きは持たない） | E03、E08、E16 |
 | `getNotice` | GET `/api/app/notices/{contentId}` | 端末に公開（CR-033） | Get | E03、E05、E08、E16 |
 | `listEssenceSets` | GET `/api/app/essence/sets` | 端末に公開（CR-026） | List | E01、E03、E08、E16 |
@@ -100,7 +106,7 @@ updated: 2026-11-30
 | `putEssenceImage` | PUT `/api/learning/sets/{date}/image?lane=liberal` | 配信元に公開（CR-026。使う連携 IF-002） | Update（日付の画像を置き換える。本文は画像の中身） | E01、E02、E03、E05、E08、E16 |
 | `putEssenceGrading` | PUT `/api/learning/sets/{date}/grading` | 配信元に公開（CR-026。使う連携 IF-006） | Update（日付の採点を置き換える） | E01、E02、E03、E05、E08、E16 |
 
-- 端末の API の道は `/api/app/` で始め、今の cerebellum の形に合わせた配信元の道（`/api/inbox/`、`/api/learning/`）と重ならないようにした。IF-005 の道（`/api/research/`）と IF-013 の道（`/api/captures`。CR-031）と IF-014 の道（`/api/captures/{captureId}/…`、`/api/captures/restatements`。CR-032）と IF-015 の道（`/api/notices`。CR-033）と IF-016 の道（`/api/vocab/words`。CR-034）は NEXUS が新しく決めた配信元の道で、`/api/app/` と重ならない（CR-020）。
+- 端末の API の道は `/api/app/` で始め、今の cerebellum の形に合わせた配信元の道（`/api/inbox/`、`/api/learning/`）と重ならないようにした。IF-005 の道（`/api/research/`）と IF-013 の道（`/api/captures`。CR-031）と IF-014 の道（`/api/captures/{captureId}/…`、`/api/captures/restatements`。CR-032）と IF-015 の道（`/api/notices`。CR-033）と IF-016 の道（`/api/vocab/words`。CR-034）と IF-017、IF-018 の道（`/api/books`、`/api/books/{month}/selections`。CR-036）は NEXUS が新しく決めた配信元の道で、`/api/app/` と重ならない（CR-020）。
 - 構成要素の間だけの API は無い（1章）。
 
 ## 3. 共通の決まり
@@ -121,6 +127,7 @@ updated: 2026-11-30
 | `listCapturesForSender`、`markCapturesTaken`、`putMemoCandidates`、`putMemoRecall`、`listMemoRestatements`、`markMemoRestatementsTaken` | 配信元の鍵が brain-capture のもの（IF-013、IF-014。CR-031、CR-032。Q-118 の AI の案）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `postNotices` | 配信元の鍵が vuln-watch か brain-capture のもの（IF-015。CR-033。Q-123 の AI の案）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `listVocabWordsForSender`、`addVocabWordsFromSender` | 配信元の鍵が sharpen のもの（IF-016。CR-034。Q-130 の答え）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
+| `postBooksList`、`getBooksSelections` | 配信元の鍵が sharpen のもの（IF-017、IF-018。CR-036）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `getHealth` | 鍵を求めない（Q-084 の答え、BD-10 2章。CR-011）。返すのは待ちの数と処理中の数と一番古い待ちの日時だけにし、内容と鍵は返さない | - |
 
 - 鍵が無い、正しくない、取り消した、その連携を使えない、を応答で分けない。どれも 401 と MSG-032（配信元）か MSG-020（端末）にする。どの鍵が生きているかを外から分からなくするためである（BD-06 4.2、BD-10 T02）。
@@ -149,6 +156,8 @@ updated: 2026-11-30
 | `markVocabLearned`、`answerVocab` | 冪等でない。2回目（ほかの端末で答え済み、二重の送信）は 409 `state_conflict` と MSG-063 で、データは変わらない。画面は読み直す（CR-034） |
 | `addVocabWord`、`addVocabWordsFromSender` | 同じ語は増えない。端末は 409 `duplicate` と MSG-062、sharpen は `skipped` に返す（CR-034） |
 | `deleteVocabWord` | 2回目は 404（CR-034） |
+| `postBooksList` | 一覧は冪等。同じ月は置き換え、同じ候補の ID の選択は残す（RD-03 R50）。応答の `created` が偽になる（CR-036） |
+| `setBookSelection` | 冪等。同じ選択をもう一度送っても選んだ日時は変わらない（CR-036） |
 | `openRegistration` | 冪等でない。登録コードは1回だけ使え、2回目は MSG-021 になる（BD-02 FN-023） |
 
 再送してよい応答:
@@ -177,13 +186,13 @@ updated: 2026-11-30
 | 400 | `bad_request` | 入力の形が定義ファイルと違う | `putEnglishAnswer` で ○△× の無い問題か、セットに無い問題番号があるときは MSG-005。ほかは MSG-019（画面が形を守るので、ふだんは起きない） | E01、E07 |
 | 401 | `unauthorized` | 3.1 の鍵が通らない | MSG-020（端末）。配信元には MSG-032 | E03 |
 | 403 | `forbidden_origin` | 3.1 のオリジンが違う | MSG-019 | E04 |
-| 404 | `not_found` | 指した内容、会話、発言が無い | `getResearchReport` と `markApproachSeen`（週報か、その番号の方法が無い。CR-024）は MSG-048（CR-020）。`getArticle` は MSG-002。`getEnglishSet`、`getConversation` は MSG-019。`listConversationCaptures` と `postCapture`（会話が無い。CR-032）、`getNotice`（知らせが無い。CR-033）、単語帳の語が無いとき（CR-034）も MSG-019。`createConversation` は 404 を返さず、対象の無い会話を作って MSG-011 を返す（BD-02 FN-014） | E05 |
+| 404 | `not_found` | 指した内容、会話、発言が無い | `getResearchReport` と `markApproachSeen`（週報か、その番号の方法が無い。CR-024）は MSG-048（CR-020）。`getArticle` は MSG-002。`getEnglishSet`、`getConversation` は MSG-019。`listConversationCaptures` と `postCapture`（会話が無い。CR-032）、`getNotice`（知らせが無い。CR-033）、単語帳の語が無いとき（CR-034）、`getBooksList` と `setBookSelection`（一覧か候補が無い。CR-036）も MSG-019。配信元の `getBooksSelections` は MSG-070（CR-036）。`createConversation` は 404 を返さず、対象の無い会話を作って MSG-011 を返す（BD-02 FN-014） | E05 |
 | 409 | `reply_in_progress` | 3.2 の `postQuestion` | 画面は質問の文を入力の欄に残し、作成中の応答を見せる | E06 |
 | 409 | `state_conflict` | メモの続きの段が違う（CR-032） | `putMemoRestatement` は MSG-057。配信元の `putMemoCandidates`、`putMemoRecall` は MSG-058 | E06 |
 | 409 | `state_conflict` | 単語帳の語が今は記録できない（CR-034） | `markVocabLearned`、`answerVocab` は MSG-063。画面は読み直す | E06 |
 | 409 | `duplicate` | 単語帳に同じ語がある（CR-034） | `addVocabWord`、`editVocabWord` は MSG-062（語） | E07 |
 | 413 | `payload_too_large` | 配信元の送った全体が上限を超えた（BD-06 3.2） | MSG-034（配信元） | E02 |
-| 500 | `internal` | 予期しない失敗 | `setRead`、`setSaved` は MSG-003。`putEnglishAnswer` は MSG-007。`postQuestion` は MSG-019。読むだけの操作は MSG-019。`postNewsBatch` は MSG-045。`postResearchReport` は MSG-046（CR-020）。`postNotices` は MSG-061（CR-033） | E08、E16 |
+| 500 | `internal` | 予期しない失敗 | `setRead`、`setSaved` は MSG-003。`putEnglishAnswer` は MSG-007。`postQuestion` は MSG-019。読むだけの操作は MSG-019。`postNewsBatch` は MSG-045。`postResearchReport` は MSG-046（CR-020）。`postNotices` は MSG-061（CR-033）。`setBookSelection` は MSG-003（操作「記録」）、`postBooksList` は MSG-071（CR-036） | E08、E16 |
 
 - 配信元への 400 は MSG-033（差し込む値は外れた項目の名前）、404 は MSG-035 か MSG-036 にする（BD-06 IF-003）。IF-014 の 404 は MSG-059（CR-032）。
 - `postNewsBatch` で一部の記事だけ形が正しくないときは、200 で返し、`rejected` に slug と MSG-033 の文言を入れる（BD-06 IF-001）。全体の形か鍵か大きさが正しくないときは、何も残さず 400、401、413 を返す。
@@ -238,6 +247,10 @@ updated: 2026-11-30
 | `postResearchReport` | `delivery`（1件作る）、`research_topic`（作るか、最新の週なら変える）、`content`、`research_report`、`search_index`（作るか置き換える）。AI の実行は作らない（CR-020） | - |
 | `listResearchTopics`、`getResearchReport` | なし（DD-06 E05、E08。CR-020） | NFR-001 |
 | `markApproachSeen` | `research_approach_seen`（無ければ1行作る。CR-024） | NFR-001 |
+| `listBooksMonths`、`getBooksList` | なし（DD-06 E05、E08。CR-036） | NFR-001 |
+| `setBookSelection` | `books_candidate`（`selection`、`selected_at`。CR-036） | NFR-001 |
+| `postBooksList` | `content`、`books_list`（作るか、届いた日時を変える）、`books_candidate`（作る、置き換える、送られなかった候補を消す）、`search_index`（置き換える）。受け取りの記録と AI の実行は作らない（CR-036） | - |
+| `getBooksSelections` | なし（CR-036） | - |
 
 - 端末の鍵が通るたびに `device` の `last_used_at` を変える。この更新は全ての `/api/app/` の操作に共通で、表の各行には書かない（BD-02 1章）。
 - 監査ログは残さない（Q-059 の答え）。AI の実行と受け取りの記録は表の `ai_run` と `delivery` に残す（NFR-020）。
@@ -315,6 +328,11 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `answerVocab` | FN-053、SCR-018-A05 | 本人 | ENT-026、ENT-027 |
 | `listVocabWordsForSender` | IF-016、FN-055 | 配信元 sharpen | ENT-013、ENT-026 |
 | `addVocabWordsFromSender` | IF-016、FN-055 | 配信元 sharpen | ENT-013、ENT-026 |
+| `listBooksMonths` | FN-058、SCR-019-A01 | 本人 | ENT-028、ENT-029 |
+| `getBooksList` | FN-058、SCR-019-A01、SCR-019-A02、SCR-008-A03 | 本人 | ENT-001、ENT-006、ENT-028、ENT-029 |
+| `setBookSelection` | FN-058、SCR-019-A04 | 本人 | ENT-029 |
+| `postBooksList` | IF-017、FN-057 | 配信元 sharpen | ENT-001、ENT-013、ENT-028、ENT-029 |
+| `getBooksSelections` | IF-018、FN-059 | 配信元 sharpen | ENT-013、ENT-028、ENT-029 |
 | `listEssenceSets` | FN-031、SCR-012-A01、SCR-012-A03 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `getEssenceSet` | FN-032、SCR-012-A02、SCR-013-A01、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `putEssenceAnswer` | FN-033、SCR-013-A07 | 本人 | ENT-006、ENT-016、ENT-017 |

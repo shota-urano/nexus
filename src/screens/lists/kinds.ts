@@ -6,6 +6,7 @@
 //   `--color-kind-research`（globals の @theme。本人の答え）を使う。
 // - 本質: 本質の学習 SCR-013 `/essence/{contentId}`（CR-026。BD-03 2章 遷移表）。色はホームの本質と同じ。
 // - 知らせ: 知らせの中身 SCR-017 `/notices/{contentId}`（CR-033）。色は注意の色 `--color-hud-warn`。
+// - Books: その月の Books SCR-019 `/books?list={contentId}`（CR-036）。Inbox と Library には出ない（Q-136 の答え）。
 
 interface KindDisplay {
   label: string;
@@ -38,6 +39,11 @@ const KIND_DISPLAYS: Record<string, KindDisplay> = {
     label: "知らせ",
     color: "var(--color-hud-warn)",
     href: (contentId) => `/notices/${contentId}`,
+  },
+  books: {
+    label: "Books",
+    color: "#d9b26f",
+    href: (contentId) => `/books?list=${contentId}`,
   },
 };
 

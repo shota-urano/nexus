@@ -18,7 +18,8 @@ export function countNewAndUnread(db: Database): HomeCounts {
          COALESCE(SUM(CASE WHEN s.content_id IS NULL OR s.opened_at IS NULL THEN 1 ELSE 0 END), 0) AS new_count,
          COALESCE(SUM(CASE WHEN s.content_id IS NULL OR s.is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_count
        FROM content AS c
-       LEFT JOIN content_state AS s ON s.content_id = c.content_id`,
+       LEFT JOIN content_state AS s ON s.content_id = c.content_id
+       WHERE c.kind <> 'books'`,
     )
     .get();
   return {
