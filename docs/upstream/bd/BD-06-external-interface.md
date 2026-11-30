@@ -2,7 +2,7 @@
 id: BD-06
 name: 外部インタフェース設計書
 phase: 基本設計
-version: 1.10
+version: 1.11
 updated: 2026-11-30
 ---
 
@@ -24,6 +24,7 @@ updated: 2026-11-30
 - 1.8: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、IF-016（単語の補充と語の一覧）を足した（Q-130 の答え）。
 - 1.9: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、IF-017（教材の候補を NEXUS が受け取る）と IF-018（選択を sharpen が NEXUS から読む）を足した（Q-135 の答え）。
 - 1.10: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、IF-015 の送り元に sharpen、se を足した。
+- 1.11: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、IF-019（お題を NEXUS が受け取る）と IF-020（記録を sharpen が読む）を足し、IF-004 の用途に反論と評価を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 外部システム関連図
@@ -65,6 +66,8 @@ flowchart LR
 | IF-016 | 単語の補充と語の一覧（CR-034） | sharpen（study-set） | 双方向（要求を受けて応答する、受信） | 新しく作る（CR-034。今は sharpen が台帳の md を直接読み書きしている） | 同期の API（HTTP。127.0.0.1 へ） | 毎朝 |
 | IF-017 | 教材の候補の一覧を NEXUS が受け取る（CR-036） | sharpen（book-select） | 受信 | 新しく作る（CR-036。今は book-select を本人が手で打ったときだけ候補が出る） | 同期の API（HTTP。127.0.0.1 へ） | 月に1回と送り直し |
 | IF-018 | 本人の選択を sharpen が NEXUS から読む（CR-036） | sharpen（書棚に反映する処理） | 要求を受けて応答する | 新しく作る（CR-036） | 同期の API（HTTP。127.0.0.1 へ） | sharpen が求めたとき |
+| IF-019 | 思考トレのお題を NEXUS が受け取る（CR-038） | sharpen（thinking-gym） | 受信 | 新しく作る（CR-038） | 同期の API（HTTP。127.0.0.1 へ） | 平日の毎朝と送り直し |
+| IF-020 | 思考トレの記録を sharpen が NEXUS から読む（CR-038） | sharpen（sessions と弱点ログに書く処理） | 要求を受けて応答する | 新しく作る（CR-038） | 同期の API（HTTP。127.0.0.1 へ） | 数分ごとか翌朝 |
 
 ## 3. 連携ごとの定義
 
@@ -464,9 +467,77 @@ NEXUS が配信元に API を公開するので、リソース一覧、リソー
 | selection | selections の下 | 文字 | ENT-029 選択 | `read`（読む）、`skip`（要らない）、`undecided`（未選択） |
 | selectedAt | selections の下 | 日時（時差付き）か null | ENT-029 選んだ日時 | 未選択のときは null |
 
+### IF-019 思考トレのお題を NEXUS が受け取る（CR-038）
+
+#### 3.1 IF 処理説明
+
+| 項目 | 内容 |
+|---|---|
+| 接続先プラットフォーム | sharpen の thinking-gym（平日の毎朝。作り直すのは sharpen の側） |
+| データ量 | 平日に1件。本文の全体は 256 KiB まで |
+| 保存期間と保存場所 | NEXUS の DB に消さずに残す（BD-07 ENT-030） |
+| 事前条件 | NEXUS が動いている。sharpen が配信元 sharpen の鍵を持っている（IF-019 を使える） |
+| 本処理 | 1. sharpen が鍵を付けてお題を送る（`POST /api/thinking/topics`）。2. NEXUS が大きさ、鍵、形を確かめる（BD-02 FN-060）。3. 同じ日付は v1 の確定の前なら置き換える。4. 日付と、作ったか置き換えたかを返す |
+| 終了条件 | 結果を返したら終わる |
+| 例外条件 | 鍵が正しくないとき: MSG-032（401）。大きすぎるとき: MSG-034（413）。形が正しくないとき: MSG-033（400）。v1 の確定の後の送り直し: MSG-075（409） |
+| 再送と重複 | 同じ日付は1件。v1 の確定の前なら置き換わる |
+| 接続に必要な準備 | 今の sharpen の鍵をそのまま使う |
+
+#### 3.2 IF 項目説明
+
+データ形式は JSON（UTF-8）。知らない項目は読み捨てる。
+
+| 項目名 | 階層レベルと繰り返し数 | 型 | 設定元データ | 項目説明 |
+|---|---|---|---|---|
+| date | 1 | 文字 `YYYY-MM-DD` | ENT-030 日付 | お題の日 |
+| kind | 1 | 文字 | ENT-030 種目 | `question`（問い）、`judgment`（判断）、`taste`（Taste）、`refutation`（反証）、`connection`（接続） |
+| theme | 1 | 文字、200文字まで、改行なし | ENT-030 テーマ | 学習項目のテーマ |
+| topicMd | 1 | 文字（Markdown）、8,000文字まで | ENT-030 お題 | お題 |
+| answerFormatMd | 1 | 文字（Markdown）、4,000文字まで | ENT-030 回答の型 | 答え方の型 |
+| evidenceMd | 1（省ける） | 文字（Markdown）、60,000文字まで | ENT-030 証拠パック | 判断トレと反証トレの日だけ（researcher が作る） |
+| adversaryRoleMd | 1 | 文字（Markdown）、40,000文字まで | ENT-030 反論の役の指示 | `roles/adversary.md` のその日の写し |
+| judgeRoleMd | 1 | 文字（Markdown）、40,000文字まで | ENT-030 評価の役の指示 | `roles/judge.md` のその日の写し |
+| weaknessLogMd | 1（省ける） | 文字（Markdown）、20,000文字まで | ENT-030 弱点ログ | `docs/弱点ログ.md` の直近2週分 |
+
+応答: `date`、`created`（真なら作った、偽なら置き換えた）。
+
+### IF-020 思考トレの記録を sharpen が NEXUS から読む（CR-038）
+
+#### 3.1 IF 処理説明
+
+| 項目 | 内容 |
+|---|---|
+| 接続先プラットフォーム | sharpen の sessions と弱点ログに書く処理（作るのは sharpen の側） |
+| データ量 | 1回に1日分 |
+| 保存期間と保存場所 | 読むだけ（BD-07 ENT-030、ENT-031） |
+| 事前条件 | sharpen が配信元 sharpen の鍵を持っている（IF-020 を使える） |
+| 本処理 | sharpen が鍵を付けて日付を指定して読む（`GET /api/thinking/records/{date}`）。NEXUS がお題と記録を返す（BD-02 FN-064） |
+| 終了条件 | 応答を返したら終わる |
+| 例外条件 | 鍵が正しくないとき: MSG-032（401）。日付の形が正しくないとき: MSG-033（400）。その日のお題が無いとき: MSG-077（404） |
+| 再送と重複 | 読むだけなので何度読んでもよい。終えていない日は途中まで返るので、sharpen は完了（`status` が done）を見てから書く |
+| 接続に必要な準備 | 今の sharpen の鍵をそのまま使う |
+
+#### 3.2 IF 項目説明
+
+データ形式は JSON（UTF-8）。
+
+| 項目名 | 階層レベルと繰り返し数 | 型 | 設定元データ | 項目説明 |
+|---|---|---|---|---|
+| date、kind、theme、topicMd | 1 | 文字 | ENT-030 | お題 |
+| status | 1 | 文字 | ENT-031 から決める | `not_started`、`awaiting_adversary`、`awaiting_v2`、`awaiting_evaluation`、`awaiting_weakness`、`done` |
+| v1、v1Confidence、v1LockedAt | 1（まだなら null） | 文字、整数、日時 | ENT-031 | v1 と確信度と確定した日時 |
+| adversaryMd | 1（まだなら null） | 文字 | ENT-031 反論 | 反論 |
+| v2、v2Confidence、v2LockedAt | 1（まだなら null） | 文字、整数、日時 | ENT-031 | v2 と確信度と確定した日時 |
+| evaluationMd | 1（まだなら null） | 文字 | ENT-031 評価 | 評価 |
+| weakness | 1（まだなら null） | 文字 | ENT-031 弱点1行 | 本人が確定した弱点1行 |
+| openedAt、completedAt | 1（まだなら null） | 日時 | ENT-031 | 初めて開いた日時、完了した日時 |
+| durationMinutes | 1（まだなら null） | 整数 | ENT-031 から計算 | 所要時間（分。Q-152 の答え） |
+
 ### IF-004 渡す内容を AI に渡し、応答を受け取る
 
 Q-066: 規約の確認の結果で、この連携は Messages API に替わることがある。替えるときは AI Runner の中の AI を呼ぶ部分だけを替え、ほかの連携と機能は変えない（BD-01 6章 外部連携）。
+
+CR-038: 思考トレの反論と評価（FN-062）にも使う。ツールを渡さず（`--tools` を空にする）、モデルに opus を指定する（X-02 ADR-023）。1回の思考トレで2回（平日に1日1題）。
 
 #### 3.1 IF 処理説明
 
@@ -599,6 +670,8 @@ flowchart TB
 | 単語（CR-034） | ENT-026 | word、meaning、example、state | 一覧（全部）と作成（未学習の補充）。直す、消す、答えるは端末の画面だけ | sharpen |
 | 教材の候補の一覧（CR-036） | ENT-001、ENT-028、ENT-029 | month、groups（IF-017 3.2） | 作成と置き換え（`POST /api/books`）。一覧と取得は配信元に公開しない | sharpen |
 | 教材の選択（CR-036） | ENT-029 | month、selections（IF-018 3.2） | 取得（`GET /api/books/{month}/selections`）。選択を付けるのは端末の画面だけ（FN-058） | sharpen |
+| 思考トレのお題（CR-038） | ENT-030 | date、kind、theme、topicMd ほか（IF-019 3.2） | 作成と置き換え（`POST /api/thinking/topics`。v1 の確定の前だけ） | sharpen |
+| 思考トレの記録（CR-038） | ENT-030、ENT-031 | date、status、v1 ほか（IF-020 3.2） | 取得（`GET /api/thinking/records/{date}`）。記録を作るのは端末の画面だけ（FN-061、FN-063） | sharpen |
 | 本質の答えと採点（CR-026） | ENT-017 | date、grades、completedAt、gradedAt | 答えの取得（`GET /api/learning/sets/{date}/result?lane=liberal`）。採点の置き換え（IF-006。道は DD-04）。答えの作成は端末の画面だけ（FN-033） | sharpen |
 | 週報の送信 | ENT-010、ENT-001、ENT-014、ENT-015 | topicId、week、approaches ほか（IF-005 3.2） | 作成（週報専用の道。名前は DD-04）。取得と一覧は公開しない（研究ループは読み戻さない） | brain-research |
 
@@ -609,7 +682,7 @@ flowchart TB
 | 項目 | 決まり |
 |---|---|
 | 文字コードと日時の書式 | UTF-8。日付は `YYYY-MM-DD`（日本時間の日付）。日時は時差付き（例 `2026-11-24T05:00:00+09:00`）。`today` は NEXUS の日本時間の今日にする（今の cerebellum と同じ） |
-| 鍵 | 全ての IF-001〜IF-003、IF-005、IF-006、IF-013〜IF-018 の求めに、配信元の鍵を付ける。鍵が無い、正しくない、取り消した、その連携を使えない、のどれかなら MSG-032 を返し、何もしない（NFR-014）。鍵を付ける欄と応答の状態の番号は BD-10 と DD-04 |
+| 鍵 | 全ての IF-001〜IF-003、IF-005、IF-006、IF-013〜IF-020 の求めに、配信元の鍵を付ける。鍵が無い、正しくない、取り消した、その連携を使えない、のどれかなら MSG-032 を返し、何もしない（NFR-014）。鍵を付ける欄と応答の状態の番号は BD-10 と DD-04 |
 | 応答の形 | 成功は今の cerebellum と同じ形。失敗は、今の cerebellum と同じ状態の番号（形が正しくないは 400、無いは 404）に、BD-09 1.2 の MSG の番号と文を足して返す。鍵の失敗の状態の番号は DD-04 |
 | 連携の停止と再開 | NEXUS を止めるときに配信元へ知らせる手順は持たない（配信元も本人のもの。RD-13 1章）。止まっている間に送れなかった分は、直った後に配信元が送り直す（Q-032 の答え）。cerebellum への送信は、切り替えのときに3日間両方に送った後にやめる（RD-10 3章、Q-062、Q-065 の答え）。両方に送るのは配信元の改修で行う |
 | 変更と互換性 | 配信元は本人のものだけなので、版は付けない。項目を足すときは、NEXUS が先に「あってもなくてもよい」として受け、配信元が後から送る順にする。項目を変えるときは、NEXUS と配信元を同じ日に変える |
@@ -643,7 +716,7 @@ flowchart TB
 | IF-001 | IF-001 ニュースの受信 | FN-001、FN-002 | REQ-001、REQ-026、NFR-003、NFR-014、NFR-015、NFR-020 |
 | IF-002 | IF-002 英語のセットの受信 | FN-007、FN-030 | REQ-006、REQ-026、REQ-033、NFR-003、NFR-014、NFR-015、NFR-020 |
 | IF-003 | IF-003 英語のセットと答えの提供 | FN-013 | REQ-010、REQ-026、REQ-034、NFR-014 |
-| IF-004 | IF-004 AI の実行 | FN-002、FN-015、FN-016 | REQ-011、REQ-013、REQ-014、REQ-023、REQ-024、REQ-029、NFR-002、NFR-009、NFR-016、NFR-017、NFR-019、NFR-020、NFR-029 |
+| IF-004 | IF-004 AI の実行 | FN-002、FN-015、FN-016、FN-062 | REQ-053、REQ-011、REQ-013、REQ-014、REQ-023、REQ-024、REQ-029、NFR-002、NFR-009、NFR-016、NFR-017、NFR-019、NFR-020、NFR-029 |
 | IF-005 | IF-005 調査の週報の受信 | FN-025、FN-028 | REQ-030、REQ-032、NFR-014、NFR-015、NFR-020 |
 | IF-006 | IF-006 採点の受信 | FN-029 | REQ-035、NFR-014、NFR-015 |
 | IF-013 | IF-013 書き残しの提供 | FN-044 | REQ-043、NFR-014 |
@@ -652,6 +725,8 @@ flowchart TB
 | IF-016 | IF-016 単語の補充と語の一覧 | FN-055 | REQ-050、NFR-014 |
 | IF-017 | IF-017 教材の候補の受信 | FN-057 | REQ-052、NFR-014、NFR-015 |
 | IF-018 | IF-018 選択の提供 | FN-059 | REQ-052、NFR-014 |
+| IF-019 | IF-019 お題の受信 | FN-060 | REQ-054、NFR-014、NFR-015 |
+| IF-020 | IF-020 記録の提供 | FN-064 | REQ-054、NFR-014 |
 
 - RD-10 の IF-001〜IF-005 は、全てこの書類の一覧にある。
 - 外部とやり取りする FN（FN-001、FN-002、FN-007、FN-013、FN-015、FN-016、FN-025、FN-028）は、全てどれかの IF に現れる。BAT-001、BAT-002 は外部とやり取りしない（別のディスクは Mac mini につないだ装置で、外部のシステムではない）。

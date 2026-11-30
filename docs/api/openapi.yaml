@@ -1170,6 +1170,231 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /api/thinking/topics:
+    post:
+      operationId: postThinkingTopic
+      tags: [sender]
+      summary: 思考トレのお題を受け取る。同じ日付は v1 の確定の前だけ置き換える（IF-019、FN-060。CR-038）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ThinkingTopicPayload' }
+      responses:
+        '200':
+          description: 残したお題
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, created]
+                properties:
+                  date: { $ref: '#/components/schemas/Date' }
+                  created: { type: boolean, description: 真なら作った、偽なら置き換えた }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '409':
+          description: v1 を確定した後なので置き換えない（MSG-075）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/thinking/records/{date}:
+    get:
+      operationId: getThinkingRecordForSender
+      tags: [sender]
+      summary: sharpen がその日の思考トレの記録を読む（IF-020、FN-064。CR-038）
+      security: [{ senderKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: お題と記録と進み具合
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingRecordForSender' }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '404':
+          description: その日のお題が無い（MSG-077）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/app/thinking:
+    get:
+      operationId: listThinking
+      tags: [app]
+      summary: 思考トレのお題の一覧（FN-061、SCR-020。CR-038）
+      security: [{ deviceKey: [] }]
+      responses:
+        '200':
+          description: 日付の新しい順に全部
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingList' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/thinking/{date}:
+    get:
+      operationId: getThinking
+      tags: [app]
+      summary: その日のお題と記録（FN-061、SCR-020。CR-038）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Date' }
+      responses:
+        '200':
+          description: お題と記録と実行の状態
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingDetail' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/thinking/{date}/opened:
+    post:
+      operationId: openThinking
+      tags: [app]
+      summary: 初めて開いた日時を残す（FN-061。CR-038）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Date' }
+      responses:
+        '200':
+          description: お題と記録
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingDetail' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/thinking/{date}/answers/{step}:
+    put:
+      operationId: putThinkingAnswer
+      tags: [app]
+      summary: v1 か v2 を確定し、反論か評価を待ちに入れる（FN-061、FN-062。CR-038）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Date' }
+        - name: step
+          in: path
+          required: true
+          schema: { type: string, enum: [v1, v2] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, confidence]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 4000 }
+                confidence: { type: integer, minimum: 0, maximum: 100, multipleOf: 10 }
+      responses:
+        '200':
+          description: お題と記録
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 段が違う（MSG-076）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/thinking/{date}/weakness:
+    put:
+      operationId: putThinkingWeakness
+      tags: [app]
+      summary: 弱点1行を確定して完了にする（FN-063。CR-038）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Date' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: お題と記録
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 段が違う（MSG-076）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/thinking/{date}/retry:
+    post:
+      operationId: retryThinkingRun
+      tags: [app]
+      summary: 失敗した反論か評価を待ちに入れ直す（FN-062。CR-038）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Date' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step]
+              properties:
+                step: { type: string, enum: [adversary, judge] }
+      responses:
+        '200':
+          description: お題と記録
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 失敗していないか、段が違う（MSG-076）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /api/captures:
     get:
       operationId: listCapturesForSender
@@ -1634,7 +1859,7 @@ components:
         nextCursor: { oneOf: [{ type: string }, { type: 'null' }] }
     Home:
       type: object
-      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId, noticeAlertCount, vocabDueCount, books]
+      required: [newCount, unreadCount, learning, ai, picks, notices, research, essence, memoFollowupCount, memoFollowupConversationId, noticeAlertCount, vocabDueCount, books, thinking]
       properties:
         memoFollowupCount: { type: integer, minimum: 0, description: 言い直し待ちのメモの続きの数（ホームの「メモの続き」。CR-032） }
         memoFollowupConversationId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: ホームの「メモの続き」を押すと開く会話。一番古い言い直し待ちの /memo を残した会話。無ければ null（CR-032） }
@@ -1650,6 +1875,22 @@ components:
                 contentId: { $ref: '#/components/schemas/Id' }
                 month: { $ref: '#/components/schemas/BooksMonth' }
                 undecidedCount: { type: integer, minimum: 0 }
+        thinking:
+          description: Thinking のカード（CR-038。Q-151、Q-154 の答え）
+          type: object
+          required: [isRestDay, today, carryoverCount]
+          properties:
+            isRestDay: { type: boolean }
+            today:
+              oneOf:
+                - type: 'null'
+                - type: object
+                  required: [date, kind, status]
+                  properties:
+                    date: { $ref: '#/components/schemas/Date' }
+                    kind: { $ref: '#/components/schemas/ThinkingKind' }
+                    status: { $ref: '#/components/schemas/ThinkingStatus' }
+            carryoverCount: { type: integer, minimum: 0 }
         essence:
           description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
           oneOf:
@@ -2364,6 +2605,96 @@ components:
         id: { $ref: '#/components/schemas/BookCandidateId' }
         selection: { $ref: '#/components/schemas/BookSelection' }
         selectedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+
+    ThinkingKind: { type: string, enum: [question, judgment, taste, refutation, connection], description: 思考トレの種目（BD-07 4.2。CR-038） }
+    ThinkingStatus: { type: string, enum: [not_started, awaiting_adversary, awaiting_v2, awaiting_evaluation, awaiting_weakness, done], description: 思考トレの進み具合（BD-07 4.2。CR-038） }
+    ThinkingRunState: { oneOf: [{ type: string, enum: [queued, running, done, failed, cancelled] }, { type: 'null' }], description: 反論か評価の一番新しい実行の状態。まだ無ければ null }
+    ThinkingTopicPayload:
+      type: object
+      required: [date, kind, theme, topicMd, answerFormatMd, adversaryRoleMd, judgeRoleMd]
+      description: IF-019 の本文（BD-06 IF-019 3.2。CR-038）。知らない項目は読み捨てる
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        kind: { $ref: '#/components/schemas/ThinkingKind' }
+        theme: { type: string, minLength: 1, maxLength: 200 }
+        topicMd: { type: string, minLength: 1, maxLength: 8000 }
+        answerFormatMd: { type: string, minLength: 1, maxLength: 4000 }
+        evidenceMd: { type: string, maxLength: 60000 }
+        adversaryRoleMd: { type: string, minLength: 1, maxLength: 40000 }
+        judgeRoleMd: { type: string, minLength: 1, maxLength: 40000 }
+        weaknessLogMd: { type: string, maxLength: 20000 }
+    ThinkingSummary:
+      type: object
+      required: [date, kind, theme, status, weakness]
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        kind: { $ref: '#/components/schemas/ThinkingKind' }
+        theme: { type: string }
+        status: { $ref: '#/components/schemas/ThinkingStatus' }
+        weakness: { oneOf: [{ type: string }, { type: 'null' }] }
+    ThinkingList:
+      type: object
+      required: [today, isRestDay, items]
+      properties:
+        today: { $ref: '#/components/schemas/Date' }
+        isRestDay: { type: boolean, description: 日本時間の今日が土曜か日曜 }
+        items: { type: array, items: { $ref: '#/components/schemas/ThinkingSummary' } }
+    ThinkingStep:
+      type: object
+      required: [text, confidence, lockedAt]
+      properties:
+        text: { type: string }
+        confidence: { type: integer, minimum: 0, maximum: 100 }
+        lockedAt: { $ref: '#/components/schemas/DateTime' }
+    ThinkingAi:
+      type: object
+      required: [state, text, doneAt]
+      properties:
+        state: { $ref: '#/components/schemas/ThinkingRunState' }
+        text: { type: string, description: 届いた分の文 }
+        doneAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    ThinkingDetail:
+      type: object
+      required: [date, kind, theme, topicMd, answerFormatMd, evidenceMd, status, openedAt, v1, adversary, v2, evaluation, weaknessDraft, weakness, completedAt, durationMinutes]
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        kind: { $ref: '#/components/schemas/ThinkingKind' }
+        theme: { type: string }
+        topicMd: { type: string }
+        answerFormatMd: { type: string }
+        evidenceMd: { oneOf: [{ type: string }, { type: 'null' }], description: v1 を確定する前は null }
+        status: { $ref: '#/components/schemas/ThinkingStatus' }
+        openedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        v1: { oneOf: [{ $ref: '#/components/schemas/ThinkingStep' }, { type: 'null' }] }
+        adversary: { $ref: '#/components/schemas/ThinkingAi' }
+        v2: { oneOf: [{ $ref: '#/components/schemas/ThinkingStep' }, { type: 'null' }] }
+        evaluation: { $ref: '#/components/schemas/ThinkingAi' }
+        weaknessDraft: { type: string }
+        weakness: { oneOf: [{ type: string }, { type: 'null' }] }
+        completedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        durationMinutes: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }] }
+    ThinkingRecordForSender:
+      type: object
+      required: [date, kind, theme, topicMd, status, v1, v1Confidence, v1LockedAt, adversaryMd, v2, v2Confidence, v2LockedAt, evaluationMd, weakness, openedAt, completedAt, durationMinutes]
+      description: IF-020 の応答（BD-06 IF-020 3.2。CR-038）。まだ無い段は null
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        kind: { $ref: '#/components/schemas/ThinkingKind' }
+        theme: { type: string }
+        topicMd: { type: string }
+        status: { $ref: '#/components/schemas/ThinkingStatus' }
+        v1: { oneOf: [{ type: string }, { type: 'null' }] }
+        v1Confidence: { oneOf: [{ type: integer }, { type: 'null' }] }
+        v1LockedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        adversaryMd: { oneOf: [{ type: string }, { type: 'null' }] }
+        v2: { oneOf: [{ type: string }, { type: 'null' }] }
+        v2Confidence: { oneOf: [{ type: integer }, { type: 'null' }] }
+        v2LockedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        evaluationMd: { oneOf: [{ type: string }, { type: 'null' }] }
+        weakness: { oneOf: [{ type: string }, { type: 'null' }] }
+        openedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        completedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        durationMinutes: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }] }
 
     CaptureKind: { type: string, enum: [memo, try, neta], description: 書き残しの種類（BD-07 4.2。CR-031） }
     PostCaptureBody:
