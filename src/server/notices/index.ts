@@ -25,7 +25,7 @@ import { formatDate, formatDateTime } from "../shared/datetime";
 import { NexusError } from "../shared/errors";
 
 // 知らせ（DD-01 M39。DD-02 FN-049、FN-050。CR-033）。
-// 送り元（vuln-watch、brain-capture）の知らせを内容の種類 notice として残す。一覧、Inbox、Explore、Library、
+// 送り元（vuln-watch、brain-capture、sharpen、se。後の2つは CR-037）の知らせを内容の種類 notice として残す。一覧、Inbox、Explore、Library、
 // 既読と保存、AI に質問は、ほかの種類と同じ共通の仕組みを使う。
 // - 同じ送り元の同じ slug は置き換える。内容ID、最初に届いた日時、既読と保存は残す（RD-03 R39）。
 // - 記事の関係の判定はしない。AI の待ち行列（M20）を呼ばない（RD-03 R41）。

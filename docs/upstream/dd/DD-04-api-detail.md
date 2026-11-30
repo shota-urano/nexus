@@ -2,7 +2,7 @@
 id: DD-04
 name: API 詳細設計書
 phase: 詳細設計
-version: 1.13
+version: 1.14
 updated: 2026-11-30
 ---
 
@@ -27,6 +27,7 @@ updated: 2026-11-30
 - 1.11: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、単語帳の operation（`getVocabState`、`listVocabWords`、`addVocabWord`、`editVocabWord`、`deleteVocabWord`、`markVocabLearned`、`answerVocab`、`listVocabWordsForSender`、`addVocabWordsFromSender`）と、エラーの `code` の `duplicate` を足した（`openapi.yaml`）。`getHome` に `vocabDueCount` を足し、端末の API のオリジンの確かめに DELETE を足した。
 - 1.12: X-04 CR-035（2026-11-30）で、`setRead` と `setSaved` の画面の欄に SCR-013-A08、A12 と SCR-017-A04、A05 を足した。API は変えていない。
 - 1.13: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、Books の operation（`listBooksMonths`、`getBooksList`、`setBookSelection`、`postBooksList`、`getBooksSelections`）を足した（`openapi.yaml`）。`getHome` に `books` を足した。
+- 1.14: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、`postNotices` を使える配信元に sharpen、se を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -125,7 +126,7 @@ updated: 2026-11-30
 | `postEnglishSet`、`getEnglishSetForSender`、`getEnglishResult` | 配信元の鍵が sharpen のもの（IF-002、IF-003） | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `postResearchReport` | 配信元の鍵が brain-research のもの（IF-005。Q-090 の答え。CR-020）。brain-harness と sharpen の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `listCapturesForSender`、`markCapturesTaken`、`putMemoCandidates`、`putMemoRecall`、`listMemoRestatements`、`markMemoRestatementsTaken` | 配信元の鍵が brain-capture のもの（IF-013、IF-014。CR-031、CR-032。Q-118 の AI の案）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
-| `postNotices` | 配信元の鍵が vuln-watch か brain-capture のもの（IF-015。CR-033。Q-123 の AI の案）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
+| `postNotices` | 配信元の鍵が vuln-watch、brain-capture、sharpen、se のどれかのもの（IF-015。CR-033。Q-123 の AI の案。後の2つは CR-037）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `listVocabWordsForSender`、`addVocabWordsFromSender` | 配信元の鍵が sharpen のもの（IF-016。CR-034。Q-130 の答え）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `postBooksList`、`getBooksSelections` | 配信元の鍵が sharpen のもの（IF-017、IF-018。CR-036）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `getHealth` | 鍵を求めない（Q-084 の答え、BD-10 2章。CR-011）。返すのは待ちの数と処理中の数と一番古い待ちの日時だけにし、内容と鍵は返さない | - |
@@ -316,7 +317,7 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `putMemoRecall` | IF-014、FN-047 | 配信元 brain-capture | ENT-013、ENT-024 |
 | `listMemoRestatements` | IF-014、FN-048 | 配信元 brain-capture | ENT-013、ENT-023、ENT-024 |
 | `markMemoRestatementsTaken` | IF-014、FN-048 | 配信元 brain-capture | ENT-013、ENT-024 |
-| `postNotices` | IF-015、FN-049 | 配信元 vuln-watch、brain-capture | ENT-001、ENT-013、ENT-025 |
+| `postNotices` | IF-015、FN-049 | 配信元 vuln-watch、brain-capture、sharpen、se | ENT-001、ENT-013、ENT-025 |
 | `listNotices` | FN-050、SCR-017-A01 | 本人 | ENT-001、ENT-006、ENT-025 |
 | `getNotice` | FN-050、SCR-017-A03、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-025 |
 | `getVocabState` | FN-051、SCR-018-A01、SCR-004-A04 | 本人 | ENT-026、ENT-027 |

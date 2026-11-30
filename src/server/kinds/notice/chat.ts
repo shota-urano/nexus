@@ -15,6 +15,9 @@ const SEVERITY_LABELS: Record<string, string> = {
 const SENDER_LABELS: Record<string, string> = {
   "vuln-watch": "vuln-watch（脆弱性の見張り）",
   "brain-capture": "brain-harness の書き残しの取り込み",
+  // CR-037。
+  sharpen: "sharpen の学習セットの配信",
+  se: "software-engineer ハーネスの /se の質問",
 };
 
 export const noticeChat = {

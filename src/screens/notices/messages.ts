@@ -17,6 +17,9 @@ export function stateFailedMessage(operation: StateOperation): string {
 export const NOTICE_SENDER_LABELS = {
   "vuln-watch": "脆弱性の見張り",
   "brain-capture": "書き残しの取り込み",
+  // CR-037。識別子と同じ英語の字にする（2026-11-30 本人の答え）。
+  sharpen: "sharpen",
+  se: "se",
 } as const;
 
 // 危険度の表示の名前（BD-03 SCR-017-O09。本人の要望 2026-11-29）。

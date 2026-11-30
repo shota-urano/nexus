@@ -6,7 +6,13 @@ import { contentStateSchema } from "./news";
 // 送り元の項目の形は、今の cerebellum の汎用口（`inbox_post.py`）の `slug`、`kind`、`title`、`bodyMd` に合わせる。
 // 知らない項目（`options`、`payload` など）は読み捨てる。
 
-export const NOTICE_SENDERS = ["vuln-watch", "brain-capture"] as const;
+// sharpen（学習セットの失敗）、se（/se が質問で止まったとき）は CR-037。
+export const NOTICE_SENDERS = [
+  "vuln-watch",
+  "brain-capture",
+  "sharpen",
+  "se",
+] as const;
 export type NoticeSender = (typeof NOTICE_SENDERS)[number];
 
 export const NOTICE_LEVELS = ["alert", "read"] as const;
