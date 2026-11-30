@@ -18,7 +18,7 @@ import { createNotices } from "../src/server/notices";
 import { createFakeClock } from "../src/server/shared/clock";
 import { createLogger } from "../src/server/shared/logger";
 
-// 18-notice の CR-037 の実装単位: 知らせの送り元に sharpen、se、dev-run を足す
+// 18-notice の CR-037 の実装単位: 知らせの送り元に sharpen、se を足す
 // （マイグレーション 0010-notice-senders.sql、M12 の IF-015、M39、M40 の送り元の名前）。
 // 受け入れ基準は DD-10 TC200、TC201。
 
@@ -62,8 +62,8 @@ async function send(key: string, slug: string) {
   return response.status;
 }
 
-describe("TC200 知らせの送り元に sharpen、se、dev-run を足す（FN-049、M12、0010-notice-senders.sql。CR-037）", () => {
-  it("0010 を当てても前の知らせと鍵が残り、3つの送り元の鍵で送れる。se と dev-run の鍵は IF-015 だけに通る", async () => {
+describe("TC200 知らせの送り元に sharpen、se を足す（FN-049、M12、0010-notice-senders.sql。CR-037）", () => {
+  it("0010 を当てても前の知らせと鍵が残り、sharpen と se の鍵で送れる。se の鍵は IF-015 だけに通る。dev-run は足さない（2026-11-30 本人）", async () => {
     const all = readMigrations(MIGRATIONS_DIR);
     applyMigrations(
       db,
@@ -92,20 +92,19 @@ describe("TC200 知らせの送り元に sharpen、se、dev-run を足す（FN-0
     expect(after.verify(KV, "IF-015")).toBe("vuln-watch");
     const KS = after.issue("sharpen").key;
     const KSE = after.issue("se").key;
-    const KD = after.issue("dev-run").key;
+    expect(() => after.issue("dev-run")).toThrow();
     const KB = after.issue("brain-harness").key;
     expect(await send(KS, "set-failed")).toBe(200);
     expect(await send(KSE, "question-1")).toBe(200);
-    expect(await send(KD, "morning-report")).toBe(200);
     expect(await send(KB, "x")).toBe(401);
     expect(
       createNotices({ db, clock })
         .list()
         .map((n) => n.sender)
         .sort(),
-    ).toEqual(["dev-run", "se", "sharpen", "vuln-watch"]);
+    ).toEqual(["se", "sharpen", "vuln-watch"]);
 
-    for (const key of [KSE, KD]) {
+    for (const key of [KSE]) {
       expect(after.verify(key, "IF-015")).not.toBeNull();
       expect(after.verify(key, "IF-016")).toBeNull();
       expect(after.verify(key, "IF-001")).toBeNull();
@@ -132,18 +131,14 @@ function summary(
 }
 
 describe("TC201 知らせの一覧の送り元の名前（SCR-017-O02。CR-037）", () => {
-  it("sharpen、se、dev-run の知らせは識別子と同じ英語の字（sharpen、se、dev-run）で出す", async () => {
+  it("sharpen、se の知らせは識別子と同じ英語の字（sharpen、se）で出す", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
         async () =>
           new Response(
             JSON.stringify({
-              items: [
-                summary(1, "sharpen"),
-                summary(2, "se"),
-                summary(3, "dev-run"),
-              ],
+              items: [summary(1, "sharpen"), summary(2, "se")],
             }),
             { headers: { "content-type": "application/json" } },
           ),
@@ -152,6 +147,5 @@ describe("TC201 知らせの一覧の送り元の名前（SCR-017-O02。CR-037�
     render(<NoticesScreen />);
     expect(await screen.findByText("sharpen")).toBeTruthy();
     expect(screen.getByText("se")).toBeTruthy();
-    expect(screen.getByText("dev-run")).toBeTruthy();
   });
 });

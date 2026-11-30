@@ -18,7 +18,6 @@ const SENDER_LABELS: Record<string, string> = {
   // CR-037。
   sharpen: "sharpen の学習セットの配信",
   se: "software-engineer ハーネスの /se の質問",
-  "dev-run": "夜勤 dev-run の報告",
 };
 
 export const noticeChat = {

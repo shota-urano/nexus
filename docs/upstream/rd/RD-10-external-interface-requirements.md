@@ -22,7 +22,7 @@ updated: 2026-11-30
 - 1.8: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、IF-015（知らせの受信）を足した（案の変更要求の 030 の連携を、送り元を広げて番号を振り直した。Q-123 の AI の案）。
 - 1.9: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、IF-016（単語の補充と語の一覧）を足した（Q-130 の答え）。
 - 1.10: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、IF-017（教材の候補の受信）と IF-018（選択の提供）を足した（Q-135 の答え）。
-- 1.11: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、IF-015 の送り元に sharpen、se、dev-run を足した。
+- 1.11: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、IF-015 の送り元に sharpen、se を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. システム関連図
@@ -52,7 +52,7 @@ flowchart LR
 | IF-006 | 採点の受信 | sharpen が本質の答えを採点した結果を NEXUS に返す（CR-026） | sharpen（`grade-today` と、教養のレーンの翌朝の採点。持ち主は RD-01 SH01） | 受信 | 新規（今は cerebellum の成績に書き戻している。`grade-today/scripts/writeback.py`） | API（HTTP） | 日付、問題ごとの ○△× と返しの文（RD-09 ENT-017） | 1日1〜2回（本人が `/grade-today` を打ったときと翌朝） | 採点したとき。同じ日付は置き換える |
 | IF-013 | 書き残しの提供 | brain-harness が、まだ受け取っていない書き残しを NEXUS から読み、受け取った書き残しを NEXUS に知らせる（CR-031） | brain-harness（書き残しを書き足す処理。新設。配信元 brain-capture。持ち主は RD-01 SH01） | 送信（brain-harness が取りに来る） | 新規 | API（HTTP。NEXUS の中から 127.0.0.1 へ） | 書き残しの番号、種類、本人の文、書いた日時、開いていた内容の写し（RD-09 ENT-023） | 数分ごと | brain-harness が求めたとき |
 | IF-014 | メモの続きの受け渡し | brain-harness が、概念の候補と、想起と投稿の下書きを NEXUS に送り、本人の言い直しを NEXUS から読む（CR-032） | brain-harness（書き残しを書き足す処理。配信元 brain-capture） | 双方向（brain-harness が送り、取りに来る） | 新規 | API（HTTP。127.0.0.1 へ） | 書き残しの番号、候補、言い直し、想起、下書き（RD-09 ENT-024） | 数分ごと | brain-harness が送るときと、求めたとき |
-| IF-015 | 知らせの受信 | 送り元が知らせ（slug、重さ、見出し、本文）の並びを NEXUS に送る。送り元は vuln-watch（脆弱性の知らせと、自身の取得の失敗）と brain-harness の書き残しの取り込み（失敗の知らせ。配信元 brain-capture）（CR-033）。CR-037 で sharpen（学習セットの失敗）、se（software-engineer ハーネスの /se が質問で止まったとき）、dev-run（夜勤の朝の報告と失敗） を足した | vuln-watch、brain-harness（配信元 brain-capture） | 受信 | 新しく作る（CR-033。今は cerebellum の汎用口に送っている） | 新着のある回と失敗したとき |
+| IF-015 | 知らせの受信 | 送り元が知らせ（slug、重さ、見出し、本文）の並びを NEXUS に送る。送り元は vuln-watch（脆弱性の知らせと、自身の取得の失敗）と brain-harness の書き残しの取り込み（失敗の知らせ。配信元 brain-capture）（CR-033）。CR-037 で sharpen（学習セットの失敗）、se（software-engineer ハーネスの /se が質問で止まったとき）を足した | vuln-watch、brain-harness（配信元 brain-capture） | 受信 | 新しく作る（CR-033。今は cerebellum の汎用口に送っている） | 新着のある回と失敗したとき |
 | IF-016 | 単語の補充と語の一覧 | sharpen が NEXUS の単語帳の全部の語を読み、未学習の語を足す（CR-034） | sharpen（study-set） | 双方向（要求を受けて応答する、受信） | 新しく作る（CR-034。今は sharpen が台帳の md を直接読み書きしている） | 毎朝 |
 | IF-017 | 教材の候補の受信 | sharpen が月に1回作った教材の候補の一覧（月、テーマごとの候補）を NEXUS が受け取る（CR-036） | sharpen（book-select。持ち主は RD-01 SH01） | 受信 | 新しく作る（CR-036。今は book-select を本人が手で打ったときだけ候補が出る） | 月に1回と送り直し |
 | IF-018 | 選択の提供 | sharpen が月を指定して、候補ごとの本人の選択を NEXUS から読む（CR-036） | sharpen（書棚に反映する処理。持ち主は RD-01 SH01） | 送信（要求に応える） | 新しく作る（CR-036） | sharpen が求めたとき |
@@ -115,10 +115,10 @@ flowchart LR
 ### IF-015 知らせの受信（CR-033）
 
 - データ量: 1回に1〜100件。1件は見出し200文字まで、本文100,000文字まで。1回の本文は 1 MiB まで。vuln-watch は新着のある回だけ（絞った後は1日数件の見込み。確かめていない）。
-- 物理的な条件: 知らせの汎用の受け口にする。送り元ごとの鍵で受け、送り元は vuln-watch と brain-capture の2つ（CR-033）に、CR-037 で sharpen、se、dev-run の3つを足した5つに限る（cerebellum を止めるため。2026-11-30 本人決定）。項目の名前（slug、kind、title、bodyMd）と重さの値（alert、read）は今の cerebellum の汎用口に合わせ、送り元の作り直しを小さくする。脆弱性の知らせには任意の危険度（critical、high、medium、low）を付けられ、本文は「## 対象」「## 危険度」「## どのような脆弱性か」「## 直さないと起こりうること」の見出しで書くことを送り元に勧める（本人の要望（2026-11-29。画面の確定と一緒に））。知らない項目は読み捨てる。新着0件の「動いた」記録は受けない（案の Q-F2 の答え）。今後 cerebellum に送っているほかの知らせを移すときは、配信元と鍵を足して同じ口で受ける。
+- 物理的な条件: 知らせの汎用の受け口にする。送り元ごとの鍵で受け、送り元は vuln-watch と brain-capture の2つ（CR-033）に、CR-037 で sharpen、se の2つを足した4つに限る（cerebellum を止めるため。2026-11-30 本人決定）。項目の名前（slug、kind、title、bodyMd）と重さの値（alert、read）は今の cerebellum の汎用口に合わせ、送り元の作り直しを小さくする。脆弱性の知らせには任意の危険度（critical、high、medium、low）を付けられ、本文は「## 対象」「## 危険度」「## どのような脆弱性か」「## 直さないと起こりうること」の見出しで書くことを送り元に勧める（本人の要望（2026-11-29。画面の確定と一緒に））。知らない項目は読み捨てる。新着0件の「動いた」記録は受けない（案の Q-F2 の答え）。今後 cerebellum に送っているほかの知らせを移すときは、配信元と鍵を足して同じ口で受ける。
 - 障害時・緊急時の代替手段: NEXUS が止まっていて送れなかったときは、送り元が次の回に送り直す（同じ slug は置き換わる）。NEXUS が止まっていることは NEXUS の外でしか分からないので、送り元は送れなかったことを自分のログに残す（送り元の側の作業）。cerebellum への送信は、並行の期間の後にやめる（送り元の側の作業）。
 - 相手先の窓口と合意の状態: 窓口は RD-01 SH01。合意した（2026-11-29。案の Q-F1〜Q-F3 の答え、本人決定「失敗の知らせ先は NEXUS」）。
-- 相手先で必要な変更: vuln-watch は送り先を NEXUS にし、新しい配信元 vuln-watch の鍵を付けて送る。brain-harness の `bin/nexus-capture.py` は失敗の知らせを NEXUS に送る（鍵は今の brain-capture の鍵に IF-015 を足して使う。Q-123 の AI の案）。CR-037: sharpen は学習セットの失敗を今の sharpen の鍵で送る。software-engineer ハーネスの /se は、質問で止まったときに新しい配信元 se の鍵で送る。kit の夜勤 dev-run は、朝の報告と失敗を新しい配信元 dev-run の鍵で送る（送る処理はそれぞれの側の任務。se と dev-run の鍵は本人が `sender-key issue se`、`sender-key issue dev-run` で作る）。
+- 相手先で必要な変更: vuln-watch は送り先を NEXUS にし、新しい配信元 vuln-watch の鍵を付けて送る。brain-harness の `bin/nexus-capture.py` は失敗の知らせを NEXUS に送る（鍵は今の brain-capture の鍵に IF-015 を足して使う。Q-123 の AI の案）。CR-037: sharpen は学習セットの失敗を今の sharpen の鍵で送る。software-engineer ハーネスの /se は、質問で止まったときに新しい配信元 se の鍵で送る（送る処理はそれぞれの側の任務。se の鍵は本人が `sender-key issue se` で作る）。
 
 ### IF-016 単語の補充と語の一覧（CR-034）
 

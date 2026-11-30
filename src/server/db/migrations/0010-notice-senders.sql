@@ -1,11 +1,11 @@
--- 0010: 知らせの送り元に sharpen、se、dev-run を足す（CR-037。DD-03 2.2、5章）。
--- (1) `sender_key` を、`sender` の検査制約に `se`、`dev-run` を足した形で作り直す（0007 と同じ）。
--- (2) `notice` を、`sender` の検査制約に `sharpen`、`se`、`dev-run` を足した形で作り直し、索引を作り直す。
+-- 0010: 知らせの送り元に sharpen、se を足す（CR-037。DD-03 2.2、5章）。
+-- (1) `sender_key` を、`sender` の検査制約に `se` を足した形で作り直す（0007 と同じ）。
+-- (2) `notice` を、`sender` の検査制約に `sharpen`、`se` を足した形で作り直し、索引を作り直す。
 -- どちらも参照する表は無いので、外部キーの検査は止めない。値は変えない。件数は数件〜数千件で、当てる時間は1秒未満の見込み。
 
 CREATE TABLE sender_key_new (
   sender TEXT NOT NULL PRIMARY KEY CHECK (
-    sender IN ('brain-harness', 'sharpen', 'brain-research', 'brain-capture', 'vuln-watch', 'se', 'dev-run')
+    sender IN ('brain-harness', 'sharpen', 'brain-research', 'brain-capture', 'vuln-watch', 'se')
   ),
   key_hash TEXT NOT NULL UNIQUE CHECK (key_hash <> ''),
   issued_at TEXT NOT NULL CHECK (
@@ -24,7 +24,7 @@ CREATE TABLE notice_new (
   content_id INTEGER NOT NULL PRIMARY KEY
     REFERENCES content (content_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   sender TEXT NOT NULL CHECK (
-    sender IN ('vuln-watch', 'brain-capture', 'sharpen', 'se', 'dev-run')
+    sender IN ('vuln-watch', 'brain-capture', 'sharpen', 'se')
   ),
   slug TEXT NOT NULL CHECK (
     slug <> ''

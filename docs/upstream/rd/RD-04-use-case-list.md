@@ -19,7 +19,7 @@ updated: 2026-11-30
 - 1.6: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、UC-034（知らせを見る）と UC-035（知らせを受け取る）を足し、アクターに vuln-watch を足した。
 - 1.7: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、UC-036（単語を覚えて復習する）と UC-037（単語を補充する）を足した。
 - 1.8: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、UC-038（教材の候補を選ぶ）と UC-039（教材の候補を送り、選択を読む）を足した。
-- 1.9: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、UC-035 の送り元に sharpen、se、dev-run を足した。
+- 1.9: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、UC-035 の送り元に sharpen、se を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. システム化業務一覧（ユースケース一覧）
@@ -54,7 +54,7 @@ updated: 2026-11-30
 | UC-032 | 候補と想起を受け取る | brain-harness が作った概念の候補と、想起と投稿の下書きを受け取る | brain-harness（配信元 brain-capture） | 外部システムからの受信 | 1日数件 | Phase 3 | BIZ-011 の「候補を送る」「想起と下書きを送る」 |
 | UC-033 | 言い直しを渡す | brain-harness が、本人の言い直しを読み、受け取ったことを返す | brain-harness（配信元 brain-capture） | 外部システムからの要求（数分ごと） | 1日数百回 | Phase 3 | BIZ-011 の「言い直しを渡す」 |
 | UC-034 | 知らせを見る | 本人が、知らせの一覧と中身を見て、読んだにする。分からないところは AI に質問する | 本人 | 利用者の操作（ホームの知らせの行か、Inbox・Explore・Library） | 1日数回 | Phase 3 | BIZ-012 の「一覧を開く」から「読んだにする」まで |
-| UC-035 | 知らせを受け取る | 送り元（vuln-watch、brain-capture、sharpen、se、dev-run。後の3つは CR-037）が送った知らせを受け取って残す | vuln-watch、brain-harness（配信元 brain-capture）、sharpen、software-engineer ハーネス（配信元 se）、夜勤 dev-run（配信元 dev-run） | 外部システムからの受信 | 1日数件 | Phase 3 | BIZ-012 の「知らせを送る」「残す」 |
+| UC-035 | 知らせを受け取る | 送り元（vuln-watch、brain-capture、sharpen、se。後の2つは CR-037）が送った知らせを受け取って残す | vuln-watch、brain-harness（配信元 brain-capture）、sharpen、software-engineer ハーネス（配信元 se） | 外部システムからの受信 | 1日数件 | Phase 3 | BIZ-012 の「知らせを送る」「残す」 |
 | UC-036 | 単語を覚えて復習する | 本人が、単語帳で未学習の語を覚えて learned を押し、期日の語を訳から英語を書いて復習し、語を足す・直す・消す | 本人 | 利用者の操作（English の一覧の単語帳の行） | 1日数回 | Phase 3 | BIZ-013 の「単語帳を開く」から「足す・直す・消す」まで |
 | UC-037 | 単語を補充する | sharpen が語の一覧を読み、未学習の語を足す | sharpen | 外部システムからの要求（毎朝） | 1日1回 | Phase 3 | BIZ-013 の「語の一覧を読む」「未学習を足す」 |
 | UC-038 | 教材の候補を選ぶ | 本人が、Books で月ごとの教材の候補の理由を読み、候補ごとに「読む」「要らない」を付ける | 本人 | 利用者の操作（ホームの Books の行） | 月に数回 | Phase 3 | BIZ-014 の「Books を開く」から「読む・要らないを付ける」まで |
@@ -75,7 +75,7 @@ updated: 2026-11-30
   - sharpen: 英語のセットと本質のセットを送り（UC-005）、答えを読み（UC-011）、本質の採点を返す（UC-022。CR-026）。連携の中身は RD-10 で決める。
   - brain-harness の研究ループ（配信元 brain-research）: 調査の週報を送る（UC-019 を起動する）。連携の中身は RD-10 IF-005 で決める（CR-020）。
   - brain-harness の書き残しの受け取り（配信元 brain-capture）: 書き残しを取りに来る（UC-030 を起動する。CR-031）。連携の中身は RD-10 IF-013。
-  - vuln-watch（脆弱性の見張り。配信元 vuln-watch）: 知らせを送る（UC-035 を起動する。CR-033）。連携の中身は RD-10 IF-015。brain-capture も失敗の知らせを同じ口で送る。sharpen（学習セットの失敗）、software-engineer ハーネスの /se（配信元 se。質問で止まったとき）、夜勤 dev-run（配信元 dev-run。朝の報告と失敗）も同じ口で送る（CR-037）。
+  - vuln-watch（脆弱性の見張り。配信元 vuln-watch）: 知らせを送る（UC-035 を起動する。CR-033）。連携の中身は RD-10 IF-015。brain-capture も失敗の知らせを同じ口で送る。sharpen（学習セットの失敗）、software-engineer ハーネスの /se（配信元 se。質問で止まったとき）も同じ口で送る（CR-037）。
   - Claude を動かす仕組み: UC-013 で NEXUS が使う。UC を起動しない。
 
 ## 3. ユースケース図

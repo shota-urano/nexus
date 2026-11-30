@@ -2227,7 +2227,7 @@ components:
               word: { type: string, minLength: 1, maxLength: 100 }
               meaning: { type: string, minLength: 1, maxLength: 200 }
               example: { type: string, maxLength: 300 }
-    NoticeSender: { type: string, enum: [vuln-watch, brain-capture, sharpen, se, dev-run], description: 知らせの送り元（BD-07 4.2。CR-033。sharpen、se、dev-run は CR-037） }
+    NoticeSender: { type: string, enum: [vuln-watch, brain-capture, sharpen, se], description: 知らせの送り元（BD-07 4.2。CR-033。sharpen、se は CR-037） }
     NoticeLevel: { type: string, enum: [alert, read], description: 知らせの重さ。alert は要対応、read は読むだけ（CR-033） }
     NoticeSeverity: { type: string, enum: [critical, high, medium, low], description: 知らせの危険度（任意）。画面の表記は 緊急・高・中・小（CR-033。本人の要望 2026-11-29） }
     NoticeItem:

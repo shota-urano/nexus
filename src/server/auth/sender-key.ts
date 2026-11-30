@@ -39,10 +39,9 @@ export const SENDER_INTERFACES = {
   "brain-capture": ["IF-013", "IF-014", "IF-015"],
   // 脆弱性の知らせと、自身の取得の失敗を送る（IF-015。CR-033）。
   "vuln-watch": ["IF-015"],
-  // software-engineer ハーネスの /se（質問で止まったとき）と、kit の夜勤 dev-run（朝の報告と失敗）。
+  // software-engineer ハーネスの /se（質問で止まったとき）。
   // 知らせを送るだけ（IF-015。CR-037）。
   se: ["IF-015"],
-  "dev-run": ["IF-015"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Sender = keyof typeof SENDER_INTERFACES;

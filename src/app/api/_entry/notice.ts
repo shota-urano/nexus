@@ -12,7 +12,7 @@ import { errorResponse } from "./errors";
 import { readJsonBody, type SenderApiContext, senderApi } from "./sender-api";
 
 // 知らせの API（DD-01 M11。DD-02 FN-049、FN-050、DD-04。CR-033）。
-// 配信元 vuln-watch、brain-capture、sharpen、se、dev-run（IF-015。後の3つは CR-037）:
+// 配信元 vuln-watch、brain-capture、sharpen、se（IF-015。後の2つは CR-037）:
 //   `postNotices`  POST `/api/notices`  本文 `{ items: [{ slug, kind, title, bodyMd? }] }`（1〜100件）
 // 端末:
 //   `listNotices`  GET `/api/app/notices`
