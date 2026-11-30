@@ -2,8 +2,8 @@
 id: DD-03
 name: DB 物理設計書
 phase: 詳細設計
-version: 1.10
-updated: 2026-11-30
+version: 1.11
+updated: 2026-12-01
 ---
 
 # DD-03 DB 物理設計書（NEXUS）
@@ -23,6 +23,7 @@ updated: 2026-11-30
 - 1.8: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、`books_list`（ENT-028）と `books_candidate`（ENT-029）と索引 `books_candidate_order_ix` を足した。マイグレーション `0009-books.sql` を足した。
 - 1.9: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、`notice.sender` と `sender_key.sender` の検査制約に値を足し、マイグレーション `0010-notice-senders.sql` を足した。
 - 1.10: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、`thinking_topic`（ENT-030）と `thinking_record`（ENT-031）を足し、`ai_run` に目的 adversary・judge と `thinking_date` を足した。マイグレーション `0011-thinking.sql` を足した。
+- 1.11: `books_candidate_order_ix` の用途から FN-059 の並びを外した。FN-059 は BD-06 IF-018 に合わせて送られた順（`position` の順）に返す（2026-12-01。DD-02 1.13 と同じ直し。CR は立てない）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -476,7 +477,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `notice_level_ix` | `notice` | `level` | - | FN-020 の読んでいない要対応の数（CR-033）。送り元と slug の一意の索引は FN-049 の置き換えで引く |
 | `vocab_word_due_ix` | `vocab_word` | `state`、`next_date` | - | FN-051 の復習の語、FN-020 の復習の数（CR-034） |
 | `vocab_answer_day_ix` | `vocab_answer` | `answered_on`、`word_id` | - | FN-051、FN-053 のその日のやり直しの残り（CR-034） |
-| `books_candidate_order_ix` | `books_candidate` | `content_id`、`lane`、`position` | - | FN-058、FN-059 の候補の並び、FN-020 の未選択の数（CR-036）。月の一意の索引は FN-057 の置き換えと FN-059 で引く |
+| `books_candidate_order_ix` | `books_candidate` | `content_id`、`lane`、`position` | - | FN-058 の候補の並び、FN-020 の未選択の数（CR-036）。月の一意の索引は FN-057 の置き換えと FN-059 で引く。FN-059 は内容ID で引いて `position` の順に並べる（1か月で60件まで） |
 | `content_kind_date_ix` | `content` | `kind`、`target_date` | - | FN-002（7日前までの記事）、FN-003（日付の図）、FN-008（教材の一覧） |
 | `content_received_ix` | `content` | `received_at` | - | FN-017、FN-018 の新しい順の並び、FN-020 |
 | `content_delivery_ix` | `content` | `delivery_id` | - | FN-022（受け取りの記録ID を空にする） |

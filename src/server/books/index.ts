@@ -21,6 +21,7 @@ import {
   findLatestBooksMonth,
   insertBooksList,
   listBookCandidates,
+  listBookCandidatesInSentOrder,
   listBooksMonths,
   replaceBookCandidates,
   touchBooksList,
@@ -235,12 +236,14 @@ export function createBooks(deps: { db: Database; clock: Clock }): Books {
         if (list === null) return null;
         return {
           month,
-          selections: listBookCandidates(db, list.contentId).map((row) => ({
-            id: row.key,
-            lane: row.lane as BooksLane,
-            selection: row.selection as BookSelection,
-            selectedAt: row.selectedAt,
-          })),
+          selections: listBookCandidatesInSentOrder(db, list.contentId).map(
+            (row) => ({
+              id: row.key,
+              lane: row.lane as BooksLane,
+              selection: row.selection as BookSelection,
+              selectedAt: row.selectedAt,
+            }),
+          ),
         };
       });
     },
