@@ -2,7 +2,7 @@
 id: DD-03
 name: DB 物理設計書
 phase: 詳細設計
-version: 1.8
+version: 1.9
 updated: 2026-11-30
 ---
 
@@ -21,6 +21,7 @@ updated: 2026-11-30
 - 1.6: X-04 CR-033（2026-11-29 RD-01 SH01 が承認）で、`notice`（ENT-025）と索引 `notice_level_ix` を足し、`sender_key` の検査制約に vuln-watch を足した。マイグレーション `0007-notice.sql` を足した。
 - 1.7: X-04 CR-034（2026-11-29 RD-01 SH01 が承認）で、`vocab_word`（ENT-026）と `vocab_answer`（ENT-027）と索引 `vocab_word_due_ix`、`vocab_answer_day_ix` を足した。マイグレーション `0008-vocab.sql` を足した。台帳の取り込みは管理のコマンドでする。
 - 1.8: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、`books_list`（ENT-028）と `books_candidate`（ENT-029）と索引 `books_candidate_order_ix` を足した。マイグレーション `0009-books.sql` を足した。
+- 1.9: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、`notice.sender` と `sender_key.sender` の検査制約に値を足し、マイグレーション `0010-notice-senders.sql` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -167,7 +168,7 @@ updated: 2026-11-30
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
 |---|---|---|---|---|---|
 | `content_id` | 内容ID | INTEGER | 不可 | なし | 主キー。外部キー `content`。削除と更新は拒否する |
-| `sender` | 送り元 | TEXT | 不可 | なし | 検査制約 `vuln-watch`、`brain-capture` のどれか。一意（`sender`、`slug` の組） |
+| `sender` | 送り元 | TEXT | 不可 | なし | 検査制約 `vuln-watch`、`brain-capture`、`sharpen`、`se`、`dev-run` のどれか（後の3つは CR-037）。一意（`sender`、`slug` の組） |
 | `slug` | slug | TEXT | 不可 | なし | 検査制約 空でなく、200 文字まで、改行を含まない。一意（同上） |
 | `level` | 重さ | TEXT | 不可 | なし | 検査制約 `alert`、`read` のどれか（BD-07 4.2） |
 | `severity` | 危険度 | TEXT | 可 | なし | 検査制約 空か、`critical`、`high`、`medium`、`low` のどれか（本人の要望 2026-11-29） |
@@ -346,7 +347,7 @@ updated: 2026-11-30
 
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
 |---|---|---|---|---|---|
-| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research`、`brain-capture`、`vuln-watch` のどれか（`brain-research` は CR-020、`brain-capture` は CR-031、`vuln-watch` は CR-033） |
+| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research`、`brain-capture`、`vuln-watch`、`se`、`dev-run` のどれか（`brain-research` は CR-020、`brain-capture` は CR-031、`vuln-watch` は CR-033、`se` と `dev-run` は CR-037） |
 | `key_hash` | 鍵の照合値 | TEXT | 不可 | なし | 一意。検査制約 空でない。作り方は DD-02 |
 | `issued_at` | 用意した日時 | TEXT | 不可 | なし | 日時の検査 |
 
@@ -533,7 +534,8 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0007-notice.sql` の中身（CR-033） | (1) `sender_key` を、`sender` の検査制約に `vuln-watch` を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替える。`0005-capture.sql` と同じ）。`sender_key` を参照する表は無いので、外部キーの検査は止めない。(2) `notice` と、3章の索引 `notice_level_ix` を作る。件数は `sender_key` が数件で、当てる時間は1秒未満の見込み（ファイルの先頭のコメントに書く） |
 | `0008-vocab.sql` の中身（CR-034） | `vocab_word`、`vocab_answer` と、3章の索引 `vocab_word_due_ix`、`vocab_answer_day_ix` を作る。既存の表は変えないので、外部キーの検査は止めない。sharpen の台帳は移行のファイルでは取り込まず、切り替えの日に管理のコマンド `vocab import` で取り込む（DD-02 FN-056） |
 | `0009-books.sql` の中身（CR-036） | `books_list`、`books_candidate` と、3章の索引 `books_candidate_order_ix` を作る。既存の表は変えないので、外部キーの検査は止めない。`sender_key` は変えない（sharpen の鍵に連携を足すのは M12 の一覧だけ） |
-| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、`0008-vocab.sql`（CR-034）と `0009-books.sql`（CR-036）は表を足すだけで、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
+| `0010-notice-senders.sql` の中身（CR-037） | (1) `sender_key` を、`sender` の検査制約に `se`、`dev-run` を足した形で作り直す（`0007-notice.sql` と同じ。参照する表は無い）。(2) `notice` を、`sender` の検査制約に `sharpen`、`se`、`dev-run` を足した形で作り直し、行を写し、索引 `notice_level_ix` を作り直す（`notice` を参照する表は無いので、外部キーの検査は止めない）。値は変えない。件数は数件〜数千件で、当てる時間は1秒未満の見込み |
+| 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、`0008-vocab.sql`（CR-034）と `0009-books.sql`（CR-036）は表を足すだけで、`0010-notice-senders.sql`（CR-037）は `sender_key` と `notice` を作り直して行を写すだけで値は変えず、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応
 
