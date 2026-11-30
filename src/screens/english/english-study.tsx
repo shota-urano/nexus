@@ -20,6 +20,7 @@ import {
 } from "../../ui/kinds/english/problem";
 import { autoGrade } from "./grading";
 import { ENGLISH_MESSAGES } from "./messages";
+import { StudyStateButtons } from "./study-state-buttons";
 
 // SCR-005 英語の学習の部品（DD-01 M04。BD-03 SCR-005、BD-02 FN-009〜FN-011）。
 // 段は教材 → 問題 → 採点の順で、通った段には戻れ、先へは飛ばせない（RD-03 R07）。
@@ -45,6 +46,8 @@ import { ENGLISH_MESSAGES } from "./messages";
 // - 残せなければ MSG-007 を下の知らせに出し、答えと ○△× は画面に残す（DD-02 FN-012 手順 6）。
 //   400 で MSG-005 が返れば MSG-005 を出す。401（MSG-020）は M01 の枠が出すので何も出さない。
 // 知らせは本人が閉じるか、もう一度「完了」を押して残せるまで残す（BD-09 6章）。
+// 3つの段の下に「保存」「保存を外す」（A08）と「未読に戻す」（A12。既読のときだけ）を置く（CR-035）。
+// 完了で残せたら既読にする（FN-012 がサーバで既読にするため）。失敗は MSG-003 を下の知らせに出す。
 
 type Stage = "material" | "questions" | "grading";
 
@@ -106,6 +109,10 @@ export function EnglishStudy({
   const submittingRef = useRef(false);
   const [completed, setCompleted] = useState(false);
   const [notices, setNotices] = useState<BottomNotice[]>([]);
+  const [contentState, setContentState] = useState({
+    isRead: set.state.isRead,
+    isSaved: set.state.isSaved,
+  });
   const problems = set.problems;
   const answerOf = (no: number) => answers[no] ?? "";
 
@@ -160,6 +167,7 @@ export function EnglishStudy({
         setLastAnswer(result.value);
         setCompleted(true);
         setNotices([]);
+        setContentState((previous) => ({ ...previous, isRead: true }));
       } else if (result.status === "ungraded") {
         showNotice("MSG-005");
       } else if (result.status === "rejected") {
@@ -351,6 +359,19 @@ export function EnglishStudy({
           )}
         </section>
       )}
+      <StudyStateButtons
+        contentId={set.contentId}
+        isRead={contentState.isRead}
+        isSaved={contentState.isSaved}
+        onChange={setContentState}
+        onFailed={(action, text) => {
+          const id = `state-${action}`;
+          setNotices((previous) => [
+            ...previous.filter((notice) => notice.id !== id),
+            ...(text === null ? [] : [{ id, kind: "error" as const, text }]),
+          ]);
+        }}
+      />
       <ConfirmPanel
         open={confirming}
         message={ENGLISH_MESSAGES["MSG-006"]}

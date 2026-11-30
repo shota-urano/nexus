@@ -415,11 +415,16 @@ describe("TC44 段は教材 → 問題 → 採点で、戻っても答えが残�
     fireEvent.click(stageMarks.getByText("③ 採点"));
     expect(currentStage()).toBe("① 教材");
 
-    const buttons = screen
+    // 段の下の「保存」（SCR-005-A08。CR-035）は段を動かさない操作なので除く。
+    const stateGroup = screen.getByRole("group", { name: "教材の保存と既読" });
+    const stageButtons = screen
       .getAllByRole("button")
-      .filter((button) => button.tagName === "BUTTON");
+      .filter((button) => !stateGroup.contains(button));
+    const buttons = stageButtons.filter(
+      (button) => button.tagName === "BUTTON",
+    );
     expect(buttons.map((button) => button.textContent)).toEqual(["問題へ"]);
-    for (const button of screen.getAllByRole("button")) {
+    for (const button of stageButtons) {
       fireEvent.click(button);
       if (currentStage() !== "① 教材") break;
     }
