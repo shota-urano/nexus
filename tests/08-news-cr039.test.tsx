@@ -130,6 +130,97 @@ describe("案内を見出しごとのブロックに分ける", () => {
   });
 });
 
+// CR-040（2026-12-01 本人の決定）: 見出しごとのブロックを枠で囲まず、見出しと間を空けて出す。
+// 12-02 から brain-harness の案内は `###` の見出しで、節の間に空行が入る。
+const HASH_GUIDE = `### 要点
+日銀は利上げを続ける。
+
+### 内容
+田村委員が会見で答えた。
+数か月に一度0.25%ずつ上げる。
+
+### 著者の主張
+急がない。
+
+### 活かし方
+住宅ローンの見直し。
+
+### 問いとの関係
+金利の問いに当たる。
+
+[記事を開く](${SOURCE}) ｜ 日本銀行 新着情報`;
+
+const FRAME_CLASSES = [
+  "border",
+  "rounded-xl",
+  "bg-hud-field/40",
+  "px-3",
+  "py-2",
+];
+
+describe("案内の見出しごとのブロックに枠を付けない（CR-040）", () => {
+  it("`###` の見出しの案内を見出しごとに分け、空行を中身に残さない", () => {
+    const guide = splitGuide(HASH_GUIDE, SOURCE);
+    expect(guide.sourceName).toBe("日本銀行 新着情報");
+    expect(guide.sections.map((section) => section.heading)).toEqual([
+      "要点",
+      "内容",
+      "著者の主張",
+      "活かし方",
+      "問いとの関係",
+    ]);
+    expect(guide.sections[0].bodyMd).toBe("日銀は利上げを続ける。");
+    expect(guide.sections[1].bodyMd).toBe(
+      "田村委員が会見で答えた。\n\n数か月に一度0.25%ずつ上げる。",
+    );
+  });
+
+  it.each([
+    [
+      "`###` の見出しの案内",
+      HASH_GUIDE,
+      ["要点", "内容", "著者の主張", "活かし方", "問いとの関係"],
+    ],
+    ["太字の見出しの案内", GUIDE, ["何があった", "一言でいうと", "掘るなら"]],
+  ])("%sを、枠の無いブロックと見出しで出す", (_name, guideMd, headings) => {
+    render(
+      <ArticleGuide
+        article={detail({ guideMd })}
+        thisYear={2026}
+        actions={null}
+        onSelectRelated={() => undefined}
+      />,
+    );
+    for (const heading of headings) {
+      const block = screen.getByRole("region", { name: heading });
+      expect(block.tagName).toBe("SECTION");
+      const classes = block.className.split(/\s+/).filter(Boolean);
+      for (const frame of FRAME_CLASSES) expect(classes).not.toContain(frame);
+      const title = within(block).getByRole("heading");
+      expect(title.tagName).toBe("H4");
+      expect(title.textContent).toBe(heading);
+      expect(title.className).toContain("text-hud-amber");
+    }
+    expect(document.querySelector('[class*="text-gray-"]')).toBeNull();
+  });
+
+  it("見出しの無いブロック（最初の見出しより前の文）も枠を付けない", () => {
+    const { container } = render(
+      <ArticleGuide
+        article={detail({ guideMd: "前置きの文。\n### 要点\n中身。" })}
+        thisYear={2026}
+        actions={null}
+        onSelectRelated={() => undefined}
+      />,
+    );
+    const sections = container.querySelectorAll("article > div > section");
+    expect(sections).toHaveLength(2);
+    expect(sections[0].querySelector("h4")).toBeNull();
+    expect(sections[0].textContent).toBe("前置きの文。");
+    for (const section of sections) expect(section.className).toBe("");
+  });
+});
+
 describe("記事の案内（SCR-003）", () => {
   it("見出しと中身を別の行のブロックで出し、元の記事はアイコンのリンク1つだけ", () => {
     render(
