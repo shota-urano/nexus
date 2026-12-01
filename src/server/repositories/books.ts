@@ -215,6 +215,23 @@ export function listBookCandidates(
     .map(toCandidateRow);
 }
 
+// 候補を送られた順（`position` の順）に読む。sharpen に返す選択（FN-059。IF-018）で使う。
+export function listBookCandidatesInSentOrder(
+  db: Database,
+  contentId: number,
+): BookCandidateRow[] {
+  return db
+    .prepare(
+      `SELECT candidate_key, position, lane, theme, title, author, published_year, kind,
+              reason_md, score, url, selection, selected_at
+         FROM books_candidate
+        WHERE content_id = ?
+        ORDER BY position`,
+    )
+    .all(contentId)
+    .map(toCandidateRow);
+}
+
 export function findBookCandidate(
   db: Database,
   contentId: number,

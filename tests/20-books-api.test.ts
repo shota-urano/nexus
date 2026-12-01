@@ -432,9 +432,10 @@ describe("TC196 sharpen が選択を読む（FN-059、IF-018）", () => {
     expect(got.json).toEqual({
       month: "2026-12",
       selections: [
+        // december() は English（n1）を先に送る。画面（FN-058）と違い、lane で並べ替えない。
+        { id: "n1", lane: "en", selection: "undecided", selectedAt: null },
         { id: "e1", lane: "liberal", selection: "undecided", selectedAt: null },
         { id: "e2", lane: "liberal", selection: "skip", selectedAt: NOW },
-        { id: "n1", lane: "en", selection: "undecided", selectedAt: null },
       ],
     });
 
