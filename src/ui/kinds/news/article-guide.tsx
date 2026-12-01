@@ -16,8 +16,9 @@ import { RELATION_TYPE_LABELS } from "./relation-type";
 // - 画像が無いか読み込めなければ、テーマの代わりの絵を出す（SCR-003-O01・O06。CR-025）。
 // - 届いた日時は BD-09 5章の日付と時刻で出す（SCR-003-O03）。
 // - 案内は届いた文の表示（M07）で出す（SCR-003-O05）。見出しごとにブロックに分け、見出しの下の行に
-//   中身を出す（CR-039。分け方は `guide-sections.ts`）。案内の最後の元の記事へのリンクの行は外し、
-//   出どころの名前は届いた日時の後ろに添える。
+//   中身を出す（CR-039。分け方は `guide-sections.ts`）。ブロックは枠で囲まず、ブロックの間を空けて
+//   見出しで区切る（CR-040）。案内の最後の元の記事へのリンクの行は外し、出どころの名前は届いた日時の
+//   後ろに添える。
 // - 元の記事は、操作の並びの最後のアイコンのボタン（外へ出る矢印）で端末のブラウザで開く
 //   （SCR-003-A07。NEXUS は何もしない。CR-039 で文字のリンクから替えた）。
 // - 関係のある記事は、関係の種類の名前、見出し、根拠（AI の判定として）と、既読か未読かを出す
@@ -84,13 +85,9 @@ export function ArticleGuide({
           </a>
         </div>
       </div>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-5">
         {guide.sections.map((section, index) => (
-          <section
-            key={index}
-            aria-label={section.heading ?? undefined}
-            className="rounded-xl border border-hud-line bg-hud-field/40 px-3 py-2"
-          >
+          <section key={index} aria-label={section.heading ?? undefined}>
             {section.heading !== null && (
               <h4 className="text-sm font-semibold text-hud-amber">
                 {section.heading}
