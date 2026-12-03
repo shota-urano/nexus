@@ -3,7 +3,9 @@
 import {
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -17,6 +19,8 @@ import type {
 // - 題、場面、段落の英文を出す。
 // - 注のある語句を種類（今日の規則、単語、熟語、文法）ごとに色分けし、凡例と「印を隠す」を置く。
 // - 注を押すと、その注の種類と説明を語句の近くに重ねて出す。AI もサーバも呼ばない（FN-009 手順 3）。
+//   語句が見える範囲の中央より右にあるときは、説明の右端を語句の右端にそろえて左へ開く。
+//   それでも見える範囲からはみ出すときは、左右に余白を取って内側に収める（本人 2026-12-03。iPad で右端が見切れた）。
 // - 文の注の無い所を押すと、その文の和訳を下に出す。
 // - 開いている注の語句か和訳を出している文を、選んでいる箇所として `onSelect` で知らせる
 //   （SCR-005-A09 の対象。BD-03）。どちらも閉じたときと、この部品が消えるときは null を知らせる。
@@ -86,6 +90,91 @@ function pressable(onPress: () => void) {
       onPress();
     },
   };
+}
+
+// 説明を見える範囲の端から離す幅（px）。
+export const TOOLTIP_MARGIN = 12;
+
+// 説明の左端の位置（見える範囲と同じ座標）を決める。
+// - 語句の中心が見える範囲の中央より右なら、説明の右端を語句の右端にそろえる。左なら左端を語句の左端にそろえる。
+// - そのうえで、見える範囲の左右に `margin` を残して内側に収める。収まらない幅なら左の余白にそろえる。
+export function placeNoteTooltip({
+  anchorLeft,
+  anchorRight,
+  tipWidth,
+  boundsLeft,
+  boundsRight,
+  margin = TOOLTIP_MARGIN,
+}: {
+  anchorLeft: number;
+  anchorRight: number;
+  tipWidth: number;
+  boundsLeft: number;
+  boundsRight: number;
+  margin?: number;
+}): number {
+  const anchorCenter = (anchorLeft + anchorRight) / 2;
+  const boundsCenter = (boundsLeft + boundsRight) / 2;
+  const preferred =
+    anchorCenter > boundsCenter ? anchorRight - tipWidth : anchorLeft;
+  const min = boundsLeft + margin;
+  const max = boundsRight - margin - tipWidth;
+  return Math.max(min, Math.min(preferred, max));
+}
+
+// 説明が見える範囲（左右）。画面の幅と、はみ出しを切る親（overflow が visible でない親）の幅の重なり。
+function visibleBounds(element: HTMLElement): { left: number; right: number } {
+  let left = 0;
+  let right = document.documentElement.clientWidth;
+  for (
+    let parent = element.parentElement;
+    parent !== null && parent !== document.body;
+    parent = parent.parentElement
+  ) {
+    if (getComputedStyle(parent).overflowX === "visible") continue;
+    const rect = parent.getBoundingClientRect();
+    left = Math.max(left, rect.left + parent.clientLeft);
+    right = Math.min(right, rect.left + parent.clientLeft + parent.clientWidth);
+  }
+  return { left, right };
+}
+
+// 注の説明。語句（直前の兄弟）の下に出し、左右の位置を placeNoteTooltip で決める。
+function NoteTooltip({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const tip = ref.current;
+    const anchor = tip?.previousElementSibling;
+    if (!tip || !anchor) return;
+    const place = () => {
+      // 今の位置からのずれで直すので、説明の位置の基準（包む span）の形に左右されない。
+      tip.style.left = "0px";
+      const tipRect = tip.getBoundingClientRect();
+      const anchorRect = anchor.getBoundingClientRect();
+      const bounds = visibleBounds(tip);
+      const target = placeNoteTooltip({
+        anchorLeft: anchorRect.left,
+        anchorRight: anchorRect.right,
+        tipWidth: tipRect.width,
+        boundsLeft: bounds.left,
+        boundsRight: bounds.right,
+      });
+      // left は React に持たせない（描き直しで 0 に戻さないため）。
+      tip.style.left = `${target - tipRect.left}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, []);
+  return (
+    <span
+      ref={ref}
+      role="tooltip"
+      className="absolute top-full z-10 mt-1 block w-max max-w-[min(320px,calc(100vw-24px))] rounded-lg border bg-white px-3 py-2 text-sm leading-normal text-black shadow-lg"
+    >
+      {children}
+    </span>
+  );
 }
 
 export function EnglishReading({
@@ -212,15 +301,12 @@ export function EnglishReading({
                               {part.text}
                             </span>
                             {openNote === noteKey && (
-                              <span
-                                role="tooltip"
-                                className="absolute top-full left-0 z-10 mt-1 block w-max max-w-[min(320px,86vw)] rounded-lg border bg-white px-3 py-2 text-sm leading-normal text-black shadow-lg"
-                              >
+                              <NoteTooltip>
                                 <b className="block">
                                   {noteKindLabel(part.kind)}
                                 </b>
                                 {part.ja}
-                              </span>
+                              </NoteTooltip>
                             )}
                           </span>
                         );
