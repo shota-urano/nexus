@@ -305,3 +305,42 @@ describe("段の印とボタンの枠（CR-041 の2回目の直し）", () => {
     expect(screen.getByRole("region", { name: "採点の段" })).toBeTruthy();
   });
 });
+
+describe("読む教材の押し方の案内の文（SCR-005-O04。CR-041）", () => {
+  it("案内の文を出さず、語を押すと意味が、文を押すと和訳が出る動きは残る", () => {
+    const set = englishSet(1);
+    render(
+      <EnglishStudy
+        set={{
+          ...set,
+          reading: {
+            date: "2026-12-03",
+            format: "story",
+            title: "A Morning Walk",
+            scene: "park",
+            summary: "朝の散歩",
+            paragraphs: [
+              {
+                sentences: [
+                  {
+                    en: "I walk in the park.",
+                    ja: "私は公園を歩く。",
+                    notes: [{ text: "walk", kind: "word", ja: "歩く" }],
+                  },
+                  { en: "It is sunny.", ja: "晴れている。", notes: [] },
+                ],
+              },
+            ],
+          },
+        }}
+      />,
+    );
+    const reading = screen.getByRole("region", { name: "読む教材" });
+    expect(reading.textContent).not.toContain("色の付いた語を押すと");
+    expect(reading.textContent).not.toContain("その文の和訳が出ます");
+    fireEvent.click(within(reading).getByText("walk"));
+    expect(screen.getByRole("tooltip").textContent).toContain("歩く");
+    fireEvent.click(within(reading).getByText("It is sunny."));
+    expect(screen.getByRole("note").textContent).toContain("晴れている。");
+  });
+});
