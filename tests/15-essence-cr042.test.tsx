@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ import {
   type EssenceSetDetail,
   splitLessonAtDivider,
 } from "../src/contracts/essence";
+import { FloatingAskAiButton } from "../src/screens/chat/floating-ask-ai-button";
 import { EssenceStudy } from "../src/screens/essence/essence-study";
 
 // CR-042: 先に答える問題（`phase: "before"`）を教材の段の題材のすぐ下に出し、答えて「答えて続きを読む」を
@@ -253,5 +255,30 @@ describe("TC210 教材の中で先に答える問題（BD-03 SCR-013。CR-042）
     fireEvent.click(screen.getByRole("button", { name: "問題へ" }));
     expect(screen.getByText("問題 1 / 3")).toBeDefined();
     expect(screen.getByText("見送った理由を2つ。")).toBeDefined();
+  });
+});
+
+describe("右下に固定した「AI に質問」と答えの欄（CR-042）", () => {
+  it("答えの欄に入っている間は出さず、欄から出るとまた出す。ボタンに入っても消えない", async () => {
+    const onClick = vi.fn();
+    render(
+      <>
+        <EssenceStudy set={v2()} />
+        <FloatingAskAiButton onClick={onClick} />
+      </>,
+    );
+    const ask = () => screen.queryByRole("button", { name: "AI に質問" });
+    expect(ask()).not.toBeNull();
+    const field = screen.getByRole("textbox", { name: "問題 1 の答え" });
+    field.focus();
+    await waitFor(() => expect(ask()).toBeNull());
+    field.blur();
+    await waitFor(() => expect(ask()).not.toBeNull());
+    // 欄でない所（ボタン）に入っても出したまま。
+    (ask() as HTMLButtonElement).focus();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ask()).not.toBeNull();
+    fireEvent.click(ask() as HTMLButtonElement);
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
