@@ -9,6 +9,7 @@ import { ReceivedText } from "../../received-text";
 //   答えの形の無い問題と、手元で解く問題（kind が code）は欄を出さない。
 //   答えは 500 文字まで（BD-07 4.1）。超える入力は入れない。
 // - 採点の段: 問い、入れた答え、正解と解説、○△× の印。○△× を押すと替わる。
+//   ○△× の印はアンバー（Tailwind の設定の hud-amber）にし、選んでいる印は枠と薄い背景もアンバーにする（CR-041）。
 
 export type GradeMark = "o" | "d" | "x";
 
@@ -114,7 +115,7 @@ export function EnglishProblemGrade({
             type="button"
             aria-pressed={grade === value}
             onClick={() => onGrade(value)}
-            className="min-h-11 min-w-11 rounded border text-lg aria-pressed:font-bold aria-pressed:ring-2"
+            className="min-h-11 min-w-11 rounded border border-hud-line text-lg text-hud-amber aria-pressed:border-hud-amber aria-pressed:bg-hud-amber/15 aria-pressed:font-bold aria-pressed:ring-2 aria-pressed:ring-hud-amber"
           >
             {label}
           </button>

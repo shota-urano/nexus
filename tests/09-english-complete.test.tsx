@@ -12,6 +12,14 @@ import type { EnglishSetDetail } from "../src/contracts/english";
 import { EnglishStudy } from "../src/screens/english/english-study";
 import { ENGLISH_MESSAGES } from "../src/screens/english/messages";
 
+// 最後の問題まで「次の問題」で進み、「次の問題」の場所に出る「採点へ」を押す（CR-041）。
+function toGradingStage() {
+  while (screen.queryByRole("button", { name: "採点へ" }) === null) {
+    fireEvent.click(screen.getByRole("button", { name: "次の問題" }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
+}
+
 // 09-english の実装単位3: 完了の確認（MSG-006）、失敗の知らせ（MSG-007）、二重送信の防止
 // （SCR-005-A07、BD-09 5章、DD-05 4章）。受け入れ基準は DD-10 TC47、TC48、TC49。
 
@@ -110,7 +118,7 @@ function answerAndGrade() {
   fireEvent.change(screen.getByRole("textbox", { name: "問題 2 の答え" }), {
     target: { value: "walk" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
+  toGradingStage();
   gradeOf(3, "○");
 }
 
@@ -192,7 +200,7 @@ describe("TC47 完了した教材をやり直して「完了」を押すと MSG-
   it("○△× の付いていない問題があると、API を呼ばずに MSG-005 を出す", () => {
     render(<EnglishStudy set={e1()} />);
     fireEvent.click(screen.getByRole("button", { name: "問題へ" }));
-    fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
+    toGradingStage();
     fireEvent.click(completeButton());
     expect(screen.getByRole("alert").textContent).toContain(
       ENGLISH_MESSAGES["MSG-005"],

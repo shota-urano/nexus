@@ -12,10 +12,16 @@ import type { EnglishSetDetail } from "../src/contracts/english";
 import type { EssenceSetDetail } from "../src/contracts/essence";
 import { EnglishStudy } from "../src/screens/english/english-study";
 import { EssenceStudy } from "../src/screens/essence/essence-study";
+import {
+  SAVE_HINT,
+  SAVE_LABEL,
+  UNSAVE_LABEL,
+} from "../src/screens/english/study-state-buttons";
 import { MESSAGES } from "../src/server/shared/messages";
 
-// 09-english と 15-essence の CR-035 の実装単位: 学習の画面の「保存」「保存を外す」と「未読に戻す」
-// （BD-03 SCR-005-A08・A12、SCR-013-A08・A12、FN-005、FN-006）。受け入れ基準は DD-10 TC191、TC192。
+// 09-english と 15-essence の CR-035 の実装単位: 学習の画面の「保存」「保存を外す」
+// （BD-03 SCR-005-A08、SCR-013-A08、FN-006）。受け入れ基準は DD-10 TC191、TC192。
+// CR-041 で、ボタンの言葉を「Library に保存」「Library から外す」にして説明を添え、「未読に戻す」（A12）を外した。
 
 type State = { isRead: boolean; isSaved: boolean };
 
@@ -130,7 +136,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const group = () => screen.getByRole("group", { name: "教材の保存と既読" });
+const group = () => screen.getByRole("group", { name: "教材の保存" });
 const button = (name: string) => within(group()).getByRole("button", { name });
 const stateCalls = () =>
   calls.filter((call) => call.url.startsWith("/api/app/contents/"));
@@ -151,6 +157,7 @@ const CASES = [
     complete: async () => {
       fireEvent.click(screen.getByRole("button", { name: "問題へ" }));
       fireEvent.click(screen.getByRole("radio", { name: "b" }));
+      // 問題は1問なので、1問目の「次の問題」の場所に「採点へ」が出る（CR-041）。
       fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
       fireEvent.click(screen.getByRole("button", { name: "完了" }));
       await screen.findByRole("status");
@@ -172,17 +179,19 @@ const CASES = [
   },
 ];
 
-describe.each(CASES)("$tc（CR-035）", (item) => {
-  it("「保存」で setSaved true を1回呼んで「保存を外す」に替わり、もう一度押すと外す", async () => {
+describe.each(CASES)("$tc（CR-035、CR-041）", (item) => {
+  it("「Library に保存」で setSaved true を1回呼んで「Library から外す」に替わり、もう一度押すと外す", async () => {
     server = { isRead: false, isSaved: false };
     installApi(item.kind);
     item.render(server, false);
-    fireEvent.click(button("保存"));
+    fireEvent.click(button(SAVE_LABEL));
     expect(
-      await screen.findByRole("button", { name: "保存を外す" }),
+      await screen.findByRole("button", { name: UNSAVE_LABEL }),
     ).toBeDefined();
-    fireEvent.click(button("保存を外す"));
-    expect(await screen.findByRole("button", { name: "保存" })).toBeDefined();
+    fireEvent.click(button(UNSAVE_LABEL));
+    expect(
+      await screen.findByRole("button", { name: SAVE_LABEL }),
+    ).toBeDefined();
     expect(stateCalls()).toEqual([
       {
         url: "/api/app/contents/7/saved",
@@ -197,40 +206,36 @@ describe.each(CASES)("$tc（CR-035）", (item) => {
     ]);
   });
 
-  it("未読の教材には「未読に戻す」が無く、完了すると出る。押すと setRead false を呼んで消える", async () => {
+  it("「Library に保存」の横に、保存すると Library から開けることの説明を出す", () => {
     server = { isRead: false, isSaved: false };
     installApi(item.kind);
     item.render(server, false);
-    expect(
-      within(group()).queryByRole("button", { name: "未読に戻す" }),
-    ).toBeNull();
-    expect(
-      within(group()).queryByRole("button", { name: "読んだ" }),
-    ).toBeNull();
+    expect(SAVE_LABEL).toBe("Library に保存");
+    expect(UNSAVE_LABEL).toBe("Library から外す");
+    expect(within(group()).getByText(SAVE_HINT)).toBeDefined();
+  });
+
+  it("「未読に戻す」は既読でも出さず、完了した後も出さない。setRead を呼ばない（CR-041）", async () => {
+    // 完了したことは無いが既読の教材（前の答えが無いので、完了で置き換えの確認は出ない）。
+    server = { isRead: true, isSaved: false };
+    installApi(item.kind);
+    item.render(server, false);
+    expect(screen.queryByRole("button", { name: "未読に戻す" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "読んだ" })).toBeNull();
     await item.complete();
-    fireEvent.click(button("未読に戻す"));
-    await flush();
+    expect(screen.queryByRole("button", { name: "未読に戻す" })).toBeNull();
     expect(
-      within(group()).queryByRole("button", { name: "未読に戻す" }),
-    ).toBeNull();
-    expect(stateCalls()).toEqual([
-      {
-        url: "/api/app/contents/7/read",
-        method: "PUT",
-        body: { isRead: false },
-      },
-    ]);
+      calls.filter((call) => call.url === "/api/app/contents/7/read"),
+    ).toEqual([]);
   });
 
   it("ボタンは3つの段のどれでも出る", async () => {
     server = { isRead: true, isSaved: true };
     installApi(item.kind);
     item.render(server, true);
-    expect(button("保存を外す")).toBeDefined();
-    expect(button("未読に戻す")).toBeDefined();
+    expect(button(UNSAVE_LABEL)).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "問題へ" }));
-    expect(button("保存を外す")).toBeDefined();
-    expect(button("未読に戻す")).toBeDefined();
+    expect(button(UNSAVE_LABEL)).toBeDefined();
   });
 
   it("結果が出るまで押せず、続けて押しても1回だけ呼ぶ", async () => {
@@ -241,25 +246,25 @@ describe.each(CASES)("$tc（CR-035）", (item) => {
       release = resolve;
     });
     item.render(server, true);
-    const save = button("保存");
+    const save = button(SAVE_LABEL);
     fireEvent.click(save);
     fireEvent.click(save);
     await flush();
     expect((save as HTMLButtonElement).disabled).toBe(true);
     release();
     expect(
-      await screen.findByRole("button", { name: "保存を外す" }),
+      await screen.findByRole("button", { name: UNSAVE_LABEL }),
     ).toBeDefined();
     expect(stateCalls()).toHaveLength(1);
   });
 
-  it("500 は MSG-003（操作「保存」）を出し、ボタンは「保存」のまま", async () => {
+  it("500 は MSG-003（操作「保存」）を出し、ボタンは「Library に保存」のまま", async () => {
     server = { isRead: false, isSaved: false };
     installApi(item.kind);
     failWith = 500;
     item.render(server, false);
-    fireEvent.click(button("保存"));
+    fireEvent.click(button(SAVE_LABEL));
     expect(await screen.findByText(MSG_003_SAVE)).toBeDefined();
-    expect(button("保存")).toBeDefined();
+    expect(button(SAVE_LABEL)).toBeDefined();
   });
 });

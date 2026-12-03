@@ -180,7 +180,7 @@ function nodeElement(title: string): HTMLElement {
 async function openA1(): Promise<HTMLElement> {
   await screen.findByText("今日の記事 A1");
   fireEvent.click(screen.getByText("今日の記事 A1"));
-  const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+  const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
   await within(sheet).findByText("今日の記事 A1 の案内");
   return sheet;
 }
@@ -302,7 +302,7 @@ describe("TC21 テーマで絞り、ノードを押すと記事を中心にし�
     expect(nodeElement("今日の記事 A2").dataset.center).toBe("true");
 
     // 案内の関係のある記事を押すと、その記事の案内を開き、図の中心も移す（SCR-003-A06）。
-    const sheet = screen.getByRole("dialog", { name: "記事の案内" });
+    const sheet = screen.getByRole("dialog", { name: "記事の詳細" });
     fireEvent.click(
       await within(sheet).findByRole("button", { name: /6日前の記事 P9/ }),
     );
@@ -447,13 +447,13 @@ describe("M03 記事の案内（SCR-003）", () => {
     render(<NewsGalaxyScreen />);
     await screen.findByText("今日の記事 A1");
     fireEvent.click(screen.getByText("今日の記事 A1"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     expect(
       await within(sheet).findByText("記事が見つかりません。"),
     ).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "戻る" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "記事の案内" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "記事の詳細" })).toBeNull(),
     );
   });
 
@@ -485,7 +485,7 @@ describe("M03 記事の案内（SCR-003）", () => {
     await screen.findByText("今日の記事 A1");
     fireEvent.click(screen.getByText("今日の記事 A1"));
     const failedSheet = await screen.findByRole("dialog", {
-      name: "記事の案内",
+      name: "記事の詳細",
     });
     expect(
       await within(failedSheet).findByText(NEWS_MESSAGES["MSG-019"]),

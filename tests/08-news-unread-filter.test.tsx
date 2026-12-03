@@ -259,7 +259,7 @@ describe("上の帯（SCR-002-A05 は CR-018 でやめた）", () => {
     ).toBeNull();
 
     fireEvent.click(screen.getByText("記事A1 AI 未読"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText("記事A1 AI 未読 の案内");
     // 記事の案内には「AI に質問」がある（SCR-003-A05）が、上の帯には出ない。
     expect(
@@ -451,14 +451,14 @@ describe("「未読」の切り替え（SCR-002-I03、A06）", () => {
     expect(countIn(unreadToggle())).toBe(3);
 
     fireEvent.click(screen.getByText("記事A1 AI 未読"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText("記事A1 AI 未読 の案内");
     fireEvent.click(within(sheet).getByRole("button", { name: "読んだ" }));
     await within(sheet).findByRole("button", { name: "未読に戻す" });
 
     fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "記事の案内" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "記事の詳細" })).toBeNull(),
     );
     await waitFor(() => expect(countIn(unreadToggle())).toBe(2));
     expect(

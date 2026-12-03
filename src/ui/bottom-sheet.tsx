@@ -17,6 +17,8 @@ import { type ReactNode, useState } from "react";
 // - 押す場所は 44 ピクセル四方以上にする（RD-11 NFR-008）。
 // - 中身のスクロールは端に着いても後ろの画面へ伝えない（overscroll-behavior: contain）。
 // - tone="hud" は、BD-13 の試作の面（暗い土台、アンバーの枠と光）の色にする。色は Tailwind の設定の値を使う。
+// - `actions` は上の帯の「閉じる」の左に置く（記事の詳細の「読んだ」とブックマーク。CR-041）。上の帯は
+//   中身をスクロールしても動かない。`actions` を押しても面を引く操作は始めない。
 
 type SheetTone = "plain" | "hud";
 
@@ -50,6 +52,7 @@ export function BottomSheet({
   onClose,
   children,
   tone = "plain",
+  actions,
 }: {
   open: boolean;
   title: string;
@@ -57,12 +60,20 @@ export function BottomSheet({
   children: ReactNode;
   /** 面の色の組（省くと plain） */
   tone?: SheetTone;
+  /** 上の帯の「閉じる」の左に置く操作（CR-041） */
+  actions?: ReactNode;
 }) {
   // 面の中身は開いている間だけ置く。閉じたら、次に開くときは広げる前の高さから出す。
   return (
     <AnimatePresence>
       {open && (
-        <SheetPanel key="sheet" title={title} onClose={onClose} tone={tone}>
+        <SheetPanel
+          key="sheet"
+          title={title}
+          onClose={onClose}
+          tone={tone}
+          actions={actions}
+        >
           {children}
         </SheetPanel>
       )}
@@ -75,11 +86,13 @@ function SheetPanel({
   onClose,
   children,
   tone,
+  actions,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   tone: SheetTone;
+  actions?: ReactNode;
 }) {
   const colors = TONE_CLASSES[tone];
   const [expanded, setExpanded] = useState(false);
@@ -126,6 +139,14 @@ function SheetPanel({
           <span className={`block h-1.5 w-10 rounded-full ${colors.handle}`} />
         </button>
         <h2 className="flex-1 truncate text-base font-semibold">{title}</h2>
+        {actions !== undefined && (
+          <div
+            className="flex shrink-0 gap-1"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            {actions}
+          </div>
+        )}
         <button
           type="button"
           onClick={onClose}

@@ -30,7 +30,8 @@ import { ESSENCE_MESSAGES } from "./messages";
 // 完了したことのある教材は、教材の段に前の答えと採点の段への入口を出し、「やり直す」（A11）で前の答えを
 // 初めの値にして問題の段の1問目から始め直す。置き換えは MSG-006 で確かめる（RD-03 R29）。
 // 残せなければ MSG-007、送り直しても通らない誤り（400、403）は MSG-019 を下の知らせに出す。
-// 3つの段の下に「保存」「保存を外す」（A08）と「未読に戻す」（A12。既読のときだけ）を置く（CR-035）。
+// 3つの段の下に「Library に保存」「Library から外す」（A08）を置く（CR-035、CR-041）。
+// 「未読に戻す」（A12）は置かない（CR-041）。sharpen の採点の ○△× はアンバーで出す（CR-041）。
 // 失敗は MSG-003 を下の知らせに出す。
 
 type Stage = "material" | "questions" | "grading";
@@ -132,8 +133,9 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
 
   const problem = problems[index];
 
+  // 右下に固定した「AI に質問」（CR-041）が終わりのボタンに重ならないよう、下を空ける。
   return (
-    <div className="px-4 pb-12">
+    <div className="px-4 pb-28">
       <h2 className="my-2 text-lg font-bold">{set.unitTitle}</h2>
       <ol aria-label="今の段" className="my-3 flex gap-2 text-sm">
         {STAGES.map((item) => (
@@ -162,7 +164,14 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
                   return (
                     <li key={item.no} className="border-b py-2 text-sm">
                       問題 {item.no}
-                      {grade !== null ? `: ${GRADE_LABELS[grade.grade]}` : ""}
+                      {grade !== null && (
+                        <>
+                          :{" "}
+                          <span className="font-bold text-hud-amber">
+                            {GRADE_LABELS[grade.grade]}
+                          </span>
+                        </>
+                      )}
                       （あなたの答え:{" "}
                       {item.answer === "" ? "未回答" : item.answer}）
                     </li>
@@ -283,7 +292,7 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
                   </p>
                   {grade !== null && (
                     <section aria-label={`問題 ${item.no} の採点`}>
-                      <p className="text-lg font-bold">
+                      <p className="text-lg font-bold text-hud-amber">
                         {GRADE_LABELS[grade.grade]}
                       </p>
                       {grade.feedbackMd !== "" && (
@@ -321,7 +330,6 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
       )}
       <StudyStateButtons
         contentId={set.contentId}
-        isRead={set.state.isRead}
         isSaved={set.state.isSaved}
         onChange={(state) =>
           setSet((previous) => ({

@@ -5,9 +5,11 @@ import type { QuestionTarget } from "../../../../contracts/chat";
 import { ChatSheet } from "../../../../screens/chat/chat-sheet";
 import { EnglishStudyScreen } from "../../../../screens/english/english-study-screen";
 import type { ReadingSelection } from "../../../../ui/kinds/english/reading";
+import { FloatingAskAiButton } from "../../../../screens/chat/floating-ask-ai-button";
 import { TopBar } from "../../_frame/top-bar";
 
-// SCR-005 英語の学習の上の帯と中身（DD-01 M01）。上の帯の「AI に質問」（SCR-005-A09）を押すと、
+// SCR-005 英語の学習の上の帯と中身（DD-01 M01）。上の帯に一覧へ戻る操作を置く（CR-041）。
+// 右下に固定した「AI に質問」（SCR-005-A09。CR-041）を押すと、
 // AI チャットの面 SCR-006（M06 の ChatSheet）を下から開く（BD-03 4章、DD-02 FN-014）。
 // - 読む教材で語句か文を選んでいれば、その語句と文と位置を対象（`kind: "phrase"`）にする。
 // - 選んでいなければ、その教材のページ全体（`kind: "page"` と内容ID）を対象にする。
@@ -45,19 +47,6 @@ function targetOf(
   };
 }
 
-// 押す場所は 44 ピクセル四方以上にする（RD-11 NFR-008）。
-function AskAiButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border px-4"
-    >
-      AI に質問
-    </button>
-  );
-}
-
 export function EnglishStudyRoute({ contentId }: { contentId: number }) {
   const selectionRef = useRef<ReadingSelection | null>(null);
   const [open, setOpen] = useState(false);
@@ -73,8 +62,9 @@ export function EnglishStudyRoute({ contentId }: { contentId: number }) {
   const close = useCallback(() => setOpen(false), []);
   return (
     <>
-      <TopBar title="English" action={<AskAiButton onClick={askAi} />} />
+      <TopBar title="English" back={{ href: "/english", label: "一覧へ" }} />
       <EnglishStudyScreen contentId={contentId} onSelect={onSelect} />
+      <FloatingAskAiButton onClick={askAi} />
       <ChatSheet open={open} onClose={close} target={target} />
     </>
   );

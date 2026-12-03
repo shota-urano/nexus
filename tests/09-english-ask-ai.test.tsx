@@ -16,13 +16,15 @@ import type {
   Reading,
 } from "../src/contracts/english";
 
-// 09-english の実装単位4。英語の学習（SCR-005）の上の帯に「AI に質問」（SCR-005-A09）を置き、
+// 09-english の実装単位4。英語の学習（SCR-005）に「AI に質問」（SCR-005-A09）を置き、
 // 押すと AI チャットの面 SCR-006（M06 の ChatSheet）を下から開く。語句か文を選んでいれば、
 // その語句と文と位置を対象（kind: "phrase"）にし、選んでいなければその教材のページ全体
 // （kind: "page" と内容ID）を対象にする（BD-03 SCR-005-A09・4章、DD-01 M01・M04・M06、DD-02 FN-014）。
 // 語句を選ぶのは読む教材の注のある語句を押したとき（SCR-005-A02）、文を選ぶのは文の注の無い所を
 // 押したとき（SCR-005-O04）。位置は、読む教材なら part を reading にし、段落と文の番号を持つ
 // （`docs/api/openapi.yaml` の QuestionTarget.position）。
+// CR-041 で「AI に質問」を上の帯から外し、画面の右下に固定した（スクロールしても押せるように）。
+// 上の帯には一覧（`/english`）へ戻る操作を置いた。
 // 道（M01）の `/english/{contentId}` と `/english` の入口（page.tsx）を描いて確かめる。質問の対象は、
 // AI チャットの面が呼ぶ `listConversations` の targetContentId と、`createConversation` の本文の
 // target で確かめる。
@@ -208,10 +210,9 @@ function chatCalls(): Call[] {
   return calls.filter((call) => call.url.startsWith("/api/app/conversations"));
 }
 
-// 上の帯の「AI に質問」。
+// 右下に固定した「AI に質問」（CR-041）。
 async function askAiButton(): Promise<HTMLElement> {
-  const header = screen.getByRole("banner");
-  return within(header).findByRole("button", { name: "AI に質問" });
+  return screen.findByRole("button", { name: "AI に質問" });
 }
 
 // 「AI に質問」を押し、AI チャットの面が開いたことと、面が新しい会話を作るときに渡した対象を返す。
@@ -280,11 +281,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("英語の学習（/english/{contentId}）の上の帯の「AI に質問」（SCR-005-A09）", () => {
-  it("上の帯に「AI に質問」があり、押すと AI チャットの面が開く", async () => {
+describe("英語の学習（/english/{contentId}）の「AI に質問」（SCR-005-A09）", () => {
+  it("「AI に質問」は上の帯でなく画面の右下に固定して出し、押すと AI チャットの面が開く（CR-041）", async () => {
     await renderStudy();
     const button = await askAiButton();
-    expect(button.closest("header")).not.toBeNull();
+    expect(button.closest("header")).toBeNull();
+    expect(button.className).toContain("fixed");
+    expect(button.className).toContain(
+      "bottom-[max(1rem,env(safe-area-inset-bottom))]",
+    );
     const { chat } = await pressAskAi();
     expect(chat).toBeTruthy();
   });
@@ -390,6 +395,10 @@ describe("英語の学習（/english/{contentId}）の上の帯の「AI に質�
     fireEvent.change(
       within(questions).getByRole("textbox", { name: "問題 2 の答え" }),
       { target: { value: "walks" } },
+    );
+    // 最後の問題で「次の問題」の場所に「採点へ」が出る（CR-041）。
+    fireEvent.click(
+      within(questions).getByRole("button", { name: "次の問題" }),
     );
     fireEvent.click(within(questions).getByRole("button", { name: "採点へ" }));
     const grading = await screen.findByRole("region", { name: "採点の段" });

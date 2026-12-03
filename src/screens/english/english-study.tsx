@@ -28,6 +28,8 @@ import { StudyStateButtons } from "./study-state-buttons";
 // - 教材の段: 教材の本文と読む教材（M08）。「問題へ」（A03）。
 // - 問題の段: 問題を1問ずつ出し、答えを画面の中に預かる（FN-010、A04）。未回答があっても
 //   「採点へ」（A05）で進める。「教材へ戻る」（A10）でも答えは預けたまま。
+//   1問目では「前の問題」を出さない。最後の問題では「次の問題」の場所に「採点へ」を出し、
+//   最後より前の問題では「採点へ」を出さない（CR-041）。
 // - 採点の段: 進むときに答えの形を持つ問題に自動で ○ か × を付け（FN-011）、正解と解説と
 //   ○△× を出す。○△× を押すと替わる（A06）。締めの一言（O07）を終わりに置く。
 //   「問題へ戻る」（A10）。
@@ -46,8 +48,8 @@ import { StudyStateButtons } from "./study-state-buttons";
 // - 残せなければ MSG-007 を下の知らせに出し、答えと ○△× は画面に残す（DD-02 FN-012 手順 6）。
 //   400 で MSG-005 が返れば MSG-005 を出す。401（MSG-020）は M01 の枠が出すので何も出さない。
 // 知らせは本人が閉じるか、もう一度「完了」を押して残せるまで残す（BD-09 6章）。
-// 3つの段の下に「保存」「保存を外す」（A08）と「未読に戻す」（A12。既読のときだけ）を置く（CR-035）。
-// 完了で残せたら既読にする（FN-012 がサーバで既読にするため）。失敗は MSG-003 を下の知らせに出す。
+// 3つの段の下に「Library に保存」「Library から外す」（A08）を置く（CR-035、CR-041）。
+// 「未読に戻す」（A12）は置かない（CR-041）。失敗は MSG-003 を下の知らせに出す。
 
 type Stage = "material" | "questions" | "grading";
 
@@ -79,6 +81,8 @@ function initialGrades(
 
 const GRADE_LABELS: Record<GradeMark, string> = { o: "○", d: "△", x: "×" };
 
+// 前の答えと採点の ○△× の印はアンバーにする（CR-041）。
+
 const buttonClass = "min-h-11 rounded border px-4";
 
 type MessageId = keyof typeof ENGLISH_MESSAGES;
@@ -109,10 +113,7 @@ export function EnglishStudy({
   const submittingRef = useRef(false);
   const [completed, setCompleted] = useState(false);
   const [notices, setNotices] = useState<BottomNotice[]>([]);
-  const [contentState, setContentState] = useState({
-    isRead: set.state.isRead,
-    isSaved: set.state.isSaved,
-  });
+  const [isSaved, setIsSaved] = useState(set.state.isSaved);
   const problems = set.problems;
   const answerOf = (no: number) => answers[no] ?? "";
 
@@ -167,7 +168,6 @@ export function EnglishStudy({
         setLastAnswer(result.value);
         setCompleted(true);
         setNotices([]);
-        setContentState((previous) => ({ ...previous, isRead: true }));
       } else if (result.status === "ungraded") {
         showNotice("MSG-005");
       } else if (result.status === "rejected") {
@@ -199,8 +199,9 @@ export function EnglishStudy({
 
   const problem = problems[index];
 
+  // 右下に固定した「AI に質問」（CR-041）が終わりのボタンに重ならないよう、下を空ける。
   return (
-    <div className="px-4 pb-12">
+    <div className="px-4 pb-28">
       <h2 className="my-2 text-lg font-bold">{set.learningTheme}</h2>
       <ol aria-label="今の段" className="my-3 flex gap-2 text-sm">
         {STAGES.map((item) => (
@@ -227,7 +228,10 @@ export function EnglishStudy({
               <ol>
                 {lastAnswer.grades.map((item) => (
                   <li key={item.no} className="border-b py-2 text-sm">
-                    問題 {item.no}: {GRADE_LABELS[item.grade]}
+                    問題 {item.no}:{" "}
+                    <span className="font-bold text-hud-amber">
+                      {GRADE_LABELS[item.grade]}
+                    </span>
                     {item.answer !== undefined && item.answer !== ""
                       ? `（あなたの答え: ${item.answer}）`
                       : ""}
@@ -272,22 +276,32 @@ export function EnglishStudy({
                 }
               />
               <div className="my-3 flex gap-2">
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={index === 0}
-                  onClick={() => setIndex(index - 1)}
-                >
-                  前の問題
-                </button>
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={index >= problems.length - 1}
-                  onClick={() => setIndex(index + 1)}
-                >
-                  次の問題
-                </button>
+                {index > 0 && (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={() => setIndex(index - 1)}
+                  >
+                    前の問題
+                  </button>
+                )}
+                {index < problems.length - 1 ? (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={() => setIndex(index + 1)}
+                  >
+                    次の問題
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={toGrading}
+                  >
+                    採点へ
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -298,9 +312,6 @@ export function EnglishStudy({
               onClick={() => setStage("material")}
             >
               教材へ戻る
-            </button>
-            <button type="button" className={buttonClass} onClick={toGrading}>
-              採点へ
             </button>
           </div>
         </section>
@@ -361,9 +372,8 @@ export function EnglishStudy({
       )}
       <StudyStateButtons
         contentId={set.contentId}
-        isRead={contentState.isRead}
-        isSaved={contentState.isSaved}
-        onChange={setContentState}
+        isSaved={isSaved}
+        onChange={(state) => setIsSaved(state.isSaved)}
         onFailed={(action, text) => {
           const id = `state-${action}`;
           setNotices((previous) => [

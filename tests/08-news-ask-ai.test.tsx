@@ -199,7 +199,7 @@ function nodeElement(title: string): HTMLElement {
 async function openArticleSheet(title: string): Promise<HTMLElement> {
   await screen.findByText(title);
   fireEvent.click(nodeElement(title));
-  const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+  const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
   await within(sheet).findByText(`${title} の案内`);
   return sheet;
 }
@@ -295,7 +295,7 @@ describe("News Galaxy（/news）から AI チャットを開く", () => {
     );
 
     // 記事の案内の面は開いたままで、同じ記事の案内を出している。
-    const still = screen.getByRole("dialog", { name: "記事の案内" });
+    const still = screen.getByRole("dialog", { name: "記事の詳細" });
     expect(within(still).getByText("今日の記事 A1 の案内")).toBeTruthy();
     expect(
       within(still).getByRole("button", { name: "AI に質問" }),
@@ -349,5 +349,73 @@ describe("記事の案内を全画面で開いたとき（/news?article={content
           call.method === "GET" && call.url === "/api/app/news/articles/2",
       ),
     ).toHaveLength(1);
+  });
+});
+
+// CR-041: 記事の案内の呼び名を「記事の詳細」にし、「読んだ」とブックマークを上の帯に移して固定する。
+describe("記事の詳細の上の帯（CR-041）", () => {
+  it("全画面で開くと、上の帯の題名が「記事の詳細」で、帯はスクロールしても残り、「読んだ」と「保存」が帯の中にある", async () => {
+    stubApi();
+    await renderNews({ article: "2" });
+    await screen.findByText("今日の記事 A2 の案内");
+    const header = screen.getByRole("banner");
+    expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe(
+      "記事の詳細",
+    );
+    expect(screen.queryByText("記事の案内")).toBeNull();
+    expect(header.className).toContain("sticky");
+    expect(header.className).toContain("top-0");
+    await within(header).findByRole("button", { name: "読んだ" });
+    expect(within(header).getByRole("button", { name: "保存" })).toBeTruthy();
+    // 本文の中には残さない（同じボタンを2つ出さない）。
+    expect(screen.getAllByRole("button", { name: "読んだ" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "保存" })).toHaveLength(1);
+    // 「AI に質問」と元の記事を開く操作は本文の操作の並びのまま。
+    const ask = screen.getByRole("button", { name: "AI に質問" });
+    expect(ask.closest("header")).toBeNull();
+  });
+
+  it("全画面の上の帯の「読んだ」を押すと既読になり、「未読に戻す」に替わる", async () => {
+    stubApi();
+    await renderNews({ article: "2" });
+    const header = screen.getByRole("banner");
+    const read = await within(header).findByRole("button", { name: "読んだ" });
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse({ ...DETAILS[2].state, isNew: false, isRead: true }),
+    );
+    fireEvent.click(read);
+    expect(
+      await within(header).findByRole("button", { name: "未読に戻す" }),
+    ).toBeTruthy();
+  });
+
+  it("News Galaxy の面は題名が「記事の詳細」で、「読んだ」と「保存」が面の上の帯（閉じるの左）にある", async () => {
+    stubApi();
+    await renderNews({});
+    const sheet = await openArticleSheet("今日の記事 A1");
+    const sheetHeader = sheet.querySelector("header");
+    if (sheetHeader === null) throw new Error("面の上の帯が無い");
+    expect(
+      within(sheetHeader).getByRole("heading", { level: 2 }).textContent,
+    ).toBe("記事の詳細");
+    const read = await within(sheetHeader).findByRole("button", {
+      name: "読んだ",
+    });
+    const save = within(sheetHeader).getByRole("button", { name: "保存" });
+    const close = within(sheetHeader).getByRole("button", { name: "閉じる" });
+    // 並びは「読んだ」「保存」「閉じる」の順。
+    expect(
+      read.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      save.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(sheet).getAllByRole("button", { name: "読んだ" }),
+    ).toHaveLength(1);
+    // スクロールするのは上の帯の下の中身だけ。
+    const scroller = sheet.querySelector(".overflow-y-auto");
+    expect(scroller?.contains(read)).toBe(false);
   });
 });
