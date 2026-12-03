@@ -33,14 +33,22 @@ const nonEmpty = z.string().min(1);
 
 // 問題。本人は ○△× を付けず、自動の採点もしないので、答えの形と正解と選択肢は受け取るが確かめない
 // （BD-06 IF-002 3.3）。手元で解く問題（`code`）は受け取らない。
+// `phase`（CR-042）は、教材の中で先に答える問題（`before`）か、問題の段で答える問題（`after`）か。
+// 省いたときは `after`。ほかの値は断る。
 const problemSchema = z.object({
   no: z.number().int().min(1),
   kind: z.literal("quiz").optional(),
+  phase: z.enum(["before", "after"]).optional(),
   questionMd: nonEmpty,
   answerMd: nonEmpty,
 });
 
 // 知らない項目は読み捨てる（DD-04 3.6）。`read`（読む教材）は英語だけなので、来たら断る（checkEssenceSet）。
+// 先に答える問題があるセットの、教材の区切りの行（CR-042）。行の全体が `## 問1に答えたあとで読む` の行
+// だけを区切りにする（行の終わりの CR は許す）。画面で分ける処理は共有の型層の `splitLessonAtDivider`
+// （業務層から共有の型層は読めないので、同じ決まりをここにも置く）。
+const LESSON_DIVIDER_LINE = /^## 問1に答えたあとで読む\r?$/m;
+
 const setSchema = z
   .object({
     date: targetDate,
@@ -64,6 +72,13 @@ const setSchema = z
       }
       seen.add(problem.no);
     });
+    // 先に答える問題があるのに区切りの行が無いセットは断る（CR-042）。
+    const hasBefore = set.problems.some(
+      (problem) => problem.phase === "before",
+    );
+    if (hasBefore && !LESSON_DIVIDER_LINE.test(set.lessonMd)) {
+      ctx.addIssue({ code: "custom", path: ["lessonMd"], message: "" });
+    }
   });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -123,12 +138,14 @@ export function checkEssenceSet(
   };
 }
 
-// 残す値。問題は番号と問題文と解答だけを残す（答えの形と正解は使わない。原文には残る）。
+// 残す値。問題は番号と問題文と解答と、先に答える問題の印だけを残す（答えの形と正解は使わない。
+// 原文には残る）。`phase` は `before` のときだけ残し、無い問題は `after` として読む（CR-042）。
 function valuesOf(set: CheckedSet): EssenceSetValues {
   const { payload } = set;
   const problems = (payload.problems as Record<string, unknown>[]).map(
     (problem) => ({
       no: problem.no,
+      ...(problem.phase === "before" ? { phase: "before" } : {}),
       questionMd: problem.questionMd,
       answerMd: problem.answerMd,
     }),

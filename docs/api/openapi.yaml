@@ -2289,6 +2289,10 @@ components:
             properties:
               no: { type: integer, minimum: 1 }
               kind: { type: string, const: quiz }
+              phase:
+                type: string
+                enum: [before, after]
+                description: 教材の中で先に答える問題（before）か、問題の段で答える問題（after）か。省いたときは after。before の問題があるセットは、lessonMd に行の全体が「## 問1に答えたあとで読む」の行（区切り）が要る。無ければ 400（CR-042）
               questionMd: { type: string, minLength: 1 }
               answerMd: { type: string, minLength: 1 }
         closingMd: { oneOf: [{ type: string }, { type: 'null' }] }
@@ -2379,9 +2383,13 @@ components:
           type: array
           items:
             type: object
-            required: [no, questionMd, answerMd]
+            required: [no, phase, questionMd, answerMd]
             properties:
               no: { type: integer, minimum: 1 }
+              phase:
+                type: string
+                enum: [before, after]
+                description: 教材の中で先に答える問題（before）か、問題の段で答える問題（after）か。届いたセットに無ければ after（CR-042）
               questionMd: { type: string, minLength: 1 }
               answerMd:
                 description: 答えの例と採点の観点。完了の前は null（DD-02 FN-032）

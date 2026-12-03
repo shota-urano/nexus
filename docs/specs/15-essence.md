@@ -71,3 +71,5 @@ sharpen の送り先と読み先の直し（`deliver.sh`、`nexus.py`、`grade-t
   - 受け入れ基準: `tests/09-english-cr041.test.tsx`、`tests/09-english-study-state.test.tsx` が通る; スマートフォン、iPad、PC の幅で撮った画面を本人が見て確かめる
 - [x] [Frontend] Essence の学習（SCR-013）の2回目の直し。英語の学習とそろえて「Library に保存」をやめ、枠をアンバーにし、段の印を押して移れるようにし（採点の段の印は完了したことのある教材だけ）、問題の段の下の「教材へ戻る」をやめる（BD-03 SCR-013、DD-10 TC192、CR-041）
   - 受け入れ基準: `tests/09-english-cr041.test.tsx` が通る; スマートフォン、iPad、PC の幅で撮った画面を本人が見て確かめる
+- [x] [Backend][Frontend] 「先に考える」問題を教材の段の中で答える形（CR-042）。本質のセットの問題に任意の `phase`（before / after。ほかは 400）を受け、before があるのに教材の区切りの行（`## 問1に答えたあとで読む`）が無いセットは 400 で断る。`getEssenceSet` の問題に `phase` を返す。画面は before の問題を題材のすぐ下に答えの欄つきで出し、「答えて続きを読む」を押すまで区切りの行から下を出さない。押した後は答えを読むだけにする（BD-03 SCR-013、BD-06 IF-002 3.3、DD-02 FN-007・FN-032、DD-04、DD-10 TC210、CR-042）
+  - 受け入れ基準: DD-10 TC210、TC158、TC162、TC164 が通る; スマートフォン、iPad、PC の幅で撮った画面（`prototype/shots/cr042-*`）を本人が見て確かめる

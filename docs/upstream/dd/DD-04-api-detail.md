@@ -28,6 +28,7 @@ updated: 2026-11-30
 - 1.12: X-04 CR-035（2026-11-30）で、`setRead` と `setSaved` の画面の欄に SCR-013-A08、A12 と SCR-017-A04、A05 を足した。API は変えていない。
 - 1.13: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、Books の operation（`listBooksMonths`、`getBooksList`、`setBookSelection`、`postBooksList`、`getBooksSelections`）を足した（`openapi.yaml`）。`getHome` に `books` を足した。
 - 1.14: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、`postNotices` を使える配信元に sharpen、se を足した。
+- 1.16: X-04 CR-042（2026-12-03 本人の要望）で、`postEnglishSet`（`lane=liberal`）の `EssenceSetPayload` の問題に `phase` を、`getEssenceSet` の `EssenceSetDetail` の問題に `phase` を足した（`openapi.yaml`）。区切りの行が無いと 400 になる決まりは DD-02 FN-007 手順 7。
 - 1.15: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、思考トレの operation（`listThinking`、`getThinking`、`openThinking`、`putThinkingAnswer`、`putThinkingWeakness`、`retryThinkingRun`、`postThinkingTopic`、`getThinkingRecordForSender`）を足した（`openapi.yaml`）。`getHome` に `thinking` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 

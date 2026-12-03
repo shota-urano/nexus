@@ -29,7 +29,9 @@ function v1(): EssenceSetDetail {
     unitTitle: "教養 W04_D01: 合理的選択モデルと限定合理性",
     targetDate: "2026-12-01",
     lessonMd: LESSON,
-    problems: [{ no: 1, questionMd: "何を数えますか。", answerMd: null }],
+    problems: [
+      { no: 1, phase: "after", questionMd: "何を数えますか。", answerMd: null },
+    ],
     closingMd: "どこまでなら十分かを決めてみてください。",
     hasImage: true,
     state: { contentId: 9, isNew: false, isRead: false, isSaved: false },
@@ -44,6 +46,7 @@ function completed(graded: boolean): EssenceSetDetail {
     problems: [
       {
         no: 1,
+        phase: "after",
         questionMd: "何を数えますか。",
         answerMd: "**○ の答えの例**: 数えて比べる。",
       },

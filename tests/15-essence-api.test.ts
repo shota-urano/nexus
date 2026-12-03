@@ -536,6 +536,7 @@ describe("TC162 本質の端末の API（FN-031〜FN-033。DD-02 FN-032 考え�
     expect(before.json.problems).toEqual([
       {
         no: 1,
+        phase: "after",
         questionMd: "## 問1 気づく（あとで採点）\n\n何を数えますか。",
         answerMd: null,
       },
@@ -637,5 +638,130 @@ describe("TC163 ホームの本質のカードと AI チャットに渡す内容
     const path = join(logDir, "web-2026-12-01.log");
     expect(existsSync(path)).toBe(true);
     expect(readFileSync(path, "utf8")).not.toContain(KS);
+  });
+});
+
+// CR-042: 教材の中で先に答える問題（`phase: "before"`）と、教材の区切りの行。
+const DIVIDER = "## 問1に答えたあとで読む";
+function v2Set(overrides: Record<string, unknown> = {}) {
+  return essenceSet({
+    lessonMd: `**今日の題材**: 部長は見送った。\n\n**先に考えてください**: なぜか。\n\n${DIVIDER}\n\n学ぶ部分。\n\n## この説明の限界\n\n- 限界。`,
+    problems: [
+      {
+        no: 1,
+        kind: "quiz",
+        phase: "before",
+        questionMd: "## 問1 先に考える\n\n理由を2つ。",
+        answerMd: "答えの例1",
+      },
+      {
+        no: 2,
+        kind: "quiz",
+        questionMd: "## 問2 見直す",
+        answerMd: "答えの例2",
+      },
+      {
+        no: 3,
+        kind: "quiz",
+        phase: "after",
+        questionMd: "## 問3 別の場面",
+        answerMd: "答えの例3",
+      },
+    ],
+    ...overrides,
+  });
+}
+
+describe("CR-042 教材の中で先に答える問題（phase）と区切りの行", () => {
+  it("phase の before と after と省いた問題を受け取り、教材の API は phase を返し、完了の前は answerMd を返さない", async () => {
+    const posted = await postSet(v2Set());
+    expect(posted.status).toBe(200);
+    const id = essenceId(DATE);
+    const detail = await getSet(id);
+    expect(detail.json.problems).toEqual([
+      {
+        no: 1,
+        phase: "before",
+        questionMd: "## 問1 先に考える\n\n理由を2つ。",
+        answerMd: null,
+      },
+      { no: 2, phase: "after", questionMd: "## 問2 見直す", answerMd: null },
+      { no: 3, phase: "after", questionMd: "## 問3 別の場面", answerMd: null },
+    ]);
+    // 教材は区切りの行も含めて、そのまま返す（隠すのは画面）。
+    expect(detail.json.lessonMd).toContain(DIVIDER);
+    // 完了は今と同じ形で、全部の問題の答えを一度に送る。
+    const done = await putAnswer(id, {
+      answers: [
+        { no: 1, answer: "手間が心配" },
+        { no: 2, answer: "" },
+        { no: 3, answer: "" },
+      ],
+    });
+    expect(done.status).toBe(200);
+    const after = await getSet(id);
+    expect(
+      (after.json.problems as { answerMd: string }[]).map((p) => p.answerMd),
+    ).toEqual(["答えの例1", "答えの例2", "答えの例3"]);
+  });
+
+  it("sharpen が読むセット（IF-003）は届いた原文のまま（phase も残る）", async () => {
+    await postSet(v2Set());
+    const set = createEssenceForSender({ db, clock }).readSet(DATE);
+    expect((set?.problems as { phase?: string }[]).map((p) => p.phase)).toEqual(
+      ["before", undefined, "after"],
+    );
+  });
+
+  it("phase の値が before と after のほかなら 400（phase）、before があるのに区切りの行が無ければ 400（lessonMd）で断り、何も残さない", async () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [
+        v2Set({
+          problems: [{ no: 1, phase: "first", questionMd: "q", answerMd: "a" }],
+        }),
+        "phase",
+      ],
+      [
+        v2Set({
+          problems: [{ no: 1, phase: null, questionMd: "q", answerMd: "a" }],
+        }),
+        "phase",
+      ],
+      [v2Set({ lessonMd: "題材。\n\n学ぶ部分。" }), "lessonMd"],
+      // 行の全体でなければ区切りにしない。
+      [v2Set({ lessonMd: `題材。\n\n${DIVIDER}。\n\n学ぶ部分。` }), "lessonMd"],
+      [v2Set({ lessonMd: `題材。 ${DIVIDER}\n\n学ぶ部分。` }), "lessonMd"],
+    ];
+    for (const [body, field] of cases) {
+      const result = await postSet(body);
+      expect(result.status, field).toBe(400);
+      expect((result.json.error as Record<string, unknown>).message).toBe(
+        formatMessage("MSG-033", { 項目: field }),
+      );
+    }
+    expect(
+      count("SELECT COUNT(*) AS n FROM content WHERE kind = 'essence'"),
+    ).toBe(0);
+  });
+
+  it("before の無いセットは区切りの行が無くても、あっても受け取る（今までどおり）", async () => {
+    expect((await postSet(essenceSet())).status).toBe(200);
+    expect(
+      (
+        await postSet(
+          essenceSet({
+            date: "2026-11-30",
+            lessonMd: `題材。\n\n${DIVIDER}\n\n学ぶ部分。`,
+          }),
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("区切りの行は CRLF の行でも区切りにする", async () => {
+    expect(
+      (await postSet(v2Set({ lessonMd: `題材。\r\n${DIVIDER}\r\n学ぶ部分。` })))
+        .status,
+    ).toBe(200);
   });
 });
