@@ -12,7 +12,10 @@ import { fetchArticle, markOpened, setRead, setSaved } from "../../client/news";
 import type { ArticleDetail, ContentState } from "../../contracts/news";
 import { type BottomNotice, BottomNotices } from "../../ui/bottom-notices";
 import { EmptyState } from "../../ui/empty-state";
-import { ArticleGuide } from "../../ui/kinds/news/article-guide";
+import {
+  ArticleGuide,
+  SourceLinkButton,
+} from "../../ui/kinds/news/article-guide";
 import { BookIcon, BookmarkIcon } from "../../ui/kinds/news/article-icons";
 import {
   NEWS_MESSAGES,
@@ -37,7 +40,8 @@ import { WaitMark } from "./wait-mark";
 //   savedAt。DD-02 3章 P04）。後から届いた別の操作の古い応答が、新しい状態を上書きしないようにする。
 // - 「AI に質問」（SCR-003-A05）は、この記事の内容ID を `onAskAi` に渡す。開く AI チャットの中身は
 //   10-chat.md の範囲。
-// - 「読んだ」とブックマーク（A02〜A04）は、置く画面が `headerSlot` で渡した上の帯の場所に出す（CR-041）。
+// - 「読んだ」とブックマーク（A02〜A04）、「AI に質問」（A05）、元の記事を開く（A07）は、置く画面が
+//   `headerSlot` で渡した上の帯の場所に出す（CR-041）。
 //   上の帯は固定なので、スクロールしても押せる。`headerSlot` が null の間（場所がまだ無い）は出さない。
 //   `headerSlot` を渡さないときは、これまでどおり案内の操作の並びに置く。
 
@@ -182,6 +186,7 @@ export function ArticlePanel({
 
   let body;
   let stateButtons: ReactNode = null;
+  let headerButtons: ReactNode = null;
   if (phase === "unauthorized") {
     body = null;
   } else if (phase === "loading" || article === null) {
@@ -248,12 +253,22 @@ export function ArticlePanel({
         thisYear={thisYearInJapan(new Date())}
         onSelectRelated={onSelectRelated}
         actions={
-          <>
-            {headerSlot === undefined && stateButtons}
-            <AskAiButton onClick={() => onAskAi?.(article.contentId)} />
-          </>
+          headerSlot === undefined ? (
+            <>
+              {stateButtons}
+              <AskAiButton onClick={() => onAskAi?.(article.contentId)} />
+            </>
+          ) : null
         }
+        showSourceLink={headerSlot === undefined}
       />
+    );
+    headerButtons = (
+      <>
+        {stateButtons}
+        <AskAiButton onClick={() => onAskAi?.(article.contentId)} />
+        <SourceLinkButton url={article.sourceUrl} />
+      </>
     );
   }
 
@@ -262,8 +277,8 @@ export function ArticlePanel({
       {body}
       {headerSlot !== undefined &&
         headerSlot !== null &&
-        stateButtons !== null &&
-        createPortal(stateButtons, headerSlot)}
+        headerButtons !== null &&
+        createPortal(headerButtons, headerSlot)}
       <BottomNotices notices={notices} onClose={closeNotice} />
     </>
   );

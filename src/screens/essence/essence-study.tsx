@@ -15,14 +15,20 @@ import { type BottomNotice, BottomNotices } from "../../ui/bottom-notices";
 import { ConfirmPanel } from "../../ui/confirm-panel";
 import { EssenceLesson } from "../../ui/kinds/essence/lesson";
 import { ReceivedText } from "../../ui/received-text";
-import { StudyStateButtons } from "../english/study-state-buttons";
+import {
+  STUDY_BUTTON_CLASS as buttonClass,
+  type Stage,
+  StageMarks,
+} from "../english/study-parts";
 import { ESSENCE_MESSAGES } from "./messages";
 
 // SCR-013 本質の学習の部品（DD-01 M35。BD-03 SCR-013、BD-02 FN-032、FN-033。CR-026）。
-// 段は教材 → 問題 → 採点の順で、通った段には戻れ、先へは飛ばせない（RD-03 R07）。
+// 段は教材 → 問題 → 採点の順。段の印（O02）を押すと、その段へ移る（CR-041）。採点の段の印は、
+// 完了したことのある教材だけ押せる（完了の前は答えの例と採点が無いため）。
 // - 教材の段: 今日の問いの後に4コマの画像を置き、レッスンを出す（O03、O04）。「問題へ」（A03）。
 // - 問題の段: 問題を1問ずつ出し、答えを画面の中に預かる（A04）。本人は ○△× を付けない（RD-03 R27）。
 //   「完了」（A07）で答えを残し、採点の段へ進む。未回答があっても押せる。
+//   問題の段の下の「教材へ戻る」は置かない（CR-041。段の印で戻れるため）。
 // - 採点の段（完了したことのある教材だけ）: 問題ごとにあなたの答え（O05）、答えの例と観点（O06）、
 //   sharpen が返した採点（O07。○△× と返しの文）か「採点待ち」を出し、締めの一言（O08）を終わりに置く。
 // 完了の前は、サーバが答えの例と観点（`answerMd`）を返さない（DD-02 FN-032）。完了で残せたら教材を
@@ -30,21 +36,10 @@ import { ESSENCE_MESSAGES } from "./messages";
 // 完了したことのある教材は、教材の段に前の答えと採点の段への入口を出し、「やり直す」（A11）で前の答えを
 // 初めの値にして問題の段の1問目から始め直す。置き換えは MSG-006 で確かめる（RD-03 R29）。
 // 残せなければ MSG-007、送り直しても通らない誤り（400、403）は MSG-019 を下の知らせに出す。
-// 3つの段の下に「Library に保存」「Library から外す」（A08）を置く（CR-035、CR-041）。
-// 「未読に戻す」（A12）は置かない（CR-041）。sharpen の採点の ○△× はアンバーで出す（CR-041）。
-// 失敗は MSG-003 を下の知らせに出す。
-
-type Stage = "material" | "questions" | "grading";
-
-const STAGES: { stage: Stage; label: string }[] = [
-  { stage: "material", label: "① 教材" },
-  { stage: "questions", label: "② 問題" },
-  { stage: "grading", label: "③ 採点" },
-];
+// 「保存」（A08）と「未読に戻す」（A12）は置かない（CR-041。本人「Library に保存は要らない」）。
+// sharpen の採点の ○△× はアンバーで出し、ボタンと入力の枠もアンバーにする（CR-041）。
 
 const GRADE_LABELS = { o: "○", d: "△", x: "×" } as const;
-
-const buttonClass = "min-h-11 rounded border px-4";
 
 function initialAnswers(
   lastAnswer: EssenceAnswer | null,
@@ -137,17 +132,11 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
   return (
     <div className="px-4 pb-28">
       <h2 className="my-2 text-lg font-bold">{set.unitTitle}</h2>
-      <ol aria-label="今の段" className="my-3 flex gap-2 text-sm">
-        {STAGES.map((item) => (
-          <li
-            key={item.stage}
-            aria-current={item.stage === stage ? "step" : undefined}
-            className="rounded-lg border px-2 py-1 aria-[current=step]:font-bold"
-          >
-            {item.label}
-          </li>
-        ))}
-      </ol>
+      <StageMarks
+        stage={stage}
+        onSelect={setStage}
+        disabled={lastAnswer === null ? ["grading"] : []}
+      />
 
       {stage === "material" && (
         <section aria-label="教材の段">
@@ -162,7 +151,10 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
                 {lastAnswer.answers.map((item) => {
                   const grade = gradeOf(item.no);
                   return (
-                    <li key={item.no} className="border-b py-2 text-sm">
+                    <li
+                      key={item.no}
+                      className="border-b border-hud-line py-2 text-sm"
+                    >
                       問題 {item.no}
                       {grade !== null && (
                         <>
@@ -226,7 +218,7 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
                     [problem.no]: value,
                   }));
                 }}
-                className="my-3 w-full rounded border bg-transparent px-3 py-2 text-base"
+                className="my-3 w-full rounded border border-hud-amber/70 bg-transparent px-3 py-2 text-base"
               />
               {problems.length > 1 && (
                 <div className="my-3 flex gap-2">
@@ -254,13 +246,6 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
             <button
               type="button"
               className={buttonClass}
-              onClick={() => setStage("material")}
-            >
-              教材へ戻る
-            </button>
-            <button
-              type="button"
-              className={buttonClass}
               disabled={submitting}
               aria-busy={submitting}
               onClick={complete}
@@ -274,7 +259,10 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
       {stage === "grading" && (
         <section aria-label="採点の段">
           {set.grading === null && (
-            <p role="status" className="my-3 rounded border px-3 py-2 text-sm">
+            <p
+              role="status"
+              className="my-3 rounded border border-hud-line px-3 py-2 text-sm"
+            >
               採点待ち（sharpen が採点すると、ここに出ます）
             </p>
           )}
@@ -284,7 +272,7 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
               const answer =
                 lastAnswer?.answers.find((a) => a.no === item.no)?.answer ?? "";
               return (
-                <li key={item.no} className="border-b py-3">
+                <li key={item.no} className="border-b border-hud-line py-3">
                   <h3 className="font-bold">問題 {item.no}</h3>
                   <ReceivedText markdown={item.questionMd} />
                   <p className="my-2 text-sm">
@@ -328,23 +316,6 @@ export function EssenceStudy({ set: initialSet }: { set: EssenceSetDetail }) {
           </div>
         </section>
       )}
-      <StudyStateButtons
-        contentId={set.contentId}
-        isSaved={set.state.isSaved}
-        onChange={(state) =>
-          setSet((previous) => ({
-            ...previous,
-            state: { ...previous.state, ...state },
-          }))
-        }
-        onFailed={(action, text) => {
-          const id = `state-${action}`;
-          setNotices((previous) => [
-            ...previous.filter((notice) => notice.id !== id),
-            ...(text === null ? [] : [{ id, kind: "error" as const, text }]),
-          ]);
-        }}
-      />
       <ConfirmPanel
         open={confirming}
         message={ESSENCE_MESSAGES["MSG-006"]}

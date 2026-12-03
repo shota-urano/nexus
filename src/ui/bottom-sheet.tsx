@@ -138,7 +138,16 @@ function SheetPanel({
         >
           <span className={`block h-1.5 w-10 rounded-full ${colors.handle}`} />
         </button>
-        <h2 className="flex-1 truncate text-base font-semibold">{title}</h2>
+        {/* `actions` を置くときは、幅の狭い画面（640 ピクセル未満）で題名の文字を隠し、操作の幅を空ける
+            （面の名前は aria-label で残る。CR-041）。 */}
+        <h2
+          className={`flex-1 truncate text-base font-semibold ${
+            actions !== undefined ? "max-sm:sr-only" : ""
+          }`}
+        >
+          {title}
+        </h2>
+        {actions !== undefined && <span className="flex-1 sm:hidden" />}
         {actions !== undefined && (
           <div
             className="flex shrink-0 gap-1"

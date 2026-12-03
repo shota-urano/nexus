@@ -18,7 +18,8 @@ import { EssenceStudy } from "../src/screens/essence/essence-study";
 // - 上の帯に一覧へ戻る操作（「一覧へ」）を置く。アプリの画面（PWA）にはブラウザの戻る操作が無いため。
 // - Essence も「AI に質問」を上の帯でなく右下に固定する（英語は 09-english-ask-ai で確かめる）。
 // - 英語の問題の段: 1問目では「前の問題」を出さない。最後の問題では「次の問題」の場所に「採点へ」を出し、
-//   「次の問題」を出さない。最後より前では「採点へ」を出さない。「教材へ戻る」はいつも出す。
+//   「次の問題」を出さない。最後より前では「採点へ」を出さない。
+//   問題の段の下の「教材へ戻る」は出さない（段の印で戻れる。CR-041 の2回目の直し）。
 // - 採点の ○△× の印をアンバー（Tailwind の設定の hud-amber）にする。
 
 vi.mock("next/navigation", () => ({
@@ -154,19 +155,19 @@ describe("英語の問題の段の「前の問題」「次の問題」「採点�
     expect(button("前の問題")).toBeNull();
     expect(button("次の問題")).not.toBeNull();
     expect(button("採点へ")).toBeNull();
-    expect(button("教材へ戻る")).not.toBeNull();
+    expect(button("教材へ戻る")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "次の問題" }));
     expect(button("前の問題")).not.toBeNull();
     expect(button("次の問題")).not.toBeNull();
     expect(button("採点へ")).toBeNull();
-    expect(button("教材へ戻る")).not.toBeNull();
+    expect(button("教材へ戻る")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "次の問題" }));
     expect(button("前の問題")).not.toBeNull();
     expect(button("次の問題")).toBeNull();
     expect(button("採点へ")).not.toBeNull();
-    expect(button("教材へ戻る")).not.toBeNull();
+    expect(button("教材へ戻る")).toBeNull();
   });
 
   it("「採点へ」は「次の問題」と同じ並び（前の問題の右）に出し、押すと採点の段へ進む", () => {
@@ -190,7 +191,7 @@ describe("英語の問題の段の「前の問題」「次の問題」「採点�
     expect(button("前の問題")).toBeNull();
     expect(button("次の問題")).toBeNull();
     expect(button("採点へ")).not.toBeNull();
-    expect(button("教材へ戻る")).not.toBeNull();
+    expect(button("教材へ戻る")).toBeNull();
   });
 });
 
@@ -210,9 +211,97 @@ describe("採点の ○△× の印の色（SCR-005-O06、SCR-013-O07。CR-041�
 
   it("Essence の返った採点の ○△× はアンバーの文字で出す", () => {
     render(<EssenceStudy set={essenceSet(true)} />);
-    fireEvent.click(screen.getByRole("button", { name: /採点/ }));
+    fireEvent.click(screen.getByRole("button", { name: "採点を見る" }));
     const graded = screen.getByRole("region", { name: "問題 1 の採点" });
     const mark = within(graded).getByText("○");
     expect(mark.className).toContain("text-hud-amber");
+  });
+});
+
+// CR-041 の2回目の直し（2026-12-03 本人が画面を見て）。DD-10 TC191、TC192 は「保存」と「未読に戻す」を
+// 置かないことを確かめる形に替えた。
+describe("TC191、TC192 学習の画面に「保存」と「未読に戻す」を置かない（CR-041）", () => {
+  it.each([
+    [
+      "英語",
+      () => render(<EnglishStudy set={englishSet(1)} />),
+      ["① 教材", "② 問題", "③ 採点"],
+    ],
+    [
+      "Essence",
+      () => render(<EssenceStudy set={essenceSet(true)} />),
+      ["① 教材", "② 問題", "③ 採点"],
+    ],
+  ] as const)(
+    "%s の学習のどの段にも、保存と未読に戻すのボタンが無く、内容の状態の API を呼ばない",
+    (_, show, stages) => {
+      show();
+      for (const name of stages) {
+        fireEvent.click(screen.getByRole("button", { name }));
+        for (const label of [
+          "Library に保存",
+          "Library から外す",
+          "保存",
+          "保存を外す",
+          "未読に戻す",
+          "読んだ",
+        ]) {
+          expect(button(label)).toBeNull();
+        }
+      }
+      expect(screen.queryByText(/Library/)).toBeNull();
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.filter(([url]) =>
+            String(url).startsWith("/api/app/contents/"),
+          ),
+      ).toEqual([]);
+    },
+  );
+});
+
+describe("段の印とボタンの枠（CR-041 の2回目の直し）", () => {
+  it("英語の段の印は押せるボタンで、今の段は aria-pressed。ボタンと答えの欄の枠はアンバー", () => {
+    render(<EnglishStudy set={englishSet(2)} />);
+    const marks = within(screen.getByRole("list", { name: "今の段" }));
+    const material = marks.getByRole("button", { name: "① 教材" });
+    expect(material.getAttribute("aria-pressed")).toBe("true");
+    expect(material.className).toContain("border-hud-amber");
+    expect(screen.getByRole("button", { name: "問題へ" }).className).toContain(
+      "border-hud-amber",
+    );
+    fireEvent.click(marks.getByRole("button", { name: "② 問題" }));
+    expect(
+      marks
+        .getByRole("button", { name: "② 問題" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "次の問題" }).className,
+    ).toContain("border-hud-amber");
+  });
+
+  it("Essence の採点の段の印は、完了したことの無い教材では押せない", () => {
+    const set = essenceSet(false);
+    render(<EssenceStudy set={{ ...set, lastAnswer: null }} />);
+    const marks = within(screen.getByRole("list", { name: "今の段" }));
+    expect(
+      (marks.getByRole("button", { name: "③ 採点" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(marks.getByRole("button", { name: "② 問題" }));
+    expect(screen.getByRole("region", { name: "問題の段" })).toBeTruthy();
+    // 問題の段の下に「教材へ戻る」は無く、段の印で教材の段へ戻れる。
+    expect(button("教材へ戻る")).toBeNull();
+    fireEvent.click(marks.getByRole("button", { name: "① 教材" }));
+    expect(screen.getByRole("region", { name: "教材の段" })).toBeTruthy();
+  });
+
+  it("Essence の完了したことのある教材では、採点の段の印で採点の段へ移れる", () => {
+    render(<EssenceStudy set={essenceSet(true)} />);
+    const marks = within(screen.getByRole("list", { name: "今の段" }));
+    fireEvent.click(marks.getByRole("button", { name: "③ 採点" }));
+    expect(screen.getByRole("region", { name: "採点の段" })).toBeTruthy();
   });
 });

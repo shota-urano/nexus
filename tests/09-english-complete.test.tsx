@@ -163,7 +163,7 @@ describe("TC47 完了した教材をやり直して「完了」を押すと MSG-
 
     // 教材の段の前の答えと採点は、残した答えに替わる。
     fireEvent.click(screen.getByRole("button", { name: "問題へ戻る" }));
-    fireEvent.click(screen.getByRole("button", { name: "教材へ戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "① 教材" }));
     const last = screen.getByRole("region", { name: "前の答えと採点" });
     expect(
       within(last)
