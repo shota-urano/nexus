@@ -9,6 +9,8 @@ import { ReceivedText } from "../../received-text";
 //   答えの形の無い問題と、手元で解く問題（kind が code）は欄を出さない。
 //   答えは 500 文字まで（BD-07 4.1）。超える入力は入れない。
 // - 採点の段: 問い、入れた答え、正解と解説、○△× の印。○△× を押すと替わる。
+//   ○△× の印はアンバー（Tailwind の設定の hud-amber）にし、選んでいる印は枠と薄い背景もアンバーにする（CR-041）。
+//   答えの欄と選択肢の印、正解と解説の枠もアンバーにする（CR-041。本人「素っ気ないので枠をオレンジに」）。
 
 export type GradeMark = "o" | "d" | "x";
 
@@ -57,6 +59,7 @@ export function EnglishProblemQuestion({
                 className="flex min-h-11 items-center gap-2 px-1"
               >
                 <input
+                  className="size-4 accent-hud-amber"
                   type="radio"
                   name={`problem-${problem.no}`}
                   value={choice}
@@ -74,7 +77,7 @@ export function EnglishProblemQuestion({
             inputMode={problem.answerType === "number" ? "decimal" : "text"}
             value={answer}
             onChange={(event) => change(event.target.value)}
-            className="my-3 min-h-11 w-full rounded border px-3 text-base"
+            className="my-3 min-h-11 w-full rounded border border-hud-amber/70 bg-transparent px-3 text-base"
           />
         ))}
     </div>
@@ -100,7 +103,7 @@ export function EnglishProblemGrade({
           あなたの答え: {answer === "" ? "（未回答）" : answer}
         </p>
       )}
-      <div className="my-2 rounded-lg border px-3">
+      <div className="my-2 rounded-lg border border-hud-line px-3">
         <ReceivedText markdown={problem.answerMd} />
       </div>
       <div
@@ -114,7 +117,7 @@ export function EnglishProblemGrade({
             type="button"
             aria-pressed={grade === value}
             onClick={() => onGrade(value)}
-            className="min-h-11 min-w-11 rounded border text-lg aria-pressed:font-bold aria-pressed:ring-2"
+            className="min-h-11 min-w-11 rounded border border-hud-amber/60 text-lg text-hud-amber aria-pressed:border-hud-amber aria-pressed:bg-hud-amber/15 aria-pressed:font-bold aria-pressed:ring-2 aria-pressed:ring-hud-amber"
           >
             {label}
           </button>

@@ -20,14 +20,22 @@ import {
 } from "../../ui/kinds/english/problem";
 import { autoGrade } from "./grading";
 import { ENGLISH_MESSAGES } from "./messages";
-import { StudyStateButtons } from "./study-state-buttons";
+import {
+  STUDY_BUTTON_CLASS as buttonClass,
+  type Stage,
+  StageMarks,
+} from "./study-parts";
 
 // SCR-005 英語の学習の部品（DD-01 M04。BD-03 SCR-005、BD-02 FN-009〜FN-011）。
-// 段は教材 → 問題 → 採点の順で、通った段には戻れ、先へは飛ばせない（RD-03 R07）。
-// 先の段へ飛ぶ操作は置かない。段の印（O02）は押せない。
+// 段は教材 → 問題 → 採点の順。段の印（O02）を押すと、その段へ移る（CR-041。本人の決定で RD-03 R07 の
+// 「先へは飛ばせない」を変えた。未回答があっても採点へ進めるので、飛ばしても困らない）。
+// 採点の段へ移るときは「採点へ」と同じく自動の採点を付け直す。
 // - 教材の段: 教材の本文と読む教材（M08）。「問題へ」（A03）。
 // - 問題の段: 問題を1問ずつ出し、答えを画面の中に預かる（FN-010、A04）。未回答があっても
-//   「採点へ」（A05）で進める。「教材へ戻る」（A10）でも答えは預けたまま。
+//   「採点へ」（A05）で進める。段の印で教材の段へ戻っても答えは預けたまま。
+//   問題の段の下の「教材へ戻る」は置かない（CR-041。段の印で戻れるため）。
+//   1問目では「前の問題」を出さない。最後の問題では「次の問題」の場所に「採点へ」を出し、
+//   最後より前の問題では「採点へ」を出さない（CR-041）。
 // - 採点の段: 進むときに答えの形を持つ問題に自動で ○ か × を付け（FN-011）、正解と解説と
 //   ○△× を出す。○△× を押すと替わる（A06）。締めの一言（O07）を終わりに置く。
 //   「問題へ戻る」（A10）。
@@ -46,16 +54,8 @@ import { StudyStateButtons } from "./study-state-buttons";
 // - 残せなければ MSG-007 を下の知らせに出し、答えと ○△× は画面に残す（DD-02 FN-012 手順 6）。
 //   400 で MSG-005 が返れば MSG-005 を出す。401（MSG-020）は M01 の枠が出すので何も出さない。
 // 知らせは本人が閉じるか、もう一度「完了」を押して残せるまで残す（BD-09 6章）。
-// 3つの段の下に「保存」「保存を外す」（A08）と「未読に戻す」（A12。既読のときだけ）を置く（CR-035）。
-// 完了で残せたら既読にする（FN-012 がサーバで既読にするため）。失敗は MSG-003 を下の知らせに出す。
-
-type Stage = "material" | "questions" | "grading";
-
-const STAGES: { stage: Stage; label: string }[] = [
-  { stage: "material", label: "① 教材" },
-  { stage: "questions", label: "② 問題" },
-  { stage: "grading", label: "③ 採点" },
-];
+// 「保存」（A08）と「未読に戻す」（A12）は置かない（CR-041。本人「Library に保存は要らない」）。
+// ボタンと入力の枠はアンバーにする（CR-041）。
 
 function initialAnswers(
   lastAnswer: EnglishAnswer | null,
@@ -79,7 +79,7 @@ function initialGrades(
 
 const GRADE_LABELS: Record<GradeMark, string> = { o: "○", d: "△", x: "×" };
 
-const buttonClass = "min-h-11 rounded border px-4";
+// 前の答えと採点の ○△× の印はアンバーにする（CR-041）。
 
 type MessageId = keyof typeof ENGLISH_MESSAGES;
 
@@ -109,10 +109,6 @@ export function EnglishStudy({
   const submittingRef = useRef(false);
   const [completed, setCompleted] = useState(false);
   const [notices, setNotices] = useState<BottomNotice[]>([]);
-  const [contentState, setContentState] = useState({
-    isRead: set.state.isRead,
-    isSaved: set.state.isSaved,
-  });
   const problems = set.problems;
   const answerOf = (no: number) => answers[no] ?? "";
 
@@ -167,7 +163,6 @@ export function EnglishStudy({
         setLastAnswer(result.value);
         setCompleted(true);
         setNotices([]);
-        setContentState((previous) => ({ ...previous, isRead: true }));
       } else if (result.status === "ungraded") {
         showNotice("MSG-005");
       } else if (result.status === "rejected") {
@@ -199,20 +194,14 @@ export function EnglishStudy({
 
   const problem = problems[index];
 
+  // 右下に固定した「AI に質問」（CR-041）が終わりのボタンに重ならないよう、下を空ける。
   return (
-    <div className="px-4 pb-12">
+    <div className="px-4 pb-28">
       <h2 className="my-2 text-lg font-bold">{set.learningTheme}</h2>
-      <ol aria-label="今の段" className="my-3 flex gap-2 text-sm">
-        {STAGES.map((item) => (
-          <li
-            key={item.stage}
-            aria-current={item.stage === stage ? "step" : undefined}
-            className="rounded-lg border px-2 py-1 aria-[current=step]:font-bold"
-          >
-            {item.label}
-          </li>
-        ))}
-      </ol>
+      <StageMarks
+        stage={stage}
+        onSelect={(next) => (next === "grading" ? toGrading() : setStage(next))}
+      />
 
       {stage === "material" && (
         <section aria-label="教材の段">
@@ -226,8 +215,14 @@ export function EnglishStudy({
               <h3 className="font-bold">前の答えと採点</h3>
               <ol>
                 {lastAnswer.grades.map((item) => (
-                  <li key={item.no} className="border-b py-2 text-sm">
-                    問題 {item.no}: {GRADE_LABELS[item.grade]}
+                  <li
+                    key={item.no}
+                    className="border-b border-hud-line py-2 text-sm"
+                  >
+                    問題 {item.no}:{" "}
+                    <span className="font-bold text-hud-amber">
+                      {GRADE_LABELS[item.grade]}
+                    </span>
                     {item.answer !== undefined && item.answer !== ""
                       ? `（あなたの答え: ${item.answer}）`
                       : ""}
@@ -272,37 +267,35 @@ export function EnglishStudy({
                 }
               />
               <div className="my-3 flex gap-2">
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={index === 0}
-                  onClick={() => setIndex(index - 1)}
-                >
-                  前の問題
-                </button>
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={index >= problems.length - 1}
-                  onClick={() => setIndex(index + 1)}
-                >
-                  次の問題
-                </button>
+                {index > 0 && (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={() => setIndex(index - 1)}
+                  >
+                    前の問題
+                  </button>
+                )}
+                {index < problems.length - 1 ? (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={() => setIndex(index + 1)}
+                  >
+                    次の問題
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={toGrading}
+                  >
+                    採点へ
+                  </button>
+                )}
               </div>
             </>
           )}
-          <div className="mt-6 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={buttonClass}
-              onClick={() => setStage("material")}
-            >
-              教材へ戻る
-            </button>
-            <button type="button" className={buttonClass} onClick={toGrading}>
-              採点へ
-            </button>
-          </div>
         </section>
       )}
 
@@ -310,7 +303,7 @@ export function EnglishStudy({
         <section aria-label="採点の段">
           <ol>
             {problems.map((item) => (
-              <li key={item.no} className="border-b py-3">
+              <li key={item.no} className="border-b border-hud-line py-3">
                 <EnglishProblemGrade
                   problem={item}
                   answer={answerOf(item.no)}
@@ -350,7 +343,7 @@ export function EnglishStudy({
               <span
                 role="img"
                 aria-label="完了した印"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-full border font-bold"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-hud-amber font-bold text-hud-amber"
               >
                 ✓
               </span>
@@ -359,19 +352,6 @@ export function EnglishStudy({
           )}
         </section>
       )}
-      <StudyStateButtons
-        contentId={set.contentId}
-        isRead={contentState.isRead}
-        isSaved={contentState.isSaved}
-        onChange={setContentState}
-        onFailed={(action, text) => {
-          const id = `state-${action}`;
-          setNotices((previous) => [
-            ...previous.filter((notice) => notice.id !== id),
-            ...(text === null ? [] : [{ id, kind: "error" as const, text }]),
-          ]);
-        }}
-      />
       <ConfirmPanel
         open={confirming}
         message={ENGLISH_MESSAGES["MSG-006"]}

@@ -76,6 +76,8 @@ export function NewsGalaxyScreen({
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [center, setCenter] = useState<number | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
+  // 面の上の帯の、記事の詳細の「読んだ」とブックマークを置く場所（CR-041）。
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -328,9 +330,10 @@ export function NewsGalaxyScreen({
       </div>
       <BottomSheet
         open={opened !== null}
-        title="記事の案内"
+        title="記事の詳細"
         onClose={closeSheet}
         tone="hud"
+        actions={<div ref={setHeaderSlot} className="flex gap-1" />}
       >
         {opened !== null && (
           <ArticlePanel
@@ -341,6 +344,7 @@ export function NewsGalaxyScreen({
             onSelectRelated={select}
             onBack={closeSheet}
             onAskAi={onAskAi}
+            headerSlot={headerSlot}
           />
         )}
       </BottomSheet>

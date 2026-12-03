@@ -21,7 +21,10 @@ export default async function EssenceStudyPage({
         <StudyRoute contentId={id} />
       ) : (
         <>
-          <TopBar title="Essence" />
+          <TopBar
+            title="Essence"
+            back={{ href: "/essence", label: "一覧へ" }}
+          />
           <EmptyState message={ESSENCE_MESSAGES["MSG-019"]} />
         </>
       )}

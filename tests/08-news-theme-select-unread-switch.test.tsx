@@ -378,14 +378,14 @@ describe("「未読だけ」のスイッチ（SCR-002-I03、A06。CR-019）", ()
     expect(countIn(unreadSwitch())).toBe(3);
 
     fireEvent.click(screen.getByText("記事A1 AI 未読"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText("記事A1 AI 未読 の案内");
     fireEvent.click(within(sheet).getByRole("button", { name: "読んだ" }));
     await within(sheet).findByRole("button", { name: "未読に戻す" });
 
     fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "記事の案内" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "記事の詳細" })).toBeNull(),
     );
     await waitFor(() => expect(countIn(unreadSwitch())).toBe(2));
     expect(unreadSwitch(2)).toBeTruthy();

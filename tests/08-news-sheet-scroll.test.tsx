@@ -381,14 +381,14 @@ describe("下から出る面（M07 の BottomSheet）のスクロールする部
         render(
           <BottomSheet
             open
-            title="記事の案内"
+            title="記事の詳細"
             onClose={() => undefined}
             tone={tone}
           >
             <p>{"長い本文。".repeat(500)}</p>
           </BottomSheet>,
         );
-        const sheet = screen.getByRole("dialog", { name: "記事の案内" });
+        const sheet = screen.getByRole("dialog", { name: "記事の詳細" });
         if (expanded) {
           fireEvent.click(
             within(sheet).getByRole("button", { name: "面を広げる" }),
@@ -413,7 +413,7 @@ describe("下から出る面（M07 の BottomSheet）のスクロールする部
     releaseArticle();
     render(<NewsGalaxyScreen />);
     fireEvent.click(await screen.findByText("今日の記事 A1"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText("今日の記事 A1 の案内", { exact: false });
     const parts = scrollParts(root, sheet);
     expect(parts.length).toBeGreaterThan(0);
@@ -460,7 +460,7 @@ describe("記事の案内の面を開いている間、後ろの図を指でず�
     // 開いている間: 指でずらす操作と、拡大縮小（つまむ、スクロール、2回押す）を切る。
     // スクロールで図をずらす操作も受け付けない。
     fireEvent.click(screen.getByText("今日の記事 A1"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText("今日の記事 A1 の案内", { exact: false });
     await settle();
     const during = gestureProps(lastFlowProps());
@@ -473,7 +473,7 @@ describe("記事の案内の面を開いている間、後ろの図を指でず�
     // 閉じた後: 開く前と同じに戻る。
     fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "記事の案内" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "記事の詳細" })).toBeNull(),
     );
     await settle();
     const after = gestureProps(lastFlowProps());
@@ -485,7 +485,7 @@ describe("記事の案内の面を開いている間、後ろの図を指でず�
     render(<NewsGalaxyScreen />);
     await screen.findByText("今日の記事 A1");
     fireEvent.click(screen.getByText("今日の記事 A1"));
-    await screen.findByRole("dialog", { name: "記事の案内" });
+    await screen.findByRole("dialog", { name: "記事の詳細" });
     await settle();
     const during = gestureProps(lastFlowProps());
     expect(during.panOnDrag).toBe(false);
@@ -506,7 +506,7 @@ describe("関係のある記事を足しただけのときは、図を画面に�
     // 中心の記事が替わったときは、図を画面に合わせる（この記録が効いていることの確かめ）。
     recorded.fitView.length = 0;
     fireEvent.click(screen.getByText("今日の記事 A1"));
-    await screen.findByRole("dialog", { name: "記事の案内" });
+    await screen.findByRole("dialog", { name: "記事の詳細" });
     await waitFor(() => expect(recorded.fitView.length).toBeGreaterThan(0));
     await settle();
     expect(graphTitles()).not.toContain("関係の先の記事 R7");

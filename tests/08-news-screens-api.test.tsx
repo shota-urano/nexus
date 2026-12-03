@@ -198,7 +198,7 @@ describe("TC21 API の本当の応答（TC19）で、テーマで絞り、A1 を
     expect(calls).toEqual(["GET /api/app/news/galaxy"]);
 
     fireEvent.click(screen.getByText("今日の記事 A1"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText("今日の記事 A1 の案内");
     expect(calls).toContain(`GET /api/app/news/articles/${d1.A1}`);
     expect(centerTitles()).toEqual(["今日の記事 A1"]);
@@ -245,7 +245,7 @@ describe("TC29 API が 500 を返すと、MSG-003（操作「保存」）が出�
     render(<NewsGalaxyScreen />);
     await screen.findByText("今日の記事 A1");
     fireEvent.click(screen.getByText("今日の記事 A1"));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText("今日の記事 A1 の案内");
     await waitFor(() =>
       expect(calls).toContain(`POST /api/app/contents/${d1.A1}/opened`),

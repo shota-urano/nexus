@@ -218,7 +218,7 @@ async function openArticle(mode: Mode, contentId: 1 | 2): Promise<HTMLElement> {
     render(<NewsGalaxyScreen />);
     await screen.findByText(title);
     fireEvent.click(screen.getByText(title));
-    const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+    const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
     await within(sheet).findByText(`${title} の案内`);
     return sheet;
   }
@@ -300,7 +300,7 @@ describe("記事の案内の面（M07 の BottomSheet）", () => {
     stubApi();
     await openArticle("sheet", 1);
     const opened = sheetCalls.filter(
-      (call) => call.title === "記事の案内" && call.open,
+      (call) => call.title === "記事の詳細" && call.open,
     );
     expect(opened.length).toBeGreaterThan(0);
     for (const call of opened) expect(call.tone).toBe("hud");

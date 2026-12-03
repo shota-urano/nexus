@@ -35,6 +35,14 @@ import { createSecret, hashSecret } from "../src/server/shared/secret";
 import { EnglishMaterial } from "../src/ui/kinds/english/lesson";
 import { NOW, migrate } from "./fixtures/news";
 
+// 最後の問題まで「次の問題」で進み、「次の問題」の場所に出る「採点へ」を押す（CR-041）。
+function toGradingStage() {
+  while (screen.queryByRole("button", { name: "採点へ" }) === null) {
+    fireEvent.click(screen.getByRole("button", { name: "次の問題" }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
+}
+
 // 09-english の実装単位2: 教材の一覧と学習の画面 M04（教材、問題、採点の段と自動の採点）と、
 // 英語の表示部品 M08（SCR-004、SCR-005、FN-010、FN-011）。
 // 受け入れ基準は DD-10 TC39、TC41、TC42、TC43、TC44。
@@ -328,7 +336,7 @@ describe("TC43 自動の採点の比べ方（DD-02 FN-011 の表）", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "問題 2 の答え" }), {
       target: { value: "Walks" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
+    toGradingStage();
 
     const pressed = (no: number) =>
       within(screen.getByRole("group", { name: `問題 ${no} の採点` }))
@@ -350,7 +358,7 @@ describe("TC43 自動の採点の比べ方（DD-02 FN-011 の表）", () => {
   });
 });
 
-describe("TC44 段は教材 → 問題 → 採点で、戻っても答えが残り、先へは飛ばせない", () => {
+describe("TC44 段は教材 → 問題 → 採点で、戻っても答えが残り、段の印で移れる（CR-041）", () => {
   const currentStage = () =>
     within(screen.getByRole("list", { name: "今の段" }))
       .getAllByRole("listitem")
@@ -369,7 +377,7 @@ describe("TC44 段は教材 → 問題 → 採点で、戻っても答えが残�
       target: { value: "walk" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "教材へ戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "① 教材" }));
     expect(currentStage()).toBe("① 教材");
     expect(screen.queryByRole("textbox")).toBeNull();
 
@@ -390,11 +398,13 @@ describe("TC44 段は教材 → 問題 → 採点で、戻っても答えが残�
     fireEvent.click(screen.getByRole("button", { name: "次の問題" }));
 
     // 採点の段から問題の段へ戻っても答えは残る（SCR-005-A10）。
-    fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
+    toGradingStage();
     expect(currentStage()).toBe("③ 採点");
     expect(screen.getByText("また明日。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "問題へ戻る" }));
     expect(currentStage()).toBe("② 問題");
+    // 「採点へ」を押した最後の問題 3 に戻るので、問題 2 へ1つ戻って確かめる。
+    fireEvent.click(screen.getByRole("button", { name: "前の問題" }));
     expect(
       (
         screen.getByRole("textbox", {
@@ -405,30 +415,28 @@ describe("TC44 段は教材 → 問題 → 採点で、戻っても答えが残�
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("教材の段から採点の段へ直接は進めない", () => {
+  it("段の印を押すとその段へ移る。採点の段へ移ると自動の採点を付ける（CR-041 で RD-03 R07 の先へ飛ばせないを変えた）", () => {
     render(<EnglishStudy set={e1()} />);
-    // 押せるものは「問題へ」と、読む教材の文と語句だけで、採点の段へ進む操作は無い。
+    // 教材の段の「採点へ」は無い。段の印は3つとも押せるボタン。
     expect(screen.queryByRole("button", { name: "採点へ" })).toBeNull();
     const stageMarks = within(screen.getByRole("list", { name: "今の段" }));
-    expect(stageMarks.queryAllByRole("button")).toHaveLength(0);
-    expect(stageMarks.queryAllByRole("link")).toHaveLength(0);
-    fireEvent.click(stageMarks.getByText("③ 採点"));
+    expect(
+      stageMarks.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["① 教材", "② 問題", "③ 採点"]);
+    fireEvent.click(stageMarks.getByRole("button", { name: "② 問題" }));
+    expect(currentStage()).toBe("② 問題");
+    fireEvent.click(screen.getByRole("radio", { name: "b" }));
+    fireEvent.click(stageMarks.getByRole("button", { name: "③ 採点" }));
+    expect(currentStage()).toBe("③ 採点");
+    // 答えの形を持つ問題 1 には自動で ○ が付いている。
+    expect(
+      within(screen.getByRole("group", { name: "問題 1 の採点" }))
+        .getByRole("button", { name: "○" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(stageMarks.getByRole("button", { name: "① 教材" }));
     expect(currentStage()).toBe("① 教材");
-
-    // 段の下の「保存」（SCR-005-A08。CR-035）は段を動かさない操作なので除く。
-    const stateGroup = screen.getByRole("group", { name: "教材の保存と既読" });
-    const stageButtons = screen
-      .getAllByRole("button")
-      .filter((button) => !stateGroup.contains(button));
-    const buttons = stageButtons.filter(
-      (button) => button.tagName === "BUTTON",
-    );
-    expect(buttons.map((button) => button.textContent)).toEqual(["問題へ"]);
-    for (const button of stageButtons) {
-      fireEvent.click(button);
-      if (currentStage() !== "① 教材") break;
-    }
-    expect(currentStage()).not.toBe("③ 採点");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -530,7 +538,7 @@ describe("完了したことのある教材（BD-02 FN-009 代替の流れ、SCR
     fireEvent.change(screen.getByRole("textbox", { name: "問題 2 の答え" }), {
       target: { value: "walk" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "教材へ戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "① 教材" }));
     fireEvent.click(screen.getByRole("button", { name: "やり直す" }));
 
     expect(screen.getByRole("region", { name: "問題の段" })).toBeTruthy();
@@ -551,7 +559,7 @@ describe("完了したことのある教材（BD-02 FN-009 代替の流れ、SCR
   it("採点の段では、答えの形の無い問題に前の採点を残し、答えの形のある問題は自動で付け直す", () => {
     render(<EnglishStudy set={completed()} />);
     fireEvent.click(screen.getByRole("button", { name: "やり直す" }));
-    fireEvent.click(screen.getByRole("button", { name: "採点へ" }));
+    toGradingStage();
     const pressed = (no: number) =>
       within(screen.getByRole("group", { name: `問題 ${no} の採点` }))
         .getAllByRole("button")

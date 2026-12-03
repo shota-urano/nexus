@@ -199,7 +199,7 @@ function nodeElement(title: string): HTMLElement {
 async function openArticleSheet(title: string): Promise<HTMLElement> {
   await screen.findByText(title);
   fireEvent.click(nodeElement(title));
-  const sheet = await screen.findByRole("dialog", { name: "記事の案内" });
+  const sheet = await screen.findByRole("dialog", { name: "記事の詳細" });
   await within(sheet).findByText(`${title} の案内`);
   return sheet;
 }
@@ -295,7 +295,7 @@ describe("News Galaxy（/news）から AI チャットを開く", () => {
     );
 
     // 記事の案内の面は開いたままで、同じ記事の案内を出している。
-    const still = screen.getByRole("dialog", { name: "記事の案内" });
+    const still = screen.getByRole("dialog", { name: "記事の詳細" });
     expect(within(still).getByText("今日の記事 A1 の案内")).toBeTruthy();
     expect(
       within(still).getByRole("button", { name: "AI に質問" }),
@@ -318,13 +318,11 @@ describe("記事の案内を全画面で開いたとき（/news?article={content
     expect(screen.queryByRole("dialog", { name: "AI チャット" })).toBeNull();
     expect(chatCalls()).toEqual([]);
 
+    // 「AI に質問」は上の帯に1つだけ置く（CR-041）。
     const askButtons = screen.getAllByRole("button", { name: "AI に質問" });
-    // 案内の操作の並びの「AI に質問」（上の帯には置かない）。
-    const inGuide = askButtons.filter(
-      (button) => button.closest("header") === null,
-    );
-    expect(inGuide).toHaveLength(1);
-    fireEvent.click(inGuide[0]);
+    expect(askButtons).toHaveLength(1);
+    expect(askButtons[0].closest("header")).not.toBeNull();
+    fireEvent.click(askButtons[0]);
     await expectChatOpenedFor(2);
   });
 
@@ -332,10 +330,7 @@ describe("記事の案内を全画面で開いたとき（/news?article={content
     stubApi();
     await renderNews({ article: "2" });
     await screen.findByText("今日の記事 A2 の案内");
-    const inGuide = screen
-      .getAllByRole("button", { name: "AI に質問" })
-      .filter((button) => button.closest("header") === null);
-    fireEvent.click(inGuide[0]);
+    fireEvent.click(screen.getByRole("button", { name: "AI に質問" }));
     const chat = await expectChatOpenedFor(2);
 
     fireEvent.click(within(chat).getByRole("button", { name: "閉じる" }));
@@ -349,5 +344,124 @@ describe("記事の案内を全画面で開いたとき（/news?article={content
           call.method === "GET" && call.url === "/api/app/news/articles/2",
       ),
     ).toHaveLength(1);
+  });
+});
+
+// CR-041: 記事の案内の呼び名を「記事の詳細」にし、「読んだ」とブックマークを上の帯に移して固定する。
+describe("記事の詳細の上の帯（CR-041）", () => {
+  it("全画面で開くと、上の帯の題名が「記事の詳細」で、帯はスクロールしても残り、「読んだ」と「保存」が帯の中にある", async () => {
+    stubApi();
+    await renderNews({ article: "2" });
+    await screen.findByText("今日の記事 A2 の案内");
+    const header = screen.getByRole("banner");
+    expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe(
+      "記事の詳細",
+    );
+    expect(screen.queryByText("記事の案内")).toBeNull();
+    expect(header.className).toContain("sticky");
+    expect(header.className).toContain("top-0");
+    await within(header).findByRole("button", { name: "読んだ" });
+    expect(within(header).getByRole("button", { name: "保存" })).toBeTruthy();
+    // 本文の中には残さない（同じボタンを2つ出さない）。
+    expect(screen.getAllByRole("button", { name: "読んだ" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "保存" })).toHaveLength(1);
+    // 「AI に質問」、元の記事を開く、「閉じる」も上の帯に並べる（CR-041 の2回目の直し）。
+    const ask = within(header).getByRole("button", { name: "AI に質問" });
+    const link = within(header).getByRole("link", { name: "元の記事を開く" });
+    expect(link.getAttribute("href")).toBe("https://example.com/news/2");
+    const close = within(header).getByRole("button", { name: "閉じる" });
+    expect(screen.getAllByRole("button", { name: "AI に質問" })).toHaveLength(
+      1,
+    );
+    expect(
+      screen.getAllByRole("link", { name: "元の記事を開く" }),
+    ).toHaveLength(1);
+    // 並びは「読んだ」「保存」「AI に質問」「元の記事を開く」「閉じる」の順。
+    const order = [
+      within(header).getByRole("button", { name: "読んだ" }),
+      within(header).getByRole("button", { name: "保存" }),
+      ask,
+      link,
+      close,
+    ];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("全画面の上の帯の「閉じる」を押すと、開く前の画面へ戻る", async () => {
+    stubApi();
+    await renderNews({ article: "2" });
+    const header = screen.getByRole("banner");
+    await within(header).findByRole("button", { name: "読んだ" });
+    const { useRouter } = await import("next/navigation");
+    const router = useRouter();
+    vi.mocked(router.back).mockClear();
+    vi.mocked(router.push).mockClear();
+    fireEvent.click(within(header).getByRole("button", { name: "閉じる" }));
+    // jsdom の履歴は1件（前の画面が無い）なので、ホームへ移る。
+    expect(window.history.length).toBe(1);
+    expect(router.push).toHaveBeenCalledWith("/");
+    expect(router.back).not.toHaveBeenCalled();
+
+    // 前の画面があるときは、その画面へ戻る。
+    window.history.pushState({}, "", "/news?article=2");
+    fireEvent.click(within(header).getByRole("button", { name: "閉じる" }));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("全画面の上の帯の「読んだ」を押すと既読になり、「未読に戻す」に替わる", async () => {
+    stubApi();
+    await renderNews({ article: "2" });
+    const header = screen.getByRole("banner");
+    const read = await within(header).findByRole("button", { name: "読んだ" });
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse({ ...DETAILS[2].state, isNew: false, isRead: true }),
+    );
+    fireEvent.click(read);
+    expect(
+      await within(header).findByRole("button", { name: "未読に戻す" }),
+    ).toBeTruthy();
+  });
+
+  it("News Galaxy の面は題名が「記事の詳細」で、「読んだ」と「保存」が面の上の帯（閉じるの左）にある", async () => {
+    stubApi();
+    await renderNews({});
+    const sheet = await openArticleSheet("今日の記事 A1");
+    const sheetHeader = sheet.querySelector("header");
+    if (sheetHeader === null) throw new Error("面の上の帯が無い");
+    expect(
+      within(sheetHeader).getByRole("heading", { level: 2 }).textContent,
+    ).toBe("記事の詳細");
+    const read = await within(sheetHeader).findByRole("button", {
+      name: "読んだ",
+    });
+    const save = within(sheetHeader).getByRole("button", { name: "保存" });
+    const ask = within(sheetHeader).getByRole("button", { name: "AI に質問" });
+    const link = within(sheetHeader).getByRole("link", {
+      name: "元の記事を開く",
+    });
+    const close = within(sheetHeader).getByRole("button", { name: "閉じる" });
+    // 並びは「読んだ」「保存」「AI に質問」「元の記事を開く」「閉じる」の順（CR-041）。
+    const order = [read, save, ask, link, close];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(
+      within(sheet).getAllByRole("button", { name: "AI に質問" }),
+    ).toHaveLength(1);
+    expect(
+      within(sheet).getAllByRole("button", { name: "読んだ" }),
+    ).toHaveLength(1);
+    // スクロールするのは上の帯の下の中身だけ。
+    const scroller = sheet.querySelector(".overflow-y-auto");
+    expect(scroller?.contains(read)).toBe(false);
   });
 });

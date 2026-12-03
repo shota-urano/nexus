@@ -21,6 +21,8 @@ import { RELATION_TYPE_LABELS } from "./relation-type";
 //   後ろに添える。
 // - 元の記事は、操作の並びの最後のアイコンのボタン（外へ出る矢印）で端末のブラウザで開く
 //   （SCR-003-A07。NEXUS は何もしない。CR-039 で文字のリンクから替えた）。
+//   画面が操作を上の帯に置くとき（CR-041）は、`actions` を null、`showSourceLink` を false にして、
+//   本文の中の操作の並びを出さない。元の記事を開くボタンは `SourceLinkButton` を上の帯に置く。
 // - 関係のある記事は、関係の種類の名前、見出し、根拠（AI の判定として）と、既読か未読かを出す
 //   （SCR-003-O06。CR-039）。既読の記事は薄く出し、「既読」と添える。未読の記事は「未読」と印を出す。
 //   無いときは欄を出さない（SCR-003 の 3.5）。押すと `onSelectRelated` を呼ぶ（SCR-003-A06）。
@@ -31,20 +33,40 @@ export function formatDateTime(dateTime: string, thisYear: number): string {
   return `${formatListDate(dateTime.slice(0, 10), thisYear)} ${dateTime.slice(11, 16)}`;
 }
 
+// 元の記事を開くボタン（SCR-003-A07）。外へ出る矢印のアイコン。
+export function SourceLinkButton({ url }: { url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="元の記事を開く"
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-hud-line text-hud-text"
+    >
+      <ExternalLinkIcon />
+    </a>
+  );
+}
+
 export function ArticleGuide({
   article,
   thisYear,
   actions,
   onSelectRelated,
+  showSourceLink = true,
 }: {
   article: ArticleDetail;
   /** 今年（日本時間）。日付の書式を決める */
   thisYear: number;
-  /** 既読と保存の操作（画面が置く） */
+  /** 既読と保存の操作（画面が置く）。上の帯に置くときは null */
   actions: ReactNode;
   onSelectRelated: (contentId: number) => void;
+  /** 本文の操作の並びに元の記事を開くボタンを出すか（上の帯に置くときは false。CR-041） */
+  showSourceLink?: boolean;
 }) {
   const guide = splitGuide(article.guideMd, article.sourceUrl);
+  const hasActions =
+    showSourceLink || (actions !== null && actions !== undefined);
   return (
     <article className="flex flex-col gap-4 px-4 pb-6 pt-3 text-hud-text">
       {/* 画像と記事の情報と操作の並び。幅の狭い画面（640 ピクセル未満）では操作を下の行の右に移し、
@@ -72,18 +94,12 @@ export function ArticleGuide({
           </p>
           <h3 className="text-lg font-bold leading-snug">{article.title}</h3>
         </div>
-        <div className="col-span-2 flex gap-1 justify-self-end sm:col-span-1 sm:col-start-3 sm:row-start-1">
-          {actions}
-          <a
-            href={article.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="元の記事を開く"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-hud-line text-hud-text"
-          >
-            <ExternalLinkIcon />
-          </a>
-        </div>
+        {hasActions && (
+          <div className="col-span-2 flex gap-1 justify-self-end sm:col-span-1 sm:col-start-3 sm:row-start-1">
+            {actions}
+            {showSourceLink && <SourceLinkButton url={article.sourceUrl} />}
+          </div>
+        )}
       </div>
       <div className="flex flex-col gap-5">
         {guide.sections.map((section, index) => (

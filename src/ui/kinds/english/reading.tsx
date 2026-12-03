@@ -22,6 +22,7 @@ import type {
 //   語句が見える範囲の中央より右にあるときは、説明の右端を語句の右端にそろえて左へ開く。
 //   それでも見える範囲からはみ出すときは、左右に余白を取って内側に収める（本人 2026-12-03。iPad で右端が見切れた）。
 // - 文の注の無い所を押すと、その文の和訳を下に出す。
+// - 押し方の案内の文（「色の付いた語を押すと意味が出ます。…」）は出さない（CR-041。2026-12-03 本人「いらない」）。
 // - 開いている注の語句か和訳を出している文を、選んでいる箇所として `onSelect` で知らせる
 //   （SCR-005-A09 の対象。BD-03）。どちらも閉じたときと、この部品が消えるときは null を知らせる。
 
@@ -203,9 +204,6 @@ export function EnglishReading({
         <p className="text-xs font-semibold">場面</p>
         <p>{reading.scene}</p>
       </div>
-      <p className="text-sm">
-        色の付いた語を押すと意味が出ます。文のそれ以外の所を押すと、その文の和訳が出ます。
-      </p>
       <div className="my-3 flex flex-wrap items-center gap-3 text-sm">
         <ul aria-label="凡例" className="flex flex-wrap gap-3">
           {Object.entries(NOTE_KINDS).map(([kind, { label, color }]) => (

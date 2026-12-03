@@ -97,11 +97,11 @@ describe("下から出る面（BD-09 6章）", () => {
   it("開くと出て、取っ手で全画面に広がり、もう一度押すと戻り、閉じると onClose を呼ぶ", () => {
     const onClose = vi.fn();
     render(
-      <BottomSheet open title="記事の案内" onClose={onClose}>
+      <BottomSheet open title="記事の詳細" onClose={onClose}>
         <p>中身</p>
       </BottomSheet>,
     );
-    const sheet = screen.getByRole("dialog", { name: "記事の案内" });
+    const sheet = screen.getByRole("dialog", { name: "記事の詳細" });
     expect(sheet.dataset.expanded).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "面を広げる" }));
     expect(sheet.dataset.expanded).toBe("true");
