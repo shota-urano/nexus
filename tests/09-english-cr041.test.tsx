@@ -53,7 +53,14 @@ function essenceSet(graded: boolean): EssenceSetDetail {
     unitTitle: "比較優位",
     targetDate: "2026-12-03",
     lessonMd: "読み物の本文。",
-    problems: [{ no: 1, questionMd: "説明する。", answerMd: "答えの例。" }],
+    problems: [
+      {
+        no: 1,
+        phase: "after",
+        questionMd: "説明する。",
+        answerMd: "答えの例。",
+      },
+    ],
     closingMd: null,
     hasImage: false,
     state: { contentId: 9, isNew: false, isRead: true, isSaved: false },

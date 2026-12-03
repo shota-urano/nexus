@@ -50,9 +50,30 @@ export const essenceSetPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
-// 問題。完了の前は `answerMd` が null（DD-02 FN-032）。
+// 先に答える問題があるセットの、教材の区切りの行（CR-042）。行の全体がこの文字のものだけを区切りにする。
+export const ESSENCE_LESSON_DIVIDER = "## 問1に答えたあとで読む";
+
+// 教材を区切りの行で、題材（前）と、区切りの行から下（後）に分ける。区切りが無ければ null。
+// 区切りが2つ以上あれば、最初の行で分ける。行の終わりの CR は区切りの一部として扱う。
+export function splitLessonAtDivider(
+  lessonMd: string,
+): { head: string; rest: string } | null {
+  const lines = lessonMd.split("\n");
+  let offset = 0;
+  for (const line of lines) {
+    if (line.replace(/\r$/, "") === ESSENCE_LESSON_DIVIDER) {
+      return { head: lessonMd.slice(0, offset), rest: lessonMd.slice(offset) };
+    }
+    offset += line.length + 1;
+  }
+  return null;
+}
+
+// 問題。完了の前は `answerMd` が null（DD-02 FN-032）。`phase` は教材の中で先に答える問題（`before`）か、
+// 問題の段で答える問題（`after`）か（CR-042）。
 export const essenceProblemSchema = z.object({
   no: z.number().int().min(1),
+  phase: z.enum(["before", "after"]),
   questionMd: z.string().min(1),
   answerMd: z.string().min(1).nullable(),
 });

@@ -71,8 +71,10 @@ export interface EssenceSetSummary {
 }
 
 // `openapi.yaml` の `EssenceProblem`。完了の前は `answerMd` を null にする（DD-02 FN-032）。
+// `phase` は教材の中で先に答える問題（`before`）か、問題の段で答える問題（`after`）か（CR-042）。
 export interface EssenceProblem {
   no: number;
+  phase: "before" | "after";
   questionMd: string;
   answerMd: string | null;
 }
@@ -196,11 +198,14 @@ export function createEssenceLearning(deps: {
       const problems = (
         JSON.parse(detail.problemsJson) as {
           no: number;
+          phase?: "before";
           questionMd: string;
           answerMd: string;
         }[]
-      ).map((problem) => ({
+      ).map((problem): EssenceProblem => ({
         no: problem.no,
+        // 残した問題に印が無ければ問題の段で答える問題（CR-042 より前のセットも同じ）。
+        phase: problem.phase === "before" ? "before" : "after",
         questionMd: problem.questionMd,
         // 完了の前は答えと採点の観点を返さない（考える前に答えを見せない。DD-02 FN-032）。
         answerMd: completed ? problem.answerMd : null,

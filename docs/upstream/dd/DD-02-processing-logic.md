@@ -25,6 +25,7 @@ updated: 2026-12-01
 - 1.10: X-04 CR-036（2026-11-30 RD-01 SH01 が承認）で、FN-057〜FN-059（Books）の処理を足し、FN-017 と FN-020 の新着と未読から種類 books を外し、FN-020 に Books の行を、3章 P07 に Books の渡す内容を、P08 に Books の検索の本文を足した（Q-135〜Q-140 の答え）。
 - 1.11: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、FN-049 の鍵の確かめに配信元 sharpen、se を足した。
 - 1.12: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、FN-060〜FN-064（思考トレ）の処理を足し、FN-020 に Thinking のカードを、3章 P06 に反論と評価の送り直しを、P07 に反論と評価の決まりの文と渡す内容を足した（Q-141〜Q-155 の答え）。
+- 1.14: X-04 CR-042（2026-12-03 本人の要望）で、FN-007 の本質のセットの確かめに問題の `phase` と教材の区切りの行を、FN-032 に `phase` を返すことと画面の分け方を足した。
 - 1.13: FN-059 の手順3の候補の並びを、BD-06 IF-018 と `openapi.yaml` に合わせて送られた順（`position` の順）に直した（2026-12-01。本人「直す必要があるなら直しておきましょう」。要件と外への約束は変わらないので CR は立てない）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
@@ -237,7 +238,7 @@ sequenceDiagram
    4. 3章 P08 で `search_index` を作り直す。
 5. M11 は 200 で `date`（日付にしたもの）と `receivedAt` を返し、ログに MSG-031 を出す。
 6. 鍵、形、大きさで断ったときと、手順 4 で失敗したときの `delivery` の扱いは FN-001 と同じ（`sender` は sharpen）。
-7. 本質のセット（CR-026）: M11 は本文の `lane` が `liberal` なら M14 から essence の操作を引く（ほかは english。英語の確かめが `lane` の誤りを断る）。M36 は `openapi.yaml` の `EssenceSetPayload` で形を確かめる（問題番号が整数で重ならない、問題は1〜60件、`kind` は無いか `quiz`、`read` は無い。`answerType`、`expected`、`choices` は確かめない）。外れたら 400 と MSG-033（外れた項目の名前。`read` があれば項目「read」）。手順 4 の `content` は `kind` essence で探し、`essence_set` の画像の列のほかを新しい値にする。`essence_answer` と画像の列と `content_state` は変えない。`problems_json` には問題の番号、問題文、解答だけを入れる（原文は `raw_payload_json` にそのまま残す）。検索の本文はレッスンの本文。
+7. 本質のセット（CR-026）: M11 は本文の `lane` が `liberal` なら M14 から essence の操作を引く（ほかは english。英語の確かめが `lane` の誤りを断る）。M36 は `openapi.yaml` の `EssenceSetPayload` で形を確かめる（問題番号が整数で重ならない、問題は1〜60件、`kind` は無いか `quiz`、`read` は無い。`answerType`、`expected`、`choices` は確かめない。`phase` は無いか `before` か `after`。`phase` が `before` の問題があれば、`lessonMd` に行の全体が `## 問1に答えたあとで読む` の行がある。CR-042）。外れたら 400 と MSG-033（外れた項目の名前。`read` があれば項目「read」、区切りの行が無ければ項目「lessonMd」）。手順 4 の `content` は `kind` essence で探し、`essence_set` の画像の列のほかを新しい値にする。`essence_answer` と画像の列と `content_state` は変えない。`problems_json` には問題の番号、問題文、解答と、`phase` が `before` の問題だけその印を入れる（原文は `raw_payload_json` にそのまま残す。CR-042）。検索の本文はレッスンの本文。
 
 ### FN-009 教材の表示
 
@@ -553,9 +554,10 @@ sequenceDiagram
 
 1. M11 は 3章 P01 で端末の鍵を確かめる。
 2. M36 は `content`（`kind` essence）、`essence_set`、`essence_answer`、`content_state` を内容ID で読む。無いか essence でなければ 404。画面は MSG-019 を出す。
-3. M36 は `problems_json` を読み、`essence_answer` が無いときは各問題の `answerMd` を null にして返す（考える前に答えを見せない。BD-02 FN-032）。`hasImage` は `image_data` が空でないか。`lastAnswer` と `grading`（`grading_json` があれば）を一緒に返す。
+3. M36 は `problems_json` を読み、`essence_answer` が無いときは各問題の `answerMd` を null にして返す（考える前に答えを見せない。BD-02 FN-032）。各問題の `phase` は、残した問題に `before` の印があれば `before`、無ければ `after` にして返す（CR-042。CR-042 より前のセットは全て `after`）。`lessonMd` は区切りの行を含めてそのまま返す。`hasImage` は `image_data` が空でないか。`lastAnswer` と `grading`（`grading_json` があれば）を一緒に返す。
 4. `getEssenceImage`: M36 は `essence_set` の画像を内容ID で読み、`image_media_type` の種類で中身を返す（`Cache-Control: private, no-cache`、`X-Content-Type-Options: nosniff`）。画像が無ければ 404 と MSG-019。
 5. 画面（M35）は、教材を出した後に `markOpened` を呼ぶ（FN-009 の手順 4 と同じ）。4コマの画像は、レッスンの「今日の問い」の文字を含む段落の終わり（その後の最初の空行）で本文を分けた間に置く。無ければ本文の前に置く。画像を読み込めなければ画像の場所を出さない。
+6. 画面（M35）は、`phase` が `before` の問題があり、レッスンに区切りの行（行の全体が `## 問1に答えたあとで読む`。行の終わりの CR は区切りの一部）があるとき、最初の区切りの行の前と、区切りの行から下に分ける（M10 の `splitLessonAtDivider`）。前の部分を手順 5 のレッスンとして出し、その下に先に答える問題と答えの欄を置く。区切りの行から下は、先に答える問題の答えがすべて空白でなくなり「答えて続きを読む」を押したときか、`lastAnswer` があるときに出す（BD-03 SCR-013。CR-042）。
 
 ### FN-033 本質の完了（CR-026）
 
