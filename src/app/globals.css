@@ -28,6 +28,11 @@
   --color-mark-more: #ffb85e;
   --color-mark-disputed: #ff7f8e;
 
+  /* 教材などの重要単語（`==語==`）の色。暗い土台の上で読めるオレンジ（本人の要望 2026-12-05）。
+     白い面の上では、その面で --color-key-term を --color-key-term-on-light（濃いオレンジ）に置き換える */
+  --color-key-term: #ff8a3d;
+  --color-key-term-on-light: #c2410c;
+
   /* 試作の押す部品と発言の角の丸み、発言の幅の上限 */
   --radius-hud: 10px;
   --container-bubble: 85%;
