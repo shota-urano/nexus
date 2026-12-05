@@ -33,6 +33,11 @@
   --color-key-term: #ff8a3d;
   --color-key-term-on-light: #c2410c;
 
+  /* 大事な文（`**文**`）の下半分に引く蛍光ペンの帯。重要単語のオレンジと見分けるため黄色寄りにする
+     （本人の指摘「白の太文字がわかりづらい」2026-12-05）。白い面では --color-strong-band-on-light に置き換える */
+  --color-strong-band: rgb(255 226 80 / 0.38);
+  --color-strong-band-on-light: rgb(255 221 0 / 0.55);
+
   /* 試作の押す部品と発言の角の丸み、発言の幅の上限 */
   --radius-hud: 10px;
   --container-bubble: 85%;

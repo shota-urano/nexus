@@ -28,7 +28,7 @@ const TONE_CLASSES: Record<
 > = {
   plain: {
     surface:
-      "bg-white text-black shadow-2xl [--color-key-term:var(--color-key-term-on-light)]",
+      "bg-white text-black shadow-2xl [--color-key-term:var(--color-key-term-on-light)] [--color-strong-band:var(--color-strong-band-on-light)]",
     handle: "bg-gray-300",
     header: "px-2",
     closeButton: "px-2",

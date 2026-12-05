@@ -22,6 +22,11 @@ describe("重要単語と大事な文の表示", () => {
     const strong = container.querySelector("strong");
     expect(strong?.textContent).toBe("自分の考えに合う情報を集めやすい");
     expect(strong?.className).toContain("font-bold");
+    // 白の本文と見分けるため、下の 40% に黄色寄りの帯を引く（重要単語のオレンジとは別の色）。
+    expect(strong?.className).toContain(
+      "bg-[linear-gradient(transparent_60%,var(--color-strong-band)_60%)]",
+    );
+    expect(strong?.className).not.toContain("text-key-term");
   });
 
   it("==語== は重要単語の色の mark になり、== は残らない", () => {

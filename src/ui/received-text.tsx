@@ -10,7 +10,7 @@ import remarkGfm from "remark-gfm";
 //   足さない。`dangerouslySetInnerHTML` を使わない（X-07 3章、RD-12 NFR-018）。
 // - 決めた書式の外の要素（画像、コード、引用など）は作らず、中の文字だけを残す。
 // - リンクは http と https だけを `a` にし、端末のブラウザで開く。ほかは文字だけにする。
-// - `**大事な文**` は太字にする。`==重要単語==` は重要単語の色（オレンジ）で少し太く見せる
+// - `**大事な文**` は太字にし、下半分に黄色寄りの帯（蛍光ペン）を引く。`==重要単語==` は重要単語の色（オレンジ）で少し太く見せる
 //   （本人の要望 2026-12-05。教材を作る sharpen 側と同じ書き方）。コード、リンク（URL）の中の == は変えない。
 
 const ALLOWED_ELEMENTS = [
@@ -140,7 +140,12 @@ const COMPONENTS: Components = {
     <h3 className="mt-3 text-base font-bold">{children}</h3>
   ),
   p: ({ children }) => <p className="my-2 leading-relaxed">{children}</p>,
-  strong: ({ children }) => <strong className="font-bold">{children}</strong>,
+  // 大事な文は太字にし、下の約 40% に黄色寄りの帯を引く（蛍光ペン）。行をまたいでも帯を切らない。
+  strong: ({ children }) => (
+    <strong className="box-decoration-clone bg-[linear-gradient(transparent_60%,var(--color-strong-band)_60%)] font-bold">
+      {children}
+    </strong>
+  ),
   mark: ({ children }) => (
     <mark className="bg-transparent font-semibold text-key-term">
       {children}
