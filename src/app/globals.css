@@ -28,6 +28,18 @@
   --color-mark-more: #ffb85e;
   --color-mark-disputed: #ff7f8e;
 
+  /* 教材などの重要単語（`==語==`）の色。暗い土台の上で読めるオレンジ（本人の要望 2026-12-05）。
+     白い面の上では、その面で --color-key-term と --color-key-term-in-band を --color-key-term-on-light（濃いオレンジ）に置き換える */
+  --color-key-term: #ff8a3d;
+  --color-key-term-on-light: #b93c0b;
+  /* 太字の帯の上に乗る重要単語は、帯に負けないよう明るいオレンジにする（帯の上でコントラスト比 4.5 以上） */
+  --color-key-term-in-band: #ffb27a;
+
+  /* 大事な文（`**文**`）の下半分に引く蛍光ペンの帯。重要単語のオレンジと見分けるため黄色寄りにする
+     （本人の指摘「白の太文字がわかりづらい」2026-12-05）。白い面では --color-strong-band-on-light に置き換える */
+  --color-strong-band: rgb(255 226 80 / 0.32);
+  --color-strong-band-on-light: rgb(255 221 0 / 0.45);
+
   /* 試作の押す部品と発言の角の丸み、発言の幅の上限 */
   --radius-hud: 10px;
   --container-bubble: 85%;

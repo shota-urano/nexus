@@ -1,3 +1,4 @@
+import type { Parent, PhrasingContent, Root, Text } from "mdast";
 import type { ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -9,6 +10,8 @@ import remarkGfm from "remark-gfm";
 //   足さない。`dangerouslySetInnerHTML` を使わない（X-07 3章、RD-12 NFR-018）。
 // - 決めた書式の外の要素（画像、コード、引用など）は作らず、中の文字だけを残す。
 // - リンクは http と https だけを `a` にし、端末のブラウザで開く。ほかは文字だけにする。
+// - `**大事な文**` は太字にし、下半分に黄色寄りの帯（蛍光ペン）を引く。`==重要単語==` は重要単語の色（オレンジ）で少し太く見せる
+//   （本人の要望 2026-12-05。教材を作る sharpen 側と同じ書き方）。コード、リンク（URL）の中の == は変えない。
 
 const ALLOWED_ELEMENTS = [
   // 見出し
@@ -28,6 +31,8 @@ const ALLOWED_ELEMENTS = [
   // 強調
   "strong",
   "em",
+  // 重要単語（`==語==`）
+  "mark",
   // 表（remark-gfm）
   "table",
   "thead",
@@ -38,6 +43,59 @@ const ALLOWED_ELEMENTS = [
   // リンク
   "a",
 ];
+
+// `==語==` を重要単語にする。1つの文字の並び（text）の中で閉じているものだけを対象にし、
+// 中に = と改行を含まず、== の内側の両端が空白でないものに限る。
+const KEY_TERM_PATTERN = /==(?=\S)([^=\n]+?)(?<=\S)==/g;
+
+// 重要単語の中を探さない入れ物。リンクの文字（自動でリンクになった URL を含む）。
+// コード（code、inlineCode）は text を持たないので、もともと対象にならない。
+const KEY_TERM_SKIP = new Set(["link", "linkReference"]);
+
+function splitKeyTerms(node: Text): PhrasingContent[] | null {
+  const parts: PhrasingContent[] = [];
+  let last = 0;
+  for (const match of node.value.matchAll(KEY_TERM_PATTERN)) {
+    const start = match.index;
+    if (start > last) {
+      parts.push({ type: "text", value: node.value.slice(last, start) });
+    }
+    parts.push({
+      type: "emphasis",
+      data: { hName: "mark" },
+      children: [{ type: "text", value: match[1] }],
+    });
+    last = start + match[0].length;
+  }
+  if (parts.length === 0) return null;
+  if (last < node.value.length) {
+    parts.push({ type: "text", value: node.value.slice(last) });
+  }
+  return parts;
+}
+
+function markKeyTerms(parent: Parent) {
+  const next: Parent["children"] = [];
+  let changed = false;
+  for (const child of parent.children) {
+    if (child.type === "text") {
+      const parts = splitKeyTerms(child);
+      if (parts) {
+        next.push(...parts);
+        changed = true;
+        continue;
+      }
+    } else if ("children" in child && !KEY_TERM_SKIP.has(child.type)) {
+      markKeyTerms(child);
+    }
+    next.push(child);
+  }
+  if (changed) parent.children = next;
+}
+
+export function remarkKeyTerms() {
+  return (tree: Root) => markKeyTerms(tree);
+}
 
 const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:"]);
 
@@ -82,6 +140,18 @@ const COMPONENTS: Components = {
     <h3 className="mt-3 text-base font-bold">{children}</h3>
   ),
   p: ({ children }) => <p className="my-2 leading-relaxed">{children}</p>,
+  // 大事な文は太字にし、下の約 40% に黄色寄りの帯を引く（蛍光ペン）。行をまたいでも帯を切らない。
+  strong: ({ children }) => (
+    <strong className="box-decoration-clone bg-[linear-gradient(transparent_60%,var(--color-strong-band)_60%)] font-bold">
+      {children}
+    </strong>
+  ),
+  // 太字の中の重要単語は、帯の上でも読めるよう明るいオレンジにする。
+  mark: ({ children }) => (
+    <mark className="bg-transparent font-semibold text-key-term in-[strong]:text-key-term-in-band">
+      {children}
+    </mark>
+  ),
   ul: ({ children }) => <ul className="my-2 list-disc pl-6">{children}</ul>,
   ol: ({ children }) => <ol className="my-2 list-decimal pl-6">{children}</ol>,
   table: ({ children }) => (
@@ -118,7 +188,7 @@ export function ReceivedText({
   return (
     <div className="break-words">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkKeyTerms]}
         skipHtml
         allowedElements={ALLOWED_ELEMENTS}
         unwrapDisallowed
