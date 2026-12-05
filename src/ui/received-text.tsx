@@ -146,8 +146,9 @@ const COMPONENTS: Components = {
       {children}
     </strong>
   ),
+  // 太字の中の重要単語は、帯の上でも読めるよう明るいオレンジにする。
   mark: ({ children }) => (
-    <mark className="bg-transparent font-semibold text-key-term">
+    <mark className="bg-transparent font-semibold text-key-term in-[strong]:text-key-term-in-band">
       {children}
     </mark>
   ),
