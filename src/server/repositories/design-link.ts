@@ -14,10 +14,12 @@ export interface DesignLinkRow {
   analyzedAt: string | null;
   detectedKind: DesignLinkKindValue | null;
   resultNote: string | null;
+  // そのリンクの解析結果（ENT-033）の番号。無ければ null（CR-044）。
+  entryId: number | null;
 }
 
-const COLUMNS =
-  "design_id, url, note, kind, created_at, analyzed_at, detected_kind, result_note";
+const COLUMNS = `design_id, url, note, kind, created_at, analyzed_at, detected_kind, result_note,
+  (SELECT e.entry_id FROM design_entry e WHERE e.design_id = design_link.design_id) AS entry_id`;
 
 function toDesignLink(row: Record<string, unknown>): DesignLinkRow {
   return {
@@ -29,6 +31,10 @@ function toDesignLink(row: Record<string, unknown>): DesignLinkRow {
     analyzedAt: (row.analyzed_at as string | null) ?? null,
     detectedKind: (row.detected_kind as DesignLinkKindValue | null) ?? null,
     resultNote: (row.result_note as string | null) ?? null,
+    entryId:
+      row.entry_id === null || row.entry_id === undefined
+        ? null
+        : Number(row.entry_id),
   };
 }
 
@@ -87,8 +93,32 @@ export function listDesignLinkRows(
 }
 
 // 1行を消す。無ければ何もしない（DD-02 FN-066 手順 3）。
+// そのリンクの解析結果（`design_entry`）を先に消す（CR-044。RD-03 R64）。呼ぶ側がトランザクションに入れる。
 export function deleteDesignLinkRow(db: Database, designId: number): void {
+  db.prepare("DELETE FROM design_entry WHERE design_id = ?").run(designId);
   db.prepare("DELETE FROM design_link WHERE design_id = ?").run(designId);
+}
+
+// 本人のリンクの分の解析結果を受けたとき、リンクを解析済みにする（DD-02 FN-068 手順 4。CR-044）。
+// 解析した日時はまだ空のときだけ入れ、見分けた種類と一言の結果は置き換える。
+export function markDesignLinkFromEntry(
+  db: Database,
+  values: {
+    designId: number;
+    analyzedAt: string;
+    detectedKind: DesignLinkKindValue;
+    resultNote: string;
+  },
+): void {
+  db.prepare(
+    `UPDATE design_link SET analyzed_at = coalesce(analyzed_at, ?), detected_kind = ?, result_note = ?
+      WHERE design_id = ?`,
+  ).run(
+    values.analyzedAt,
+    values.detectedKind,
+    values.resultNote,
+    values.designId,
+  );
 }
 
 // まだ解析していないリンクを古い順に `limit` 件まで（DD-02 FN-067 手順 2）。

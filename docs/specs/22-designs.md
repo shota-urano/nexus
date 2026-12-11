@@ -58,9 +58,9 @@ vogue の側の作業（リンクを読んで AI で解析し、デザイン集�
   - 受け入れ基準: DD-10 TC215 が通る; 幅 390 ピクセルと iPad の幅（1180 ピクセル）で撮った画面を本人が見て確かめる
 - [ ] [人間] 本番に入れ直し（OP02）、`sender-key issue vogue` で鍵を作って vogue に入れ、vogue にリンクを読んで印を返す処理を作り、本番でスマートフォンから残したリンクが vogue に渡って解析済みになることを確かめる（IF-021、BD-11、CR-043）
   - 受け入れ基準: RD-15 AC55、AC56 を本番で確かめる
-- [ ] [Backend] マイグレーション `0013-design-entry.sql`（`design_entry`、`design_entry_received_ix`）、配信元 vogue に IF-022、M22 の読み書き、M47 の解析結果を受ける・一覧・詳細・画像とリンクを消すときに解析結果も消すこと、`DesignLink` の `entryId`、入口の4つの operation を作り、`docs/api/openapi.yaml` に足す（FN-068、FN-069、FN-066、DD-01 M10・M11・M12・M22・M47、DD-02、DD-03、DD-04、BD-06 IF-022、CR-044、Q-161、Q-162、Q-164）
+- [x] [Backend] マイグレーション `0013-design-entry.sql`（`design_entry`、`design_entry_received_ix`）、配信元 vogue に IF-022、M22 の読み書き、M47 の解析結果を受ける・一覧・詳細・画像とリンクを消すときに解析結果も消すこと、`DesignLink` の `entryId`、入口の4つの operation を作り、`docs/api/openapi.yaml` に足す（FN-068、FN-069、FN-066、DD-01 M10・M11・M12・M22・M47、DD-02、DD-03、DD-04、BD-06 IF-022、CR-044、Q-161、Q-162、Q-164）
   - 受け入れ基準: DD-10 TC216、TC217、TC218、TC211〜TC214、TC102 が通る
-- [ ] [Frontend] Designs の画面（M48）を「テイスト別」（テイストの名前、スクリーンショットの並び）と「入れたリンク」（種類の名前と解析待ち）に分け、デザインの詳細（SCR-022。`/designs/entries/{entryId}`）を作る（FN-069、DD-01 M01・M48、BD-03 SCR-021、SCR-022、CR-044、Q-163、Q-165）
+- [x] [Frontend] Designs の画面（M48）を「テイスト別」（テイストの名前、スクリーンショットの並び）と「入れたリンク」（種類の名前と解析待ち）に分け、デザインの詳細（SCR-022。`/designs/entries/{entryId}`）を作る（FN-069、DD-01 M01・M48、BD-03 SCR-021、SCR-022、CR-044、Q-163、Q-165）
   - 受け入れ基準: DD-10 TC219、TC220、TC215 が通る; 幅 390 ピクセルと iPad の幅（1180 ピクセル）で撮った画面を本人が見て確かめる
 - [ ] [人間] 本番に入れ直し（OP02）、vogue に解析結果を IF-022 で送る処理を作り、集めた約1,000件を送って、本番の Designs でテイスト別に見られることを確かめる（IF-022、BD-11、CR-044）
   - 受け入れ基準: RD-15 AC57 を本番で確かめる

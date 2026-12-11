@@ -271,6 +271,14 @@ async function loadRoutes() {
     design: await import("../src/app/api/app/designs/[designId]/route"),
     designsForSender: await import("../src/app/api/designs/route"),
     designsAnalyzed: await import("../src/app/api/designs/analyzed/route"),
+    // デザインの解析結果（CR-044）。
+    designEntries: await import("../src/app/api/app/designs/entries/route"),
+    designEntry:
+      await import("../src/app/api/app/designs/entries/[entryId]/route"),
+    designEntryScreenshot:
+      await import("../src/app/api/app/designs/entries/[entryId]/screenshot/route"),
+    designEntryPut:
+      await import("../src/app/api/designs/entries/[entryKey]/route"),
     // メモの続き（CR-032）。
     conversationCaptures:
       await import("../src/app/api/app/conversations/[conversationId]/captures/route"),
@@ -300,6 +308,8 @@ interface Seed {
   KV: string;
   // vogue の鍵（CR-043）。
   KT: string;
+  // デザインの解析結果（スクリーンショットあり。CR-044）。
+  DE1: number;
   N1: number;
   // Books（CR-036）: 2026-11 の一覧（候補 b1）。
   B1: number;
@@ -430,6 +440,17 @@ function seedD1(db: Database, logDir: string): Seed {
   const KC = senderKeys.issue("brain-capture").key;
   const KV = senderKeys.issue("vuln-watch").key;
   const KT = senderKeys.issue("vogue").key;
+  // デザインの解析結果 DE1（vogue が集めた。JPEG のスクリーンショット付き。CR-044）。
+  const DE1 = Number(
+    db
+      .prepare(
+        `INSERT INTO design_entry (entry_key, source, url, title, kind, tastes_json, summary,
+           parts_json, received_at, updated_at, screenshot_type, screenshot)
+         VALUES ('contract-a', 'vogue', 'https://contract.example/a', 'Contract A', 'site',
+           '[{"key":"noir","name":"ノワール"}]', '黒い地', '[{"name":"ヒーロー"}]', ?, ?, 'image/jpeg', ?)`,
+      )
+      .run(NOW, NOW, new Uint8Array([0xff, 0xd8, 0xff, 0xd9])).lastInsertRowid,
+  );
   const registrationCode = createDevices({ db, clock }).add("android").code;
 
   // 英語: 2026-11-30 の E2（完了済み）、2026-12-01 の E1（未完了）。
@@ -695,6 +716,7 @@ function seedD1(db: Database, logDir: string): Seed {
     KC,
     KV,
     KT,
+    DE1,
     N1,
     B1,
     V1W,
@@ -3030,6 +3052,131 @@ const CASES: Record<string, OperationCases> = {
     failure: "afterSenderKey",
     cases: senderReadCases("result"),
   },
+  listDesignEntries: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "DE1 がある",
+        call: (s) =>
+          s.routes.designEntries.GET(
+            request(s, "GET", "/api/app/designs/entries"),
+          ),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.designEntries.GET(
+            request(s, "GET", "/api/app/designs/entries", NO_COOKIE),
+          ),
+      },
+    ],
+  },
+  getDesignEntry: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const get =
+        (id: (s: Server) => string, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.designEntry.GET(
+            request(s, "GET", `/api/app/designs/entries/${id(s)}`, call),
+            params({ entryId: id(s) }),
+          );
+      const DE1 = (s: Server) => String(s.seed.DE1);
+      return [
+        { status: 200, label: "DE1", call: get(DE1) },
+        { status: 401, label: "鍵なし", call: get(DE1, NO_COOKIE) },
+        { status: 404, label: "無い番号", call: get(() => String(MISSING_ID)) },
+      ];
+    })(),
+  },
+  getDesignEntryScreenshot: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const get =
+        (id: (s: Server) => string, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.designEntryScreenshot.GET(
+            request(
+              s,
+              "GET",
+              `/api/app/designs/entries/${id(s)}/screenshot`,
+              call,
+            ),
+            params({ entryId: id(s) }),
+          );
+      const DE1 = (s: Server) => String(s.seed.DE1);
+      return [
+        { status: 200, label: "DE1 の画像", call: get(DE1) },
+        { status: 401, label: "鍵なし", call: get(DE1, NO_COOKIE) },
+        { status: 404, label: "無い番号", call: get(() => String(MISSING_ID)) },
+      ];
+    })(),
+  },
+  putDesignEntry: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const put =
+        (key: string, body: string, bearer: (s: Server) => string) =>
+        (s: Server) =>
+          s.routes.designEntryPut.PUT(
+            request(s, "PUT", `/api/designs/entries/${key}`, {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+            params({ entryKey: key }),
+          );
+      const KT = (s: Server) => s.seed.KT;
+      const entry = {
+        source: "vogue",
+        url: "https://contract.example/b",
+        title: "Contract B",
+        kind: "gallery",
+        tastes: [{ key: "swiss", name: "スイス" }],
+        summary: "格子",
+        parts: [],
+      };
+      return [
+        {
+          status: 201,
+          label: "新しい件",
+          call: put("contract-b", json(entry), KT),
+        },
+        {
+          status: 200,
+          label: "同じ件の送り直し",
+          call: put("contract-b", json(entry), KT),
+        },
+        {
+          status: 400,
+          label: "知らない種類",
+          call: put("contract-b", json({ ...entry, kind: "page" }), KT),
+        },
+        {
+          status: 401,
+          label: "sharpen の鍵",
+          call: put("contract-b", json(entry), (s) => s.seed.KS),
+        },
+        {
+          status: 404,
+          label: "無い本人のリンク",
+          call: put(
+            `nexus-${MISSING_ID}`,
+            json({ ...entry, source: "nexus", designId: MISSING_ID }),
+            KT,
+          ),
+        },
+        {
+          status: 413,
+          label: "512 KiB を超える本文",
+          call: put("contract-b", oversized(entry, 512 * 1024), KT),
+        },
+      ];
+    })(),
+  },
 };
 
 function stateCases(name: "read" | "saved", field: string): Case[] {
@@ -3226,7 +3373,9 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // CR-038 で思考トレの8つを足した。
     // CR-043 でデザインのリンクの5つ（listDesignLinks、postDesignLink、deleteDesignLink、
     // listDesignLinksForSender、markDesignLinksAnalyzed）を足した。
-    expect(OPERATIONS.size).toBe(75);
+    // CR-044 でデザインの解析結果の4つ（listDesignEntries、getDesignEntry、getDesignEntryScreenshot、
+    // putDesignEntry）を足した。
+    expect(OPERATIONS.size).toBe(79);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

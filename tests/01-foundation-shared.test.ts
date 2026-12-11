@@ -260,8 +260,8 @@ describe("M23 乱数と照合値（DD-02 3章 P05）", () => {
 describe("M23 MSG の一覧（BD-09 1章）", () => {
   it("BD-09 の MSG を全て持ち、差し込む値を埋める", () => {
     const ids = Object.keys(MESSAGES);
-    // BD-09 1章の MSG-001〜MSG-021、MSG-031〜MSG-056（MSG-046〜MSG-050 は CR-020、MSG-051〜MSG-053 は CR-026、MSG-054〜MSG-056 は CR-031、MSG-057〜MSG-059 は CR-032、MSG-060、MSG-061 は CR-033、MSG-062〜MSG-068 は CR-034、MSG-069〜MSG-071 は CR-036、MSG-072〜MSG-077 は CR-038、MSG-078〜MSG-080 は CR-043）。
-    expect(ids).toHaveLength(71);
+    // BD-09 1章の MSG-001〜MSG-021、MSG-031〜MSG-056（MSG-046〜MSG-050 は CR-020、MSG-051〜MSG-053 は CR-026、MSG-054〜MSG-056 は CR-031、MSG-057〜MSG-059 は CR-032、MSG-060、MSG-061 は CR-033、MSG-062〜MSG-068 は CR-034、MSG-069〜MSG-071 は CR-036、MSG-072〜MSG-077 は CR-038、MSG-078〜MSG-080 は CR-043、MSG-081、MSG-082 は CR-044）。
+    expect(ids).toHaveLength(73);
     expect(ids).toContain("MSG-021");
     expect(ids).toContain("MSG-045");
     for (const id of [
@@ -300,6 +300,8 @@ describe("M23 MSG の一覧（BD-09 1章）", () => {
       "MSG-078",
       "MSG-079",
       "MSG-080",
+      "MSG-081",
+      "MSG-082",
     ]) {
       expect(ids).toContain(id);
     }

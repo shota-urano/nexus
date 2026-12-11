@@ -6,6 +6,7 @@ import { TopBar } from "../_frame/top-bar";
 // Library の上の行から開く（Q-158 の AI の案）。Android の共有（manifest の `share_target`）と
 // ブックマークレットは、道に `url`、`text`、`title` を付けてここを開く。その値から URL の欄に入れる値を選ぶ
 // （DD-02 FN-066 手順 5）。チャットの入口は置かない（Q-160 の AI の案）。
+// 道の `taste` があれば、「テイスト別」をそのテイストで絞って開く（SCR-022 から戻るとき。CR-044）。
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -26,7 +27,7 @@ export default async function DesignsRoute({
   return (
     <main>
       <TopBar title="Designs" />
-      <DesignsScreen sharedUrl={sharedUrl} />
+      <DesignsScreen sharedUrl={sharedUrl} initialTaste={first(params.taste)} />
     </main>
   );
 }

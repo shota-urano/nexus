@@ -1,4 +1,8 @@
 import {
+  type DesignEntryDetail,
+  type DesignEntryList,
+  designEntryDetailSchema,
+  designEntryListSchema,
   type DesignLink,
   designLinkListSchema,
   type PostDesignLinkBody,
@@ -8,7 +12,7 @@ import {
 import { deviceFetch } from "./device-api";
 
 // 通信層 M09（DD-01 1.1）。デザインのリンクの端末の API（DD-04 `listDesignLinks`、`postDesignLink`、
-// `deleteDesignLink`。CR-043）。
+// `deleteDesignLink`。CR-043）と、解析結果（`listDesignEntries`、`getDesignEntry`。CR-044）。
 // - ok: 読めた、残した（201、または前に残したリンクを返した 200）、消した（204）
 // - unauthorized: 401（MSG-020）。全面の知らせは M01 の枠が出す
 // - bad_url: 400 で MSG-079（URL の形が違う）
@@ -95,4 +99,41 @@ export function deleteDesignLink(
     { method: "DELETE" },
     () => undefined,
   );
+}
+
+export function fetchDesignEntries(
+  signal?: AbortSignal,
+): Promise<DesignResult<DesignEntryList>> {
+  return call(
+    "/api/app/designs/entries",
+    {},
+    (body) => {
+      const parsed = designEntryListSchema.safeParse(body);
+      return parsed.success ? parsed.data : null;
+    },
+    signal,
+  );
+}
+
+export function fetchDesignEntry(
+  entryId: number,
+  signal?: AbortSignal,
+): Promise<DesignResult<DesignEntryDetail>> {
+  return call(
+    `/api/app/designs/entries/${entryId}`,
+    {},
+    (body) => {
+      const parsed = designEntryDetailSchema.safeParse(body);
+      return parsed.success ? parsed.data : null;
+    },
+    signal,
+  );
+}
+
+// スクリーンショットの道（`getDesignEntryScreenshot`）。置き換えた画像を読み直すよう、置き換えた日時を付ける。
+export function designScreenshotPath(entry: {
+  entryId: number;
+  updatedAt: string;
+}): string {
+  return `/api/app/designs/entries/${entry.entryId}/screenshot?v=${encodeURIComponent(entry.updatedAt)}`;
 }

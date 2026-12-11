@@ -216,6 +216,12 @@ export const MESSAGES = {
     text: "URL は http:// か https:// で始まる形で入れてください。",
   },
   "MSG-080": { kind: "info", text: "前に残したリンクです。" },
+  // MSG-081、MSG-082 はデザインの解析結果（CR-044）。
+  "MSG-081": {
+    kind: "info",
+    text: "解析したデザインはまだありません。vogue が解析すると、ここにテイスト別に並びます。",
+  },
+  "MSG-082": { kind: "error", text: "デザインのリンク {番号} はありません。" },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

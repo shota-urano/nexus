@@ -188,6 +188,7 @@ describe("TC211 デザインのリンクを残す（FN-065。RD-03 R60、R61）"
       analyzedAt: null,
       detectedKind: null,
       resultNote: null,
+      entryId: null,
     });
 
     const again = await save({

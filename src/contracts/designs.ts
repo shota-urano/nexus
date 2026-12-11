@@ -13,10 +13,10 @@ export const DESIGN_LINK_KINDS = [
 ] as const;
 export type DesignLinkKind = (typeof DESIGN_LINK_KINDS)[number];
 
-// 種類の画面の名前（BD-03 SCR-021 I03）。
+// 種類の画面の名前（BD-03 SCR-021 I03。BD-07 4.2）。CR-044 で「サイト」「デザイン一覧」から直した（Q-165）。
 export const DESIGN_LINK_KIND_LABELS: Record<DesignLinkKind, string> = {
-  site: "サイト",
-  gallery: "デザイン一覧",
+  site: "詳細",
+  gallery: "一覧",
   components: "コンポーネント一覧",
   other: "その他",
 };
@@ -62,6 +62,8 @@ export const designLinkSchema = z.object({
   analyzedAt: z.string().nullable(),
   detectedKind: z.enum(DESIGN_LINK_KINDS).nullable(),
   resultNote: z.string().nullable(),
+  // そのリンクの解析結果の番号（CR-044）。無ければ null。
+  entryId: z.number().int().min(1).nullable(),
 });
 
 export type DesignLink = z.infer<typeof designLinkSchema>;
@@ -125,4 +127,149 @@ export function pickSharedUrl(params: {
   const title = params.title?.trim() ?? "";
   if (isDesignUrl(title)) return title;
   return null;
+}
+
+// ---- デザインの解析結果（CR-044。IF-022、FN-068、FN-069） ----
+
+export const DESIGN_ENTRY_SOURCES = ["nexus", "vogue"] as const;
+export type DesignEntrySource = (typeof DESIGN_ENTRY_SOURCES)[number];
+
+// 出どころの画面の名前（BD-07 4.2）。
+export const DESIGN_ENTRY_SOURCE_LABELS: Record<DesignEntrySource, string> = {
+  nexus: "あなたのリンク",
+  vogue: "vogue が集めた",
+};
+
+// 道の件の名前（BD-06 IF-022 3.2。Q-161）。本人のリンクの分は `nexus-{designId}`。
+export const DESIGN_ENTRY_KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,99}$/;
+export const NEXUS_ENTRY_KEY_PREFIX = "nexus-";
+export const nexusEntryKey = (designId: number): string =>
+  `${NEXUS_ENTRY_KEY_PREFIX}${designId}`;
+
+// 上限（BD-07 ENT-033、BD-06 IF-022）。
+export const DESIGN_ENTRY_MAX_BODY_BYTES = 512 * 1024;
+export const DESIGN_SCREENSHOT_MAX_BYTES = 300 * 1024;
+export const DESIGN_SCREENSHOT_TYPES = ["image/jpeg", "image/webp"] as const;
+export type DesignScreenshotType = (typeof DESIGN_SCREENSHOT_TYPES)[number];
+// 端末に返す一覧の数（DD-04 `listDesignEntries`）。
+export const DESIGN_ENTRIES_PER_LIST = 3000;
+
+const textWithin = (min: number, max: number) =>
+  z.string().refine((text) => {
+    const n = countChars(text);
+    return n >= min && n <= max && text.trim() !== "";
+  });
+
+export const designTasteSchema = z
+  .object({
+    key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/),
+    name: textWithin(1, 40),
+  })
+  .strict();
+
+export type DesignTaste = z.infer<typeof designTasteSchema>;
+
+export const designPartSchema = z
+  .object({
+    name: textWithin(1, 60),
+    note: z
+      .string()
+      .refine((note) => countChars(note) <= 200)
+      .optional(),
+  })
+  .strict();
+
+export type DesignPart = z.infer<typeof designPartSchema>;
+
+// IF-022 の本文（`openapi.yaml` の `PutDesignEntryBody`。DD-02 C18）。
+// 出どころと `designId` と件の名前の組は、道の値と合わせて入口（M11）で確かめる。
+export const putDesignEntryBodySchema = z
+  .object({
+    source: z.enum(DESIGN_ENTRY_SOURCES),
+    designId: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
+    url: z.string().refine(isDesignUrl),
+    title: textWithin(1, 200),
+    kind: z.enum(DESIGN_LINK_KINDS),
+    tastes: z
+      .array(designTasteSchema)
+      .min(1)
+      .max(10)
+      .refine(
+        (tastes) =>
+          new Set(tastes.map((taste) => taste.key)).size === tastes.length,
+      ),
+    summary: textWithin(1, 400),
+    parts: z.array(designPartSchema).max(30),
+    screenshot: z
+      .object({
+        type: z.enum(DESIGN_SCREENSHOT_TYPES),
+        base64: z.string().max(Math.ceil(DESIGN_SCREENSHOT_MAX_BYTES / 3) * 4),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+export type PutDesignEntryBody = z.infer<typeof putDesignEntryBodySchema>;
+
+// `openapi.yaml` の `DesignEntrySummary`。
+export const designEntrySummarySchema = z.object({
+  entryId: z.number().int().min(1),
+  source: z.enum(DESIGN_ENTRY_SOURCES),
+  designId: z.number().int().min(1).nullable(),
+  url: z.string(),
+  title: z.string(),
+  kind: z.enum(DESIGN_LINK_KINDS),
+  tastes: z.array(z.object({ key: z.string(), name: z.string() })),
+  hasScreenshot: z.boolean(),
+  receivedAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type DesignEntrySummary = z.infer<typeof designEntrySummarySchema>;
+
+export const designEntryTasteCountSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  count: z.number().int().min(1),
+});
+
+export type DesignEntryTasteCount = z.infer<typeof designEntryTasteCountSchema>;
+
+// `listDesignEntries` の応答（`DesignEntryList`）。
+export const designEntryListSchema = z.object({
+  items: z.array(designEntrySummarySchema),
+  tastes: z.array(designEntryTasteCountSchema),
+});
+
+export type DesignEntryList = z.infer<typeof designEntryListSchema>;
+
+// `getDesignEntry` の応答（`DesignEntryDetail`）。
+export const designEntryDetailSchema = designEntrySummarySchema.extend({
+  summary: z.string(),
+  parts: z.array(z.object({ name: z.string(), note: z.string().optional() })),
+  note: z.string().nullable(),
+});
+
+export type DesignEntryDetail = z.infer<typeof designEntryDetailSchema>;
+
+// テイストを鍵ごとに数え、数の多い順（同じなら鍵の順）に並べる（DD-02 FN-069 手順 2）。
+// 表示の名前は、その鍵が出てくる一番前の行（新しい順の並びなら一番新しい行）のもの。
+export function countDesignTastes(
+  items: readonly { tastes: readonly DesignTaste[] }[],
+): DesignEntryTasteCount[] {
+  const counts = new Map<string, DesignEntryTasteCount>();
+  for (const item of items) {
+    for (const taste of item.tastes) {
+      const found = counts.get(taste.key);
+      if (found === undefined) {
+        counts.set(taste.key, { key: taste.key, name: taste.name, count: 1 });
+      } else {
+        found.count += 1;
+      }
+    }
+  }
+  return [...counts.values()].sort(
+    (a, b) => b.count - a.count || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+  );
 }

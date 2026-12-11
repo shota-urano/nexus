@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   type FormEvent,
   useEffect,
@@ -9,13 +10,18 @@ import {
 } from "react";
 import {
   deleteDesignLink,
+  designScreenshotPath,
+  fetchDesignEntries,
   fetchDesignLinks,
   postDesignLink,
 } from "../../client/designs";
 import {
+  DESIGN_ENTRY_SOURCE_LABELS,
   DESIGN_LINK_KIND_LABELS,
   DESIGN_LINK_KINDS,
   DESIGN_NOTE_MAX_CHARS,
+  type DesignEntryList,
+  type DesignEntrySummary,
   type DesignLink,
   type DesignLinkKind,
   isDesignUrl,
@@ -28,7 +34,11 @@ import { dateOfDateTime } from "../lists/content-list";
 import { WaitMark } from "../notices/notices-screen";
 import { DESIGN_MESSAGES, designFailedMessage } from "./messages";
 
-// SCR-021 Designs（DD-01 M48。BD-03 SCR-021、BD-02 FN-065、FN-066。CR-043）。
+// SCR-021 Designs（DD-01 M48。BD-03 SCR-021、BD-02 FN-065、FN-066、FN-069。CR-043、CR-044）。
+// 「テイスト別」（A06。初めに開く）と「入れたリンク」（A08）の2つのタブにする（CR-044。Q-163 の AI の案）。
+// 共有かブックマークレットで URL を付けて開いたときは「入れたリンク」を開く。
+// 「テイスト別」: テイストの名前と数（O08）で絞り、スクリーンショットの並び（O09）から1件を開く（A07。SCR-022）。
+// 「入れたリンク」:
 // - 上に URL（I01）、一言のメモ（I02）、種類（I03。もう一度押すと外れる）の欄と「残す」（A02）を置く。
 //   欄は一覧の読み込みを待たずに使える。
 // - 下に残したリンク（O01）を新しい順に出す。行には場所の名前と URL（O02。押すと別のタブで開く。A04）、
@@ -58,6 +68,14 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+type EntriesState =
+  | { phase: "loading" }
+  | { phase: "ready"; list: DesignEntryList }
+  | { phase: "failed" }
+  | { phase: "unauthorized" };
+
+export type DesignsTab = "tastes" | "links";
+
 // 場所の名前（O02）。URL のホストの名前から `www.` を除く。読めなければ URL のまま。
 export function hostOf(url: string): string {
   try {
@@ -78,10 +96,237 @@ const noSubscribe = () => () => undefined;
 
 export function DesignsScreen({
   sharedUrl = null,
+  initialTaste = null,
+  initialTab,
 }: {
   // 共有かブックマークレットの道の値から選んだ URL（`pickSharedUrl`）。無ければ null。
   sharedUrl?: string | null;
+  // 道の `taste`（SCR-022 のテイストの名前から戻るとき）。無ければ null。
+  initialTaste?: string | null;
+  // 初めに開くタブ。省くと、共有の URL があれば「入れたリンク」、無ければ「テイスト別」。
+  initialTab?: DesignsTab;
 }) {
+  const [tab, setTab] = useState<DesignsTab>(
+    initialTab ?? (sharedUrl === null ? "tastes" : "links"),
+  );
+  // タブの中身は初めて開いたときに作り（読むのもそのとき）、その後はタブを替えても残す
+  // （打ちかけの欄と絞り込みを消さないため）。
+  const [opened, setOpened] = useState<ReadonlySet<DesignsTab>>(
+    () => new Set([tab]),
+  );
+  const open = (next: DesignsTab) => {
+    setTab(next);
+    setOpened((current) => new Set(current).add(next));
+  };
+  const tabClass = (selected: boolean) =>
+    `min-h-11 flex-1 rounded-hud border px-3 text-sm ${
+      selected
+        ? "border-hud-amber bg-hud-amber/20 font-bold text-hud-amber"
+        : "border-hud-line text-hud-muted"
+    }`;
+  return (
+    <div className="mx-auto flex max-w-[1080px] flex-col gap-4 px-4 pb-28">
+      <div
+        role="tablist"
+        aria-label="Designs の見方"
+        className="mx-auto flex w-full max-w-[720px] gap-2"
+      >
+        <button
+          type="button"
+          role="tab"
+          id="designs-tab-tastes"
+          aria-selected={tab === "tastes"}
+          aria-controls="designs-panel-tastes"
+          onClick={() => open("tastes")}
+          className={tabClass(tab === "tastes")}
+        >
+          テイスト別
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="designs-tab-links"
+          aria-selected={tab === "links"}
+          aria-controls="designs-panel-links"
+          onClick={() => open("links")}
+          className={tabClass(tab === "links")}
+        >
+          入れたリンク
+        </button>
+      </div>
+      {opened.has("tastes") && (
+        <div
+          role="tabpanel"
+          id="designs-panel-tastes"
+          aria-labelledby="designs-tab-tastes"
+          hidden={tab !== "tastes"}
+        >
+          <TastesTab initialTaste={initialTaste} />
+        </div>
+      )}
+      {opened.has("links") && (
+        <div
+          role="tabpanel"
+          id="designs-panel-links"
+          aria-labelledby="designs-tab-links"
+          hidden={tab !== "links"}
+        >
+          <LinksTab sharedUrl={sharedUrl} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// テイスト別（SCR-021-O08、O09、A06、A07。FN-069。CR-044）。
+function TastesTab({ initialTaste }: { initialTaste: string | null }) {
+  const [state, setState] = useState<EntriesState>({ phase: "loading" });
+  const [taste, setTaste] = useState<string | null>(initialTaste);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchDesignEntries(controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        if (result.status === "ok") {
+          setState({ phase: "ready", list: result.value });
+        } else if (result.status === "unauthorized") {
+          setState({ phase: "unauthorized" });
+        } else {
+          setState({ phase: "failed" });
+        }
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted || isAbortError(error)) return;
+        setState({ phase: "failed" });
+      },
+    );
+    return () => controller.abort();
+  }, []);
+
+  // 選んだテイストを道の `taste` に写す（読み直しと、詳細から戻ったときに同じ絞り込みで開くため）。
+  const choose = (next: string | null) => {
+    setTaste(next);
+    const params = new URLSearchParams(window.location.search);
+    if (next === null) params.delete("taste");
+    else params.set("taste", next);
+    const rest = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${rest === "" ? "" : `?${rest}`}${window.location.hash}`,
+    );
+  };
+
+  if (state.phase === "unauthorized") return null;
+  if (state.phase === "loading") return <WaitMark />;
+  if (state.phase === "failed") {
+    return <EmptyState message={DESIGN_MESSAGES["MSG-019"]} />;
+  }
+  const { items, tastes } = state.list;
+  if (items.length === 0) {
+    return <EmptyState message={DESIGN_MESSAGES["MSG-081"]} />;
+  }
+  // 道のテイストが一覧に無ければ「すべて」にする。
+  const active = tastes.some((t) => t.key === taste) ? taste : null;
+  const shown =
+    active === null
+      ? items
+      : items.filter((item) => item.tastes.some((t) => t.key === active));
+  const chipClass = (selected: boolean) =>
+    `inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-3 text-sm ${
+      selected
+        ? "border-hud-amber bg-hud-amber/20 font-bold text-hud-amber"
+        : "border-hud-line"
+    }`;
+  return (
+    <div className="flex flex-col gap-3">
+      <div
+        role="group"
+        aria-label="テイスト"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+      >
+        <button
+          type="button"
+          aria-pressed={active === null}
+          onClick={() => choose(null)}
+          className={chipClass(active === null)}
+        >
+          すべて <span className="text-xs text-hud-muted">{items.length}</span>
+        </button>
+        {tastes.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            aria-pressed={active === t.key}
+            onClick={() => choose(t.key)}
+            className={chipClass(active === t.key)}
+          >
+            {t.name} <span className="text-xs text-hud-muted">{t.count}</span>
+          </button>
+        ))}
+      </div>
+      <ul
+        aria-label="解析したデザイン"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+      >
+        {shown.map((item) => (
+          <EntryCard key={item.entryId} item={item} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function EntryCard({ item }: { item: DesignEntrySummary }) {
+  return (
+    <li data-testid="design-entry-card">
+      <Link
+        href={`/designs/entries/${item.entryId}`}
+        className="flex h-full flex-col overflow-hidden rounded-hud border border-hud-line bg-hud-panel"
+      >
+        <div className="aspect-[4/3] w-full overflow-hidden border-b border-hud-line bg-hud-field">
+          {item.hasScreenshot ? (
+            // 縮めた画像を端末の鍵で読む。見えるところに来てから読む（BD-03 SCR-021 3.2）。
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={designScreenshotPath(item)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover object-top"
+            />
+          ) : (
+            <span className="flex h-full items-center justify-center px-2 text-center text-sm text-hud-muted">
+              {hostOf(item.url)}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-1 flex-col gap-1 px-2 py-2">
+          <span className="line-clamp-2 text-sm font-bold leading-snug">
+            {item.title}
+          </span>
+          <span className="truncate text-xs text-hud-muted">
+            {hostOf(item.url)}
+          </span>
+          <span className="mt-auto flex flex-wrap gap-1 text-xs">
+            <span className="rounded-full border border-hud-line px-2">
+              {DESIGN_LINK_KIND_LABELS[item.kind]}
+            </span>
+            {item.source === "nexus" && (
+              <span className="rounded-full border border-hud-amber px-2 text-hud-amber">
+                {DESIGN_ENTRY_SOURCE_LABELS.nexus}
+              </span>
+            )}
+          </span>
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+// 入れたリンク（SCR-021-I01〜I03、O01〜O07、A01〜A05。FN-065、FN-066。CR-043）。
+function LinksTab({ sharedUrl }: { sharedUrl: string | null }) {
   const [list, setList] = useState<ListState>({ phase: "loading" });
   const [url, setUrl] = useState(sharedUrl ?? "");
   const [note, setNote] = useState("");
@@ -273,7 +518,7 @@ export function DesignsScreen({
   };
 
   return (
-    <div className="mx-auto flex max-w-[720px] flex-col gap-4 px-4 pb-28">
+    <div className="mx-auto flex max-w-[720px] flex-col gap-4">
       {/* URL の形はブラウザでなく画面が確かめ、MSG-079 を欄の下に出す（noValidate）。 */}
       <form
         noValidate
@@ -335,7 +580,7 @@ export function DesignsScreen({
         </div>
         <fieldset className="flex flex-col gap-1">
           <legend className="pb-1 text-sm text-hud-muted">
-            種類（選ばなくてもよい。後で AI が見分けます）
+            種類（選ばなくてもよい。vogue が見分けます）
           </legend>
           <div className="grid grid-cols-2 gap-2">
             {DESIGN_LINK_KINDS.map((value) => (
@@ -493,7 +738,7 @@ function DesignRow({
             </span>
           ) : (
             <span className="rounded-full border border-hud-line px-2 text-hud-muted">
-              未解析
+              解析待ち
             </span>
           )}
           <span className="text-hud-muted">
@@ -507,6 +752,14 @@ function DesignRow({
           <p className="break-words text-sm text-hud-muted">
             AI: {item.resultNote}
           </p>
+        )}
+        {item.entryId !== null && (
+          <Link
+            href={`/designs/entries/${item.entryId}`}
+            className="inline-flex min-h-11 items-center self-start text-sm text-hud-amber underline"
+          >
+            解析を見る
+          </Link>
         )}
       </div>
       <button

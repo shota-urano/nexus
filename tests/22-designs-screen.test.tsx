@@ -32,6 +32,7 @@ const ANALYZED: DesignLink = {
   analyzedAt: "2026-12-10T12:00:00.000+09:00",
   detectedKind: "gallery",
   resultNote: "カードの並びが整っている",
+  entryId: null,
 };
 
 const PENDING: DesignLink = {
@@ -43,6 +44,7 @@ const PENDING: DesignLink = {
   analyzedAt: null,
   detectedKind: null,
   resultNote: null,
+  entryId: null,
 };
 
 function json(body: unknown, status = 200): Response {
@@ -83,6 +85,7 @@ function saved(item: Partial<DesignLink>): DesignLink {
     analyzedAt: null,
     detectedKind: null,
     resultNote: null,
+    entryId: null,
     ...item,
   };
 }
@@ -100,15 +103,15 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
     }
   });
 
-  it("一覧に場所の名前、種類、メモ、解析済みと未解析、AI の一言を出す", async () => {
+  it("一覧に場所の名前、種類、メモ、解析済みと解析待ち、AI の一言を出す（CR-044 で種類と解析待ちの名前を直した）", async () => {
     stub(() => json({ items: [ANALYZED, PENDING] }));
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     const rows = await screen.findAllByTestId("design-row");
     expect(rows).toHaveLength(2);
     const first = within(rows[0]);
     expect(first.getByText("gallery.example")).toBeTruthy();
     expect(first.getByText(ANALYZED.url)).toBeTruthy();
-    expect(first.getByText("AI: デザイン一覧")).toBeTruthy();
+    expect(first.getByText("AI: 一覧")).toBeTruthy();
     expect(first.getByText("余白の参考")).toBeTruthy();
     expect(first.getByText("解析済み")).toBeTruthy();
     expect(first.getByText("AI: カードの並びが整っている")).toBeTruthy();
@@ -118,8 +121,8 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
         .getAttribute("target"),
     ).toBe("_blank");
     const second = within(rows[1]);
-    expect(second.getByText("サイト")).toBeTruthy();
-    expect(second.getByText("未解析")).toBeTruthy();
+    expect(second.getByText("詳細")).toBeTruthy();
+    expect(second.getByText("解析待ち")).toBeTruthy();
     expect(hostOf("https://WWW.Example.com/x")).toBe("example.com");
   });
 
@@ -138,7 +141,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
       }
       return json({ items: [PENDING] });
     });
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     await screen.findAllByTestId("design-row");
 
     const urlField = screen.getByLabelText("URL") as HTMLInputElement;
@@ -149,7 +152,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
       target: { value: " https://new.example/a " },
     });
     fireEvent.change(noteField, { target: { value: "動きがいい" } });
-    const siteButton = screen.getByRole("button", { name: "サイト" });
+    const siteButton = screen.getByRole("button", { name: "詳細" });
     fireEvent.click(siteButton);
     expect(siteButton.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(siteButton);
@@ -195,7 +198,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
       return json({ items: [PENDING] });
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     const urlField = screen.getByLabelText("URL") as HTMLInputElement;
     fireEvent.change(urlField, { target: { value: "https://new.example/a" } });
     fireEvent.click(screen.getByRole("button", { name: "残す" }));
@@ -235,7 +238,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
         },
       );
       vi.stubGlobal("fetch", fetchMock);
-      render(<DesignsScreen />);
+      render(<DesignsScreen initialTab="links" />);
       if (order === "fail-first") {
         expect(
           await screen.findByText(DESIGN_MESSAGES["MSG-019"]),
@@ -266,7 +269,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
       return json({ items: [ANALYZED, PENDING] });
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     fireEvent.change(screen.getByLabelText("URL"), {
       target: { value: PENDING.url },
     });
@@ -290,7 +293,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
         ? json({ error: { code: "internal", messageId: "MSG-003" } }, 500)
         : json({ items: [] }),
     );
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     expect(await screen.findByText(DESIGN_MESSAGES["MSG-078"])).toBeTruthy();
 
     const urlField = screen.getByLabelText("URL") as HTMLInputElement;
@@ -318,7 +321,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
       }
       return json({ items: [ANALYZED, PENDING] });
     });
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     const rows = await screen.findAllByTestId("design-row");
     fireEvent.click(within(rows[0]).getByRole("button", { name: "消す" }));
     await waitFor(() =>
@@ -340,7 +343,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
 
   it("読めなければ MSG-019 を出し、欄は使える", async () => {
     stub(() => json({ error: { code: "internal" } }, 500));
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     expect(await screen.findByText(DESIGN_MESSAGES["MSG-019"])).toBeTruthy();
     expect((screen.getByLabelText("URL") as HTMLInputElement).disabled).toBe(
       false,
@@ -375,7 +378,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
 
   it("ほかの入れ方にブックマークレットを出す", async () => {
     stub(() => json({ items: [] }));
-    render(<DesignsScreen />);
+    render(<DesignsScreen initialTab="links" />);
     fireEvent.click(screen.getByText("ほかの入れ方"));
     const bookmarklet = bookmarkletOf(window.location.origin);
     expect(screen.getByText(bookmarklet)).toBeTruthy();
