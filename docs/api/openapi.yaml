@@ -1573,6 +1573,116 @@ paths:
         '401': { $ref: '#/components/responses/SenderUnauthorized' }
         '413': { $ref: '#/components/responses/SenderTooLarge' }
         '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/app/designs:
+    get:
+      operationId: listDesignLinks
+      tags: [app]
+      summary: 残したデザインのリンクを、残した日時の新しい順に返す（FN-066。CR-043）
+      security: [{ deviceKey: [] }]
+      responses:
+        '200':
+          description: 残したリンク（500件まで）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 500
+                    items: { $ref: '#/components/schemas/DesignLink' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: postDesignLink
+      tags: [app]
+      summary: デザインのリンクを残す。同じ URL は作らずに前のリンクを返す（FN-065。CR-043）
+      security: [{ deviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostDesignLinkBody' }
+      responses:
+        '201':
+          description: 残した
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostDesignLinkResult' }
+        '200':
+          description: 同じ URL が前に残してあった。前のリンクを返す（`duplicate` が真。MSG-080）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostDesignLinkResult' }
+        '400':
+          description: URL の形が正しくない（MSG-079）か、ほかの形が正しくない（MSG-019）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/designs/{designId}:
+    delete:
+      operationId: deleteDesignLink
+      tags: [app]
+      summary: デザインのリンクを消す。もう無くても 204（FN-066。CR-043）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/DesignId'
+      responses:
+        '204': { description: 消した（無かったときも） }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/designs:
+    get:
+      operationId: listDesignLinksForSender
+      tags: [sender]
+      summary: まだ解析していないデザインのリンクを古い順に返す（IF-021、FN-067。CR-043）
+      security: [{ senderKey: [] }]
+      responses:
+        '200':
+          description: まだ解析していないリンク（100件まで）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/DesignLinkForSender' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/designs/analyzed:
+    post:
+      operationId: markDesignLinksAnalyzed
+      tags: [sender]
+      summary: 解析したデザインのリンクに解析済みの印を入れる（IF-021、FN-067。CR-043）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarkDesignLinksAnalyzedBody' }
+      responses:
+        '200':
+          description: 印を入れた件数（もう印のある番号と無い番号は数えない）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [analyzedCount]
+                properties:
+                  analyzedCount: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
   /api/research/reports:
     post:
       operationId: postResearchReport
@@ -1722,6 +1832,12 @@ components:
       required: true
       description: 本質（CR-026）
       schema: { type: string, const: liberal }
+    DesignId:
+      name: designId
+      in: path
+      required: true
+      description: デザインのリンクの番号（CR-043）
+      schema: { $ref: '#/components/schemas/Id' }
   responses:
     BadRequest:
       description: 入力の形が正しくない（MSG は DD-04 3.4）
@@ -1790,6 +1906,63 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
     Id: { type: integer, minimum: 1 }
+    DesignLinkKind: { type: string, enum: [site, gallery, components, other], description: デザインのリンクの種類（BD-07 4.2。CR-043） }
+    DesignLink:
+      type: object
+      required: [designId, url, note, kind, createdAt, analyzedAt, detectedKind, resultNote]
+      description: 残したデザインのリンク（BD-07 ENT-032。CR-043）
+      properties:
+        designId: { $ref: '#/components/schemas/Id' }
+        url: { type: string, maxLength: 2048 }
+        note: { type: string, maxLength: 500 }
+        kind: { oneOf: [{ $ref: '#/components/schemas/DesignLinkKind' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        analyzedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        detectedKind: { oneOf: [{ $ref: '#/components/schemas/DesignLinkKind' }, { type: 'null' }] }
+        resultNote: { oneOf: [{ type: string, maxLength: 1000 }, { type: 'null' }] }
+    PostDesignLinkBody:
+      type: object
+      additionalProperties: false
+      required: [url]
+      description: デザインのリンクを残す（DD-02 FN-065。CR-043）。URL は http:// か https:// で始まる 2,048 文字まで
+      properties:
+        url: { type: string, maxLength: 4096 }
+        note: { type: string, maxLength: 500 }
+        kind: { $ref: '#/components/schemas/DesignLinkKind' }
+    PostDesignLinkResult:
+      type: object
+      required: [item, duplicate]
+      properties:
+        item: { $ref: '#/components/schemas/DesignLink' }
+        duplicate: { type: boolean, description: 前に残した同じ URL を返したか }
+    DesignLinkForSender:
+      type: object
+      required: [designId, url, note, kind, createdAt]
+      description: tastebank に渡すデザインのリンク（BD-06 IF-021 3.2。CR-043）
+      properties:
+        designId: { $ref: '#/components/schemas/Id' }
+        url: { type: string, maxLength: 2048 }
+        note: { type: string, maxLength: 500 }
+        kind: { oneOf: [{ $ref: '#/components/schemas/DesignLinkKind' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    MarkDesignLinksAnalyzedBody:
+      type: object
+      additionalProperties: false
+      required: [items]
+      description: 解析済みの印（BD-06 IF-021 3.2。CR-043）。番号は重ならない
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [designId]
+            properties:
+              designId: { $ref: '#/components/schemas/Id' }
+              kind: { $ref: '#/components/schemas/DesignLinkKind' }
+              resultNote: { type: string, maxLength: 1000 }
     Date:
       type: string
       pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'

@@ -2,8 +2,8 @@
 id: DD-03
 name: DB 物理設計書
 phase: 詳細設計
-version: 1.11
-updated: 2026-12-01
+version: 1.12
+updated: 2026-12-11
 ---
 
 # DD-03 DB 物理設計書（NEXUS）
@@ -24,6 +24,7 @@ updated: 2026-12-01
 - 1.9: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、`notice.sender` と `sender_key.sender` の検査制約に値を足し、マイグレーション `0010-notice-senders.sql` を足した。
 - 1.10: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、`thinking_topic`（ENT-030）と `thinking_record`（ENT-031）を足し、`ai_run` に目的 adversary・judge と `thinking_date` を足した。マイグレーション `0011-thinking.sql` を足した。
 - 1.11: `books_candidate_order_ix` の用途から FN-059 の並びを外した。FN-059 は BD-06 IF-018 に合わせて送られた順（`position` の順）に返す（2026-12-01。DD-02 1.13 と同じ直し。CR は立てない）。
+- 1.12: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、`design_link`（ENT-032）と、`sender_key` の配信元に `tastebank` を足した。マイグレーション `0012-design-link.sql` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -73,6 +74,7 @@ updated: 2026-12-01
 | `books_candidate` | ENT-029 教材の候補（CR-036） | 一覧と sharpen の候補の ID の組で一意。選択と選んだ日時の組を検査制約で守る | 1か月に10〜30件（60件まで） |
 | `thinking_topic` | ENT-030 お題（CR-038） | 日付を主キーにする | 年に約260件 |
 | `thinking_record` | ENT-031 思考トレの記録（CR-038） | 日付を主キーにし、`thinking_topic` を参照する。段の順を検査制約で守る | 年に約260件 |
+| `design_link` | ENT-032 デザインのリンク（CR-043） | URL を一意にする。解析した日時と AI の結果の組を検査制約で守る | 年に数百件 |
 | `vocab_answer` | ENT-027 単語の答え（CR-034） | 答えた日付の列（`answered_on`）を別に持つ。その日のやり直しの残りを日付で引くため | 1日数十件 |
 | `search_index` | 物理のみ（ENT-001、ENT-002、ENT-003、ENT-015、ENT-016 の検索の写し） | FN-018 の検索（大文字と小文字、全角と半角を区別せず、空白で区切った言葉を全て含む。Q-081 の答え）を、NFR-001 の時間に収めるため。FTS5 の仮想のテーブルにする（3章） | `content` と同じ数 |
 | `schema_migration` | 物理のみ | 当てたマイグレーションを残すため（5章） | マイグレーションの数 |
@@ -263,6 +265,19 @@ updated: 2026-12-01
 | `evaluation_md`、`evaluation_done_at` | 評価、完了した日時 | TEXT、TEXT | 不可、可 | 空、なし | 文は 100,000 文字まで。完了は v2 の後 |
 | `weakness_draft` | 弱点1行の下書き | TEXT | 不可 | 空 | 200 文字まで |
 | `weakness`、`completed_at` | 弱点1行、完了した日時 | TEXT、TEXT | 可 | なし | 2つとも空か2つとも値。200 文字まで改行なし。評価の完了の後だけ |
+#### `design_link`（ENT-032。CR-043）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `design_id` | 番号 | INTEGER | 不可 | なし | 主キー。自動採番 |
+| `url` | URL | TEXT | 不可 | なし | 一意。検査制約 `http://` か `https://` で始まり（大文字と小文字は区別しない）、2,048 文字まで、空白と改行なし |
+| `note` | メモ | TEXT | 不可 | 空 | 検査制約 500 文字まで |
+| `kind` | 種類 | TEXT | 可 | なし | 検査制約 空か `site`、`gallery`、`components`、`other` のどれか |
+| `created_at` | 残した日時 | TEXT | 不可 | なし | 日時の検査 |
+| `analyzed_at` | 解析した日時 | TEXT | 可 | なし | 日時の検査 |
+| `detected_kind` | AI が見分けた種類 | TEXT | 可 | なし | 検査制約 空か `kind` と同じ値のどれか。`analyzed_at` が空なら空 |
+| `result_note` | 一言の結果 | TEXT | 可 | なし | 検査制約 1,000 文字まで。`analyzed_at` が空なら空 |
+
 #### `article_relation`（ENT-004）
 
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
@@ -379,7 +394,7 @@ updated: 2026-12-01
 
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
 |---|---|---|---|---|---|
-| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research`、`brain-capture`、`vuln-watch`、`se` のどれか（`brain-research` は CR-020、`brain-capture` は CR-031、`vuln-watch` は CR-033、`se` は CR-037） |
+| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research`、`brain-capture`、`vuln-watch`、`se`、`tastebank` のどれか（`brain-research` は CR-020、`brain-capture` は CR-031、`vuln-watch` は CR-033、`se` は CR-037、`tastebank` は CR-043） |
 | `key_hash` | 鍵の照合値 | TEXT | 不可 | なし | 一意。検査制約 空でない。作り方は DD-02 |
 | `issued_at` | 用意した日時 | TEXT | 不可 | なし | 日時の検査 |
 
@@ -478,6 +493,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `vocab_word_due_ix` | `vocab_word` | `state`、`next_date` | - | FN-051 の復習の語、FN-020 の復習の数（CR-034） |
 | `vocab_answer_day_ix` | `vocab_answer` | `answered_on`、`word_id` | - | FN-051、FN-053 のその日のやり直しの残り（CR-034） |
 | `books_candidate_order_ix` | `books_candidate` | `content_id`、`lane`、`position` | - | FN-058 の候補の並び、FN-020 の未選択の数（CR-036）。月の一意の索引は FN-057 の置き換えと FN-059 で引く。FN-059 は内容ID で引いて `position` の順に並べる（1か月で60件まで） |
+| `design_link_pending_ix` | `design_link` | `design_id`（`analyzed_at` が空の行だけの部分の索引） | - | FN-067 のまだ解析していないリンクを古い順に読む（CR-043）。URL の一意の索引は FN-065 の同じ URL の確かめで引く。FN-066 の一覧は年に数百件なので `created_at` の索引を持たない |
 | `content_kind_date_ix` | `content` | `kind`、`target_date` | - | FN-002（7日前までの記事）、FN-003（日付の図）、FN-008（教材の一覧） |
 | `content_received_ix` | `content` | `received_at` | - | FN-017、FN-018 の新しい順の並び、FN-020 |
 | `content_delivery_ix` | `content` | `delivery_id` | - | FN-022（受け取りの記録ID を空にする） |
@@ -543,6 +559,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `books_candidate` | 約1,800（1か月に30件と置いた。確かめていない見積り） | 約2 KB（理由を含む） | 約4 MB | BD-07 2章 ENT-029（CR-036） |
 | `thinking_topic` | 約1,300（年に約260件、5年） | 約60 KB（役の指示と証拠パックを含む） | 約80 MB | BD-07 2章 ENT-030（CR-038） |
 | `thinking_record` | 約1,300 | 約20 KB | 約26 MB | BD-07 2章 ENT-031（CR-038） |
+| `design_link` | 約2,500（年に約500件、5年と置いた。確かめていない見積り） | 約0.5 KB | 約1.3 MB | BD-07 2章 ENT-032（CR-043） |
 | `search_index` | 最大 約18,000 | 元の文の約3.7倍 | 最大 約150 MB | 元の文は `article` と `english_set` の文で約40 MB。倍率は、日本語と英語の混じった文 2,000件（約2.9 MB）を trigram で入れて測った（2026-11-24。DB は約10.9 MB で約3.7倍） |
 | 索引（主キー以外） | - | - | 約10 MB | 上の表の合計の数%と置いた |
 
@@ -571,6 +588,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0009-books.sql` の中身（CR-036） | `books_list`、`books_candidate` と、3章の索引 `books_candidate_order_ix` を作る。既存の表は変えないので、外部キーの検査は止めない。`sender_key` は変えない（sharpen の鍵に連携を足すのは M12 の一覧だけ） |
 | `0010-notice-senders.sql` の中身（CR-037） | (1) `sender_key` を、`sender` の検査制約に `se` を足した形で作り直す（`0007-notice.sql` と同じ。参照する表は無い）。(2) `notice` を、`sender` の検査制約に `sharpen`、`se` を足した形で作り直し、行を写し、索引 `notice_level_ix` を作り直す（`notice` を参照する表は無いので、外部キーの検査は止めない）。値は変えない。件数は数件〜数千件で、当てる時間は1秒未満の見込み |
 | `0011-thinking.sql` の中身（CR-038） | 1行目に `-- nexus:foreign-keys-off` と書く。(1) `thinking_topic`、`thinking_record` を作る。(2) `ai_run` を、目的の検査制約に `adversary`、`judge` を足し、`thinking_date`（空を許し、外部キー `thinking_record`）と「目的に合う1つだけを持つ」検査制約を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替え、索引6つと `ai_run_thinking_ix` を作る）。値は変えない。`ai_run` は1年分で数千件の見込みで、当てる時間は数秒の見込み |
+| `0012-design-link.sql` の中身（CR-043） | (1) `sender_key` を、`sender` の検査制約に `tastebank` を足した形で作り直す（`0010-notice-senders.sql` と同じ。参照する表は無いので、外部キーの検査は止めない）。値は変えない。(2) `design_link` と、3章の索引 `design_link_pending_ix` を作る |
 | 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、`0008-vocab.sql`（CR-034）と `0009-books.sql`（CR-036）は表を足すだけで、`0010-notice-senders.sql`（CR-037）は `sender_key` と `notice` を、`0011-thinking.sql`（CR-038）は `ai_run` を作り直して行を写すだけで値は変えず、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応
@@ -596,6 +614,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | ENT-029 | `books_candidate` | なし（CR-036） |
 | ENT-030 | `thinking_topic` | なし（CR-038） |
 | ENT-031 | `thinking_record` | なし（CR-038） |
+| ENT-032 | `design_link` | なし（CR-043） |
 | ENT-006（確かめた方法。CR-024） | `research_approach_seen` | 方法ごとの1行に分けた（2.1） |
 | 物理のみ | `search_index` | FN-018 の検索のための写し（2.1） |
 | 物理のみ | `schema_migration` | マイグレーションの記録（5章。NFR-005、NFR-023） |
