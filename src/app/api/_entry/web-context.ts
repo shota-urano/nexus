@@ -10,6 +10,7 @@ import {
   type SenderKeys,
 } from "../../../server/auth/sender-key";
 import { type Captures, createCaptures } from "../../../server/captures";
+import { createDesigns, type Designs } from "../../../server/designs";
 import { type Chat, createChat } from "../../../server/chat";
 import {
   createMemoFollowups,
@@ -88,6 +89,8 @@ export interface WebContext {
   books: Books;
   // 思考トレ（DD-01 M45。FN-060〜FN-064。CR-038）。
   thinking: ThinkingService;
+  // デザインのリンク（DD-01 M47。FN-065〜FN-067。CR-043）。
+  designs: Designs;
   clock: Clock;
 }
 
@@ -137,6 +140,7 @@ export function createWebContext(
     const vocab = createVocab({ db, clock });
     const books = createBooks({ db, clock });
     const thinking = createThinking({ db, clock });
+    const designs = createDesigns({ db, clock });
     return {
       logger,
       devices,
@@ -159,6 +163,7 @@ export function createWebContext(
       vocab,
       books,
       thinking,
+      designs,
       clock,
     };
   } catch (error) {

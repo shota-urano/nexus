@@ -266,6 +266,11 @@ async function loadRoutes() {
     booksList: await import("../src/app/api/app/books/[contentId]/route"),
     bookSelection:
       await import("../src/app/api/app/books/[contentId]/candidates/[candidateId]/selection/route"),
+    // デザインのリンク（CR-043）。
+    designs: await import("../src/app/api/app/designs/route"),
+    design: await import("../src/app/api/app/designs/[designId]/route"),
+    designsForSender: await import("../src/app/api/designs/route"),
+    designsAnalyzed: await import("../src/app/api/designs/analyzed/route"),
     // メモの続き（CR-032）。
     conversationCaptures:
       await import("../src/app/api/app/conversations/[conversationId]/captures/route"),
@@ -293,6 +298,8 @@ interface Seed {
   KC: string;
   // vuln-watch の鍵と、知らせ N1（CR-033）。
   KV: string;
+  // vogue の鍵（CR-043）。
+  KT: string;
   N1: number;
   // Books（CR-036）: 2026-11 の一覧（候補 b1）。
   B1: number;
@@ -422,6 +429,7 @@ function seedD1(db: Database, logDir: string): Seed {
   const KR = senderKeys.issue("brain-research").key;
   const KC = senderKeys.issue("brain-capture").key;
   const KV = senderKeys.issue("vuln-watch").key;
+  const KT = senderKeys.issue("vogue").key;
   const registrationCode = createDevices({ db, clock }).add("android").code;
 
   // 英語: 2026-11-30 の E2（完了済み）、2026-12-01 の E1（未完了）。
@@ -686,6 +694,7 @@ function seedD1(db: Database, logDir: string): Seed {
     KR,
     KC,
     KV,
+    KT,
     N1,
     B1,
     V1W,
@@ -1740,6 +1749,121 @@ const CASES: Record<string, OperationCases> = {
           status: 413,
           label: "16 KiB を超える本文",
           call: post(oversized({ captureIds: [1] }, 16 * 1024), KC),
+        },
+      ];
+    })(),
+  },
+  // ---- デザインのリンク（CR-043） ----
+  listDesignLinks: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "一覧",
+        call: (s) =>
+          s.routes.designs.GET(request(s, "GET", "/api/app/designs")),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.designs.GET(
+            request(s, "GET", "/api/app/designs", NO_COOKIE),
+          ),
+      },
+    ],
+  },
+  postDesignLink: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.designs.POST(
+            request(s, "POST", "/api/app/designs", {
+              ...call,
+              body: json(body),
+            }),
+          );
+      const link = { url: "https://contract.example/a", kind: "site" };
+      return [
+        { status: 201, label: "新しい URL", call: post(link) },
+        { status: 200, label: "同じ URL", call: post(link) },
+        {
+          status: 400,
+          label: "http で始まらない URL",
+          call: post({ url: "contract.example" }),
+        },
+        { status: 401, label: "鍵なし", call: post(link, NO_COOKIE) },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post(link, OTHER_ORIGIN),
+        },
+      ];
+    })(),
+  },
+  deleteDesignLink: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const del =
+        (id: string, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.design.DELETE(
+            request(s, "DELETE", `/api/app/designs/${id}`, call),
+            params({ designId: id }),
+          );
+      return [
+        { status: 204, label: "無い番号も 204", call: del(String(MISSING_ID)) },
+        { status: 401, label: "鍵なし", call: del("1", NO_COOKIE) },
+        { status: 403, label: "オリジンが違う", call: del("1", OTHER_ORIGIN) },
+        { status: 404, label: "数字でない番号", call: del("abc") },
+      ];
+    })(),
+  },
+  listDesignLinksForSender: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const get = (bearer: (s: Server) => string) => (s: Server) =>
+        s.routes.designsForSender.GET(
+          request(s, "GET", "/api/designs", {
+            cookie: null,
+            bearer: bearer(s),
+          }),
+        );
+      return [
+        { status: 200, label: "vogue の鍵", call: get((s) => s.seed.KT) },
+        { status: 401, label: "sharpen の鍵", call: get((s) => s.seed.KS) },
+      ];
+    })(),
+  },
+  markDesignLinksAnalyzed: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const post =
+        (body: string, bearer: (s: Server) => string) => (s: Server) =>
+          s.routes.designsAnalyzed.POST(
+            request(s, "POST", "/api/designs/analyzed", {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+          );
+      const KT = (s: Server) => s.seed.KT;
+      const one = { items: [{ designId: 1, kind: "gallery" }] };
+      return [
+        { status: 200, label: "番号1", call: post(json(one), KT) },
+        { status: 400, label: "空の並び", call: post(json({ items: [] }), KT) },
+        {
+          status: 401,
+          label: "sharpen の鍵",
+          call: post(json(one), (s) => s.seed.KS),
+        },
+        {
+          status: 413,
+          label: "64 KiB を超える本文",
+          call: post(oversized(one, 64 * 1024), KT),
         },
       ];
     })(),
@@ -3100,7 +3224,9 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // CR-036 で Books の5つ（postBooksList、getBooksSelections、listBooksMonths、getBooksList、
     // setBookSelection）を足した。
     // CR-038 で思考トレの8つを足した。
-    expect(OPERATIONS.size).toBe(70);
+    // CR-043 でデザインのリンクの5つ（listDesignLinks、postDesignLink、deleteDesignLink、
+    // listDesignLinksForSender、markDesignLinksAnalyzed）を足した。
+    expect(OPERATIONS.size).toBe(75);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

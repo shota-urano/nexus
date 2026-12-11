@@ -45,6 +45,8 @@ export const SENDER_INTERFACES = {
   // software-engineer ハーネスの /se（質問で止まったとき）。
   // 知らせを送るだけ（IF-015。CR-037）。
   se: ["IF-015"],
+  // 本人のデザイン集。まだ解析していないデザインのリンクを読み、解析済みの印を返すだけ（IF-021。CR-043。Q-156 の AI の案）。
+  vogue: ["IF-021"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Sender = keyof typeof SENDER_INTERFACES;
