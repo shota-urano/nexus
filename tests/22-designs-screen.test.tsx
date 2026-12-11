@@ -181,17 +181,16 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
   });
 
   it("一覧を読む前に残した行も先頭に出し、待つ間に打ち直した欄は消さない（Codex の点検）", async () => {
-    let releaseList: (() => void) | null = null;
-    let releasePost: (() => void) | null = null;
+    const gate: { list?: () => void; post?: () => void } = {};
     fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") {
         await new Promise<void>((resolve) => {
-          releasePost = resolve;
+          gate.post = resolve;
         });
         return json({ item: saved({}), duplicate: false }, 201);
       }
       await new Promise<void>((resolve) => {
-        releaseList = resolve;
+        gate.list = resolve;
       });
       return json({ items: [PENDING] });
     });
@@ -200,9 +199,9 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
     const urlField = screen.getByLabelText("URL") as HTMLInputElement;
     fireEvent.change(urlField, { target: { value: "https://new.example/a" } });
     fireEvent.click(screen.getByRole("button", { name: "残す" }));
-    await waitFor(() => expect(releasePost).not.toBeNull());
+    await waitFor(() => expect(gate.post).toBeDefined());
     fireEvent.change(urlField, { target: { value: "https://next.example/" } });
-    releasePost?.();
+    gate.post?.();
     await waitFor(() =>
       expect(calls("POST", "/api/app/designs")).toHaveLength(1),
     );
@@ -210,7 +209,7 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
       expect(screen.getByRole("button", { name: "残す" })).toBeTruthy(),
     );
     expect(urlField.value).toBe("https://next.example/");
-    releaseList?.();
+    gate.list?.();
     const rows = await screen.findAllByTestId("design-row");
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText("new.example")).toBeTruthy();
