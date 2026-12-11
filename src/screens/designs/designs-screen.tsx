@@ -97,6 +97,9 @@ export function DesignsScreen({
     () => "",
   );
   const urlRef = useRef<HTMLInputElement>(null);
+  // 一覧を読み終える前に残したリンク。読み終えたら一覧の先頭に足す（FN-065 手順 4）。
+  const savedBeforeLoad = useRef<DesignLink[]>([]);
+  const listLoaded = useRef(false);
 
   const notify = (kindOf: BottomNotice["kind"], text: string) => {
     noticeSeq += 1;
@@ -131,7 +134,18 @@ export function DesignsScreen({
       (result) => {
         if (controller.signal.aborted) return;
         if (result.status === "ok") {
-          setList({ phase: "ready", items: result.value });
+          const early = savedBeforeLoad.current;
+          savedBeforeLoad.current = [];
+          listLoaded.current = true;
+          setList({
+            phase: "ready",
+            items: [
+              ...early,
+              ...result.value.filter(
+                (item) => !early.some((e) => e.designId === item.designId),
+              ),
+            ],
+          });
         } else if (result.status === "unauthorized") {
           setList({ phase: "unauthorized" });
         } else {
@@ -147,6 +161,14 @@ export function DesignsScreen({
   }, []);
 
   const putFirst = (item: DesignLink) => {
+    if (!listLoaded.current) {
+      savedBeforeLoad.current = [
+        item,
+        ...savedBeforeLoad.current.filter(
+          (other) => other.designId !== item.designId,
+        ),
+      ];
+    }
     setList((current) =>
       current.phase === "ready"
         ? {
@@ -181,9 +203,10 @@ export function DesignsScreen({
     setSaving(false);
     if (result.status === "ok") {
       putFirst(result.value.item);
-      setUrl("");
-      setNote("");
-      setKind(null);
+      // 待っている間に打ち直した欄は消さない。送った値のままの欄だけ空にする。
+      setUrl((current) => (current === url ? "" : current));
+      setNote((current) => (current === note ? "" : current));
+      setKind((current) => (current === kind ? null : current));
       // 前の知らせ（失敗と重なり）は、残せたので消す。
       setNotices([]);
       if (result.value.duplicate) notify("info", DESIGN_MESSAGES["MSG-080"]);
