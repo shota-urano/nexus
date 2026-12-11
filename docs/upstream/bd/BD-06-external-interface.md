@@ -2,8 +2,8 @@
 id: BD-06
 name: 外部インタフェース設計書
 phase: 基本設計
-version: 1.13
-updated: 2026-12-11
+version: 1.14
+updated: 2026-12-12
 ---
 
 # BD-06 外部インタフェース設計書（NEXUS）
@@ -27,6 +27,7 @@ updated: 2026-12-11
 - 1.12: X-04 CR-042（2026-12-03 本人の要望）で、IF-002 3.3 の本質のセットの問題に `phase` を、`lessonMd` に区切りの行の決まりを足した。
 - 1.11: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、IF-019（お題を NEXUS が受け取る）と IF-020（記録を sharpen が読む）を足し、IF-004 の用途に反論と評価を足した。
 - 1.13: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、IF-021（デザインのリンクを vogue が NEXUS から読み、解析済みの印を返す）と、外部システム vogue を足した（Q-156 の AI の案）。
+- 1.14: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、IF-022（vogue がデザインの解析結果を1件ずつ NEXUS に送る）を足した（Q-161、Q-162 の AI の案）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 外部システム関連図
@@ -51,7 +52,7 @@ flowchart LR
 | brain-harness | RD-01 SH01 | RD-01 SH01。改修は RD-01 SH02（X-02 ADR-002） | 本人の Mac mini（毎朝5時に動く） | 同じ Mac mini で、送り先を NEXUS の試験の環境（BD-01 4章）にして、手で動かす |
 | sharpen | RD-01 SH01 | 同上 | 本人の Mac mini（毎朝5時半に動く） | 同上 |
 | brain-harness の研究ループ（配信元 brain-research。CR-020） | RD-01 SH01 | RD-01 SH01。送る処理は brain-harness の側で作る（`handoff-nexus.md`） | 本人の Mac mini（研究課題ごとに週1回。最初の数週は手で送る） | 同上 |
-| vogue（配信元 vogue。CR-043） | RD-01 SH01 | RD-01 SH01。読む処理と印を返す処理は vogue の側で作る | 本人の Mac mini（解析するとき） | 同上 |
+| vogue（配信元 vogue。CR-043） | RD-01 SH01 | RD-01 SH01。読む処理と印を返す処理と、解析結果を送る処理（IF-022。CR-044）は vogue の側で作る | 本人の Mac mini（解析するとき） | 同上 |
 | Claude Code の CLI | Anthropic（使い方は本人の契約） | RD-01 SH01 | 本人の Mac mini に入っている CLI と本人のログイン | 自動のテストでは呼ばず、決まった応答を返す偽の AI に替える（BD-01 4章）。総合テストは本番の CLI で行う |
 
 ## 2. 外部インタフェース一覧
@@ -73,6 +74,7 @@ flowchart LR
 | IF-019 | 思考トレのお題を NEXUS が受け取る（CR-038） | sharpen（thinking-gym） | 受信 | 新しく作る（CR-038） | 同期の API（HTTP。127.0.0.1 へ） | 平日の毎朝と送り直し |
 | IF-020 | 思考トレの記録を sharpen が NEXUS から読む（CR-038） | sharpen（sessions と弱点ログに書く処理） | 要求を受けて応答する | 新しく作る（CR-038） | 同期の API（HTTP。127.0.0.1 へ） | 数分ごとか翌朝 |
 | IF-021 | デザインのリンクを vogue が NEXUS から読み、解析済みの印を返す（CR-043） | vogue（本人のデザイン集の仕組み） | 要求を受けて応答する、受信 | 新しく作る（CR-043） | 同期の API（HTTP。127.0.0.1 へ） | vogue が解析するとき |
+| IF-022 | vogue がデザインの解析結果を1件ずつ NEXUS に送る（CR-044） | vogue（本人のデザイン集の仕組み） | 受信 | 新しく作る（CR-044） | 同期の API（HTTP。127.0.0.1 へ） | vogue が解析するとき。初めは集めた約1,000件 |
 
 ## 3. 連携ごとの定義
 
@@ -679,6 +681,46 @@ CR-038: 思考トレの反論と評価（FN-062）にも使う。ツールを渡
 
 印の本文: `items`（1〜100件。番号は重ならない）。各項目は `designId`（1以上の整数）、`kind`（任意。上の4つの値のどれか）、`resultNote`（任意。1,000文字まで）。応答: `analyzedCount`（解析した日時を入れた件数）。
 
+### IF-022 vogue がデザインの解析結果を1件ずつ NEXUS に送る（CR-044）
+
+#### 3.1 IF 処理説明
+
+| 項目 | 内容 |
+|---|---|
+| 接続先プラットフォーム | vogue の、解析結果を NEXUS に送る処理（新設。作るのは vogue の側） |
+| データ量 | 1回に1件。本文は 512 KiB まで。スクリーンショットは中身で 300 KiB まで（目安は横 720 ピクセルの JPEG（品質 70 前後）か WebP で 100 KiB 前後。Q-162 の AI の案）。初めに約1,000件（合わせて約100 MB）、その後は1日数件 |
+| 保存期間と保存場所 | NEXUS の DB に残す（BD-07 ENT-033）。本人のリンクの分は、本人がリンクを消すと一緒に消える。vogue が集めた分は残る（同じ件の名前で送り直すと置き換わる） |
+| 事前条件 | NEXUS が動いている。vogue が配信元 vogue の鍵を持っている（IF-021 と同じ鍵） |
+| 本処理 | 1. vogue が鍵を付けて、件の名前を道に入れ、解析結果1件を送る（`PUT /api/designs/entries/{entryKey}`）。2. NEXUS が鍵と形を確かめ、件の名前で作るか置き換える（BD-02 FN-068）。3. 本人のリンクの分（`source` が `nexus`）は、そのリンクに解析した日時（まだ無ければ今）と、見分けた種類と特徴を入れる。IF-021 の印（`POST /api/designs/analyzed`）は送らなくてよい。4. NEXUS が、作ったか置き換えたかと番号を返す |
+| 終了条件 | 作ったか置き換えたかを返したら終わる |
+| 例外条件 | 鍵が正しくないとき: MSG-032（401）。形が正しくないとき: MSG-033（400。項目の名前を入れる）。本人のリンクが無いとき（本人が消した）: MSG-082（404。vogue はその件を送るのをやめる）。本文が 512 KiB を超えるとき: MSG-034（413）。NEXUS が止まっているとき: vogue は次の回に送り直す |
+| 再送と重複 | 同じ件の名前は何度送っても1件のまま、最後に送った中身になる。約1,000件は1件ずつ順に送る（並べて送らない） |
+| 接続に必要な準備 | IF-021 と同じ配信元 vogue の鍵を使う（本人が FN-024 で作る） |
+
+#### 3.2 IF 項目説明
+
+データ形式は JSON（UTF-8）。道の `entryKey` は件の名前で、英小文字か数字で始まり、英小文字、数字、`.`、`_`、`-` の100文字まで（例: vogue の `id` の `studiodado-com`）。本人のリンクの分は `nexus-{designId}`（例: `nexus-12`）にする。`nexus-` で始まる名前は本人のリンクの分だけに使う（Q-161 の AI の案）。
+
+| 項目名 | 階層レベルと繰り返し数 | 型 | 設定元データ | 項目説明 |
+|---|---|---|---|---|
+| source | 1 | 文字 | ENT-033 出どころ | `nexus`（本人が NEXUS に入れたリンクを解析した）か `vogue`（vogue が自分で集めた） |
+| designId | 1。`source` が `nexus` のときだけ、必須 | 整数 | ENT-032 番号 | IF-021 で読んだリンクの番号。道の件の名前は `nexus-{designId}` |
+| url | 1 | 文字、2,048文字まで | ENT-033 URL | `http://` か `https://` で始まる。行き着いた先の URL でよい |
+| title | 1 | 文字、1〜200文字 | ENT-033 題名 | ページの題名か、vogue が付けた題名 |
+| kind | 1 | 文字 | ENT-033 種類 | `site`（詳細。1つのデザイン）、`gallery`（一覧）、`components`（コンポーネント一覧）、`other`（その他）。vogue が必ず見分ける |
+| tastes | 1。1〜10個 | 並び | ENT-033 テイスト | 当てはまるテイスト。重なりなし |
+| key | tastes の下 | 文字、英小文字か数字で始まり英小文字、数字、`-` の60文字まで | ENT-033 テイストの鍵 | テイストを指す名前（例: `noir-cinema`）。絞り込みに使う |
+| name | tastes の下 | 文字、1〜40文字 | ENT-033 テイストの名前 | 画面に出す名前（例: 「ノワール・シネマ」） |
+| summary | 1 | 文字、1〜400文字 | ENT-033 特徴 | 特徴の短い説明 |
+| parts | 1。0〜30個 | 並び | ENT-033 パーツ | パーツの一覧 |
+| name | parts の下 | 文字、1〜60文字 | ENT-033 パーツの名前 | 例: 「ヒーロー」「ナビゲーション」 |
+| note | parts の下。任意 | 文字、200文字まで | ENT-033 パーツの一言 | そのパーツの見どころ |
+| screenshot | 1。任意 | 組 | ENT-033 スクリーンショット | 縮めたスクリーンショット。省くと前の画像を消す |
+| type | screenshot の下 | 文字 | ENT-033 画像の種類 | `image/jpeg` か `image/webp` |
+| base64 | screenshot の下 | 文字（Base64） | ENT-033 画像 | 画像の中身。戻した大きさが 300 KiB まで |
+
+応答: `entryId`（NEXUS の解析結果の番号）と `created`（作ったら真、置き換えたら偽）。作ったら 201、置き換えたら 200。
+
 ## 4. 外部インタフェース共通ルール
 
 ### 4.1 リソースモデル（IF-001〜IF-003、IF-005、IF-006、IF-013）
@@ -713,6 +755,7 @@ flowchart TB
 | 思考トレのお題（CR-038） | ENT-030 | date、kind、theme、topicMd ほか（IF-019 3.2） | 作成と置き換え（`POST /api/thinking/topics`。v1 の確定の前だけ） | sharpen |
 | 思考トレの記録（CR-038） | ENT-030、ENT-031 | date、status、v1 ほか（IF-020 3.2） | 取得（`GET /api/thinking/records/{date}`）。記録を作るのは端末の画面だけ（FN-061、FN-063） | sharpen |
 | デザインのリンク（CR-043） | ENT-032 | designId、url、note、kind、createdAt（IF-021 3.2） | 一覧（まだ解析していないもの）と、解析済みの印。作成と削除は端末の画面だけ（FN-065、FN-066） | vogue |
+| デザインの解析結果（CR-044） | ENT-033 | entryKey、source、designId、url、title、kind、tastes、summary、parts、screenshot（IF-022 3.2） | 作成と置き換え（`PUT /api/designs/entries/{entryKey}`）。取得と一覧は配信元に公開しない（vogue は読み戻さない） | vogue |
 | 本質の答えと採点（CR-026） | ENT-017 | date、grades、completedAt、gradedAt | 答えの取得（`GET /api/learning/sets/{date}/result?lane=liberal`）。採点の置き換え（IF-006。道は DD-04）。答えの作成は端末の画面だけ（FN-033） | sharpen |
 | 週報の送信 | ENT-010、ENT-001、ENT-014、ENT-015 | topicId、week、approaches ほか（IF-005 3.2） | 作成（週報専用の道。名前は DD-04）。取得と一覧は公開しない（研究ループは読み戻さない） | brain-research |
 
