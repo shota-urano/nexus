@@ -699,7 +699,7 @@ sequenceDiagram
 
 ### FN-067 デザインのリンクの提供と解析済みの受信（IF-021。CR-043）
 
-1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-021。配信元 tastebank）。通らなければ 401 と MSG-032。
+1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-021。配信元 vogue）。通らなければ 401 と MSG-032。
 2. `listDesignLinksForSender`: M47 は `design_link` の `analyzed_at` が空の行を `design_id` の小さい順に100件まで読み、`designId`、`url`、`note`、`kind`、`createdAt` を返す。
 3. `markDesignLinksAnalyzed`: M11 は本文の大きさが 64 KiB を超えたら 413 と MSG-034。本文を M10 の `MarkDesignLinksAnalyzedBody` で確かめる（`items` は1〜100件で `designId` が重ならない。各項目は `designId`（1以上の整数）、`kind`（省けて site・gallery・components・other）、`resultNote`（省けて1,000文字まで）。知らない項目は断る）。外れたら 400 と MSG-033（項目「items」）。M47 は1つの書き込みのトランザクションで、番号ごとに `analyzed_at` が空の行だけに `analyzed_at`（今）、`detected_kind`、`result_note`（省いたら空）を入れ、変えた行の数を `analyzedCount` で返す。もう印のある番号と無い番号は数えない。
 4. `delivery` に行を作らない。`ai_run` を作らない。

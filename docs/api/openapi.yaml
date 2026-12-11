@@ -1938,7 +1938,7 @@ components:
     DesignLinkForSender:
       type: object
       required: [designId, url, note, kind, createdAt]
-      description: tastebank に渡すデザインのリンク（BD-06 IF-021 3.2。CR-043）
+      description: vogue に渡すデザインのリンク（BD-06 IF-021 3.2。CR-043）
       properties:
         designId: { $ref: '#/components/schemas/Id' }
         url: { type: string, maxLength: 2048 }

@@ -20,7 +20,7 @@ flowchart LR
   SPV[sharpen の study-set] -- IF-016 19 --> WEB
   SPB[sharpen の book-select] -- IF-017・IF-018 20 --> WEB
   SPT[sharpen の thinking-gym] -- IF-019・IF-020 21 --> WEB
-  TB[tastebank] -- IF-021 22 --> WEB
+  TB[vogue] -- IF-021 22 --> WEB
   WEB --> DB[(DB<br/>01・02)]
   RUN[AI Runner<br/>04・10] --> DB
   RUN --> CLI[claude -p<br/>04]
@@ -53,7 +53,7 @@ flowchart LR
 | 19 | [`19-vocab.md`](./19-vocab.md) | 単語帳（覚える・復習・語を足す・直す・消す。FN-051〜FN-054）、sharpen の単語の補充と語の一覧（IF-016。FN-055）、台帳の取り込みと書き出し（FN-056）、単語帳の画面（SCR-018）と English の一覧の行とホームの数。CR-034 | Backend、Frontend | 07、09、11 |
 | 20 | [`20-books.md`](./20-books.md) | Books（sharpen が月に1回送る教材の候補の一覧を受け取る IF-017。FN-057）、Books の画面と選択（SCR-019。FN-058）、sharpen が選択を読む口（IF-018。FN-059）、ホームの Books の行（SCR-001）、Inbox と新着・未読の数から Books を外す（FN-017、FN-020）。CR-036 | Backend、Frontend | 07、11 |
 | 21 | [`21-thinking.md`](./21-thinking.md) | 思考トレ（sharpen のお題の受け取り IF-019。FN-060）、Thinking の画面と答えの確定（SCR-020。FN-061）、反論と評価の AI の実行（FN-062）、弱点1行（FN-063）、sharpen が記録を読む口（IF-020。FN-064）、ホームの HUD の Thinking とカード（SCR-001）。CR-038 | Backend、Frontend | 04、07、11 |
-| 22 | [`22-designs.md`](./22-designs.md) | デザインのリンクを残す（FN-065）、一覧と削除（FN-066）、tastebank への提供と解析済みの受信（IF-021。FN-067）、Designs の画面（SCR-021）と Library の行、Android の共有の受け口とブックマークレット。CR-043 | Backend、Frontend | 03、07 |
+| 22 | [`22-designs.md`](./22-designs.md) | デザインのリンクを残す（FN-065）、一覧と削除（FN-066）、vogue への提供と解析済みの受信（IF-021。FN-067）、Designs の画面（SCR-021）と Library の行、Android の共有の受け口とブックマークレット。CR-043 | Backend、Frontend | 03、07 |
 
 - 「前提」は、先に終わっている必要がある仕様書の番号である（DD-11 1章）。
 

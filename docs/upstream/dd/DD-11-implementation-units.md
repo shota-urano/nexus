@@ -53,7 +53,7 @@ updated: 2026-12-11
 | `docs/specs/19-vocab.md`（CR-034） | 単語帳の業務 M41、端末の API と sharpen の API（IF-016）、管理のコマンド `vocab import|export`（M30）、単語帳の画面 M42 と English の一覧の行とホームの数、DB の移行 0008 | 07、09、11 |
 | `docs/specs/20-books.md`（CR-036） | Books の業務 M43、端末の API と sharpen の API（IF-017、IF-018）、Books の画面 M44 とホームの Books の行、Inbox と新着・未読の数から Books を外すこと、DB の移行 0009 | 07、11 |
 | `docs/specs/21-thinking.md`（CR-038） | 思考トレの業務 M45、端末の API と sharpen の API（IF-019、IF-020）、AI Runner の反論と評価（M25、M26）、Thinking の画面 M46 とホームの HUD とカード、DB の移行 0011 | 04、07、11 |
-| `docs/specs/22-designs.md`（CR-043） | デザインのリンクの業務 M47、端末の API と tastebank の API（IF-021）、Designs の画面 M48 と Library の行と manifest の共有の受け口、DB の移行 0012 | 03、07 |
+| `docs/specs/22-designs.md`（CR-043） | デザインのリンクの業務 M47、端末の API と vogue の API（IF-021）、Designs の画面 M48 と Library の行と manifest の共有の受け口、DB の移行 0012 | 03、07 |
 
 - 節の見出し: どの仕様書も `## 9. 実装単位` で、節の中に別の見出しを置かない。
 - 仕様書の状態: 全て `status: draft` で書き出した。`confirmed` にするのは本人である。未決の `Q` は無いので、括弧に `Q-xxx` を書いた行は無い（X-04 の未決事項は全て決まっている。2026-11-24）。CR-020 で書き出した 14-research.md は `status: draft` で、SCR-011 の行と HUD の行の括弧に Q-095 を書いた。試作は仕様書の行にせず、`/se` の上流の作業として作った（BD-13 と同じ扱い）。Q-095 は 2026-11-27 に本人が試作を見て答え、行の中身をその答えに合わせた。 2026-11-27、RD-01 SH01（本人）の指示で、02、03、05、06、07、10、11、13 に足した行と 14-research.md を確定し、14-research.md を `confirmed` にした。

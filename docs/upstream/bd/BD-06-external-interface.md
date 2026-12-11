@@ -26,7 +26,7 @@ updated: 2026-12-11
 - 1.10: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、IF-015 の送り元に sharpen、se を足した。
 - 1.12: X-04 CR-042（2026-12-03 本人の要望）で、IF-002 3.3 の本質のセットの問題に `phase` を、`lessonMd` に区切りの行の決まりを足した。
 - 1.11: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、IF-019（お題を NEXUS が受け取る）と IF-020（記録を sharpen が読む）を足し、IF-004 の用途に反論と評価を足した。
-- 1.13: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、IF-021（デザインのリンクを tastebank が NEXUS から読み、解析済みの印を返す）と、外部システム tastebank を足した（Q-156 の AI の案）。
+- 1.13: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、IF-021（デザインのリンクを vogue が NEXUS から読み、解析済みの印を返す）と、外部システム vogue を足した（Q-156 の AI の案）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 外部システム関連図
@@ -39,7 +39,7 @@ flowchart LR
   SP[sharpen] -- IF-002 英語のセット --> N
   SP -- IF-003 セットと答えを読む --> N
   BR[brain-harness の研究ループ] -- IF-005 調査の週報 --> N
-  TB[tastebank] -- IF-021 リンクを読む、解析済みの印 --> N
+  TB[vogue] -- IF-021 リンクを読む、解析済みの印 --> N
   R[NEXUS AI Runner] -- IF-004 渡す内容 --> C[claude -p]
   C -- IF-004 応答 --> R
 ```
@@ -51,7 +51,7 @@ flowchart LR
 | brain-harness | RD-01 SH01 | RD-01 SH01。改修は RD-01 SH02（X-02 ADR-002） | 本人の Mac mini（毎朝5時に動く） | 同じ Mac mini で、送り先を NEXUS の試験の環境（BD-01 4章）にして、手で動かす |
 | sharpen | RD-01 SH01 | 同上 | 本人の Mac mini（毎朝5時半に動く） | 同上 |
 | brain-harness の研究ループ（配信元 brain-research。CR-020） | RD-01 SH01 | RD-01 SH01。送る処理は brain-harness の側で作る（`handoff-nexus.md`） | 本人の Mac mini（研究課題ごとに週1回。最初の数週は手で送る） | 同上 |
-| tastebank（配信元 tastebank。CR-043。名前は変わる予定） | RD-01 SH01 | RD-01 SH01。読む処理と印を返す処理は tastebank の側で作る | 本人の Mac mini（解析するとき） | 同上 |
+| vogue（配信元 vogue。CR-043） | RD-01 SH01 | RD-01 SH01。読む処理と印を返す処理は vogue の側で作る | 本人の Mac mini（解析するとき） | 同上 |
 | Claude Code の CLI | Anthropic（使い方は本人の契約） | RD-01 SH01 | 本人の Mac mini に入っている CLI と本人のログイン | 自動のテストでは呼ばず、決まった応答を返す偽の AI に替える（BD-01 4章）。総合テストは本番の CLI で行う |
 
 ## 2. 外部インタフェース一覧
@@ -72,7 +72,7 @@ flowchart LR
 | IF-018 | 本人の選択を sharpen が NEXUS から読む（CR-036） | sharpen（書棚に反映する処理） | 要求を受けて応答する | 新しく作る（CR-036） | 同期の API（HTTP。127.0.0.1 へ） | sharpen が求めたとき |
 | IF-019 | 思考トレのお題を NEXUS が受け取る（CR-038） | sharpen（thinking-gym） | 受信 | 新しく作る（CR-038） | 同期の API（HTTP。127.0.0.1 へ） | 平日の毎朝と送り直し |
 | IF-020 | 思考トレの記録を sharpen が NEXUS から読む（CR-038） | sharpen（sessions と弱点ログに書く処理） | 要求を受けて応答する | 新しく作る（CR-038） | 同期の API（HTTP。127.0.0.1 へ） | 数分ごとか翌朝 |
-| IF-021 | デザインのリンクを tastebank が NEXUS から読み、解析済みの印を返す（CR-043） | tastebank（本人のデザイン集の仕組み） | 要求を受けて応答する、受信 | 新しく作る（CR-043） | 同期の API（HTTP。127.0.0.1 へ） | tastebank が解析するとき |
+| IF-021 | デザインのリンクを vogue が NEXUS から読み、解析済みの印を返す（CR-043） | vogue（本人のデザイン集の仕組み） | 要求を受けて応答する、受信 | 新しく作る（CR-043） | 同期の API（HTTP。127.0.0.1 へ） | vogue が解析するとき |
 
 ## 3. 連携ごとの定義
 
@@ -646,21 +646,21 @@ CR-038: 思考トレの反論と評価（FN-062）にも使う。ツールを渡
 | receivedAt | 日時 | 受け取った日時（時差付き） |
 | replaced | 真偽 | 同じ課題の同じ週を置き換えたか |
 
-### IF-021 デザインのリンクを tastebank が NEXUS から読み、解析済みの印を返す（CR-043）
+### IF-021 デザインのリンクを vogue が NEXUS から読み、解析済みの印を返す（CR-043）
 
 #### 3.1 IF 処理説明
 
 | 項目 | 内容 |
 |---|---|
-| 接続先プラットフォーム | tastebank の、リンクを解析してデザイン集に足す処理（新設。作るのは tastebank の側） |
+| 接続先プラットフォーム | vogue の、リンクを解析してデザイン集に足す処理（新設。作るのは vogue の側） |
 | データ量 | 1回あたり、まだ解析していないリンク（1日数件の見込み）。読むのは100件まで、印は1回に100件まで。印の本文は 64 KiB まで |
 | 保存期間と保存場所 | NEXUS の DB に、本人が消すまで残す（BD-07 ENT-032） |
-| 事前条件 | NEXUS が動いている。tastebank が配信元 tastebank の鍵を持っている |
-| 本処理 | 1. tastebank が鍵を付けて、まだ解析していないリンクを読む（`GET /api/designs`）。2. NEXUS が鍵を確かめ、解析した日時の無いリンクを古い順に返す（BD-02 FN-067）。3. tastebank が解析した後、リンクの番号と、見分けた種類と一言の結果（どちらも任意）を鍵を付けて送る（`POST /api/designs/analyzed`）。4. NEXUS がそのリンクに解析した日時と結果を入れ、入れた件数を返す |
+| 事前条件 | NEXUS が動いている。vogue が配信元 vogue の鍵を持っている |
+| 本処理 | 1. vogue が鍵を付けて、まだ解析していないリンクを読む（`GET /api/designs`）。2. NEXUS が鍵を確かめ、解析した日時の無いリンクを古い順に返す（BD-02 FN-067）。3. vogue が解析した後、リンクの番号と、見分けた種類と一言の結果（どちらも任意）を鍵を付けて送る（`POST /api/designs/analyzed`）。4. NEXUS がそのリンクに解析した日時と結果を入れ、入れた件数を返す |
 | 終了条件 | 読むときは返したら終わる。印は件数を返したら終わる |
-| 例外条件 | 鍵が正しくないとき: MSG-032（401）。印の形が正しくないとき: MSG-033（400）。本文が 64 KiB を超えるとき: MSG-034（413）。NEXUS が止まっているとき: tastebank は次の回にもう一度読む |
+| 例外条件 | 鍵が正しくないとき: MSG-032（401）。印の形が正しくないとき: MSG-033（400）。本文が 64 KiB を超えるとき: MSG-034（413）。NEXUS が止まっているとき: vogue は次の回にもう一度読む |
 | 再送と重複 | 読むのは何度でも同じ結果（印を返すまで同じリンクを返す）。印は何度送っても、最初に入れた解析した日時と結果を変えない。本人が消したリンクの番号は数えずに飛ばす |
-| 接続に必要な準備 | 本人が FN-024 で配信元 tastebank の鍵を作り（`sender-key issue tastebank`）、tastebank の設定に入れる |
+| 接続に必要な準備 | 本人が FN-024 で配信元 vogue の鍵を作り（`sender-key issue vogue`）、vogue の設定に入れる |
 
 #### 3.2 IF 項目説明
 
@@ -712,7 +712,7 @@ flowchart TB
 | 教材の選択（CR-036） | ENT-029 | month、selections（IF-018 3.2） | 取得（`GET /api/books/{month}/selections`）。選択を付けるのは端末の画面だけ（FN-058） | sharpen |
 | 思考トレのお題（CR-038） | ENT-030 | date、kind、theme、topicMd ほか（IF-019 3.2） | 作成と置き換え（`POST /api/thinking/topics`。v1 の確定の前だけ） | sharpen |
 | 思考トレの記録（CR-038） | ENT-030、ENT-031 | date、status、v1 ほか（IF-020 3.2） | 取得（`GET /api/thinking/records/{date}`）。記録を作るのは端末の画面だけ（FN-061、FN-063） | sharpen |
-| デザインのリンク（CR-043） | ENT-032 | designId、url、note、kind、createdAt（IF-021 3.2） | 一覧（まだ解析していないもの）と、解析済みの印。作成と削除は端末の画面だけ（FN-065、FN-066） | tastebank |
+| デザインのリンク（CR-043） | ENT-032 | designId、url、note、kind、createdAt（IF-021 3.2） | 一覧（まだ解析していないもの）と、解析済みの印。作成と削除は端末の画面だけ（FN-065、FN-066） | vogue |
 | 本質の答えと採点（CR-026） | ENT-017 | date、grades、completedAt、gradedAt | 答えの取得（`GET /api/learning/sets/{date}/result?lane=liberal`）。採点の置き換え（IF-006。道は DD-04）。答えの作成は端末の画面だけ（FN-033） | sharpen |
 | 週報の送信 | ENT-010、ENT-001、ENT-014、ENT-015 | topicId、week、approaches ほか（IF-005 3.2） | 作成（週報専用の道。名前は DD-04）。取得と一覧は公開しない（研究ループは読み戻さない） | brain-research |
 

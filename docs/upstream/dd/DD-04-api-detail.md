@@ -146,7 +146,7 @@ updated: 2026-12-11
 | `listVocabWordsForSender`、`addVocabWordsFromSender` | 配信元の鍵が sharpen のもの（IF-016。CR-034。Q-130 の答え）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `postBooksList`、`getBooksSelections` | 配信元の鍵が sharpen のもの（IF-017、IF-018。CR-036）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `postThinkingTopic`、`getThinkingRecordForSender` | 配信元の鍵が sharpen のもの（IF-019、IF-020。CR-038）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
-| `listDesignLinksForSender`、`markDesignLinksAnalyzed` | 配信元の鍵が tastebank のもの（IF-021。CR-043）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
+| `listDesignLinksForSender`、`markDesignLinksAnalyzed` | 配信元の鍵が vogue のもの（IF-021。CR-043）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `getHealth` | 鍵を求めない（Q-084 の答え、BD-10 2章。CR-011）。返すのは待ちの数と処理中の数と一番古い待ちの日時だけにし、内容と鍵は返さない | - |
 
 - 鍵が無い、正しくない、取り消した、その連携を使えない、を応答で分けない。どれも 401 と MSG-032（配信元）か MSG-020（端末）にする。どの鍵が生きているかを外から分からなくするためである（BD-06 4.2、BD-10 T02）。
@@ -382,8 +382,8 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `listDesignLinks` | FN-066、SCR-021-A01 | 本人 | ENT-032 |
 | `postDesignLink` | FN-065、SCR-021-A02 | 本人 | ENT-032 |
 | `deleteDesignLink` | FN-066、SCR-021-A03 | 本人 | ENT-032 |
-| `listDesignLinksForSender` | IF-021、FN-067 | 配信元 tastebank | ENT-013、ENT-032 |
-| `markDesignLinksAnalyzed` | IF-021、FN-067 | 配信元 tastebank | ENT-013、ENT-032 |
+| `listDesignLinksForSender` | IF-021、FN-067 | 配信元 vogue | ENT-013、ENT-032 |
+| `markDesignLinksAnalyzed` | IF-021、FN-067 | 配信元 vogue | ENT-013、ENT-032 |
 | `listEssenceSets` | FN-031、SCR-012-A01、SCR-012-A03 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `getEssenceSet` | FN-032、SCR-012-A02、SCR-013-A01、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `putEssenceAnswer` | FN-033、SCR-013-A07 | 本人 | ENT-006、ENT-016、ENT-017 |
