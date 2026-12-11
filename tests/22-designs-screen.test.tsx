@@ -253,6 +253,37 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
     }
   });
 
+  it("一覧を読み終える前に消した行は、遅れて届いた一覧でも出さない（Codex の点検）", async () => {
+    const gate: { list?: () => void } = {};
+    fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return json({ item: PENDING, duplicate: true }, 200);
+      }
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      await new Promise<void>((resolve) => {
+        gate.list = resolve;
+      });
+      return json({ items: [ANALYZED, PENDING] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DesignsScreen />);
+    fireEvent.change(screen.getByLabelText("URL"), {
+      target: { value: PENDING.url },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "残す" }));
+    const row = await screen.findByTestId("design-row");
+    fireEvent.click(within(row).getByRole("button", { name: "消す" }));
+    await waitFor(() =>
+      expect(screen.queryAllByTestId("design-row")).toHaveLength(0),
+    );
+    gate.list?.();
+    await waitFor(() =>
+      expect(screen.getAllByTestId("design-row")).toHaveLength(1),
+    );
+    expect(screen.queryByText("site.example")).toBeNull();
+    expect(screen.getByText("gallery.example")).toBeTruthy();
+  });
+
   it("形の違う URL は送らずに MSG-079。500 は MSG-003（残す）で欄の文が残る", async () => {
     stub((_url, init) =>
       init?.method === "POST"

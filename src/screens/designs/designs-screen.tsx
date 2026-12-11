@@ -100,6 +100,8 @@ export function DesignsScreen({
   // 一覧を読み終える前に残したリンク。読み終えたら一覧の先頭に足す（FN-065 手順 4）。
   const savedBeforeLoad = useRef<DesignLink[]>([]);
   const listLoaded = useRef(false);
+  // 一覧を読み終える前に消した番号。遅れて届いた一覧からも除く。
+  const deletedBeforeLoad = useRef<Set<number>>(new Set());
   // 画面に出す分。一覧が読み込み中か読めなかったときは、一覧の場所の上にこれを出す。
   const [early, setEarly] = useState<DesignLink[]>([]);
 
@@ -145,7 +147,9 @@ export function DesignsScreen({
             items: [
               ...early,
               ...result.value.filter(
-                (item) => !early.some((e) => e.designId === item.designId),
+                (item) =>
+                  !early.some((e) => e.designId === item.designId) &&
+                  !deletedBeforeLoad.current.has(item.designId),
               ),
             ],
           });
@@ -234,6 +238,7 @@ export function DesignsScreen({
       return next;
     });
     if (result.status === "ok") {
+      if (!listLoaded.current) deletedBeforeLoad.current.add(designId);
       savedBeforeLoad.current = savedBeforeLoad.current.filter(
         (item) => item.designId !== designId,
       );
