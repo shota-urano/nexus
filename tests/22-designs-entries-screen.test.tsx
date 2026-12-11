@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -213,6 +214,32 @@ describe("TC219 Designs のテイスト別と入れたリンク（SCR-021。CR-0
     expect((screen.getByLabelText("URL") as HTMLInputElement).value).toBe(
       "https://typing.example",
     );
+  });
+
+  it("入れたリンクで消すと、テイスト別からもその解析結果と数が消える（Codex の点検の指摘）", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "DELETE"
+          ? new Response(null, { status: 204 })
+          : routes(String(input)),
+      ),
+    );
+    render(<DesignsScreen />);
+    await screen.findAllByTestId("design-entry-card");
+    fireEvent.click(screen.getByRole("tab", { name: "入れたリンク" }));
+    const rows = await screen.findAllByTestId("design-row");
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "消す" }));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("design-row")).toHaveLength(1),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "テイスト別" }));
+    expect(cards()).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "すべて 2" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "ノワール・シネマ 1" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "スイスの格子 1" })).toBeTruthy();
   });
 
   it("0件は MSG-081、読めないときは MSG-019", async () => {

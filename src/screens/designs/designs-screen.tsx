@@ -16,6 +16,7 @@ import {
   postDesignLink,
 } from "../../client/designs";
 import {
+  countDesignTastes,
   DESIGN_ENTRY_SOURCE_LABELS,
   DESIGN_LINK_KIND_LABELS,
   DESIGN_LINK_KINDS,
@@ -114,6 +115,11 @@ export function DesignsScreen({
   const [opened, setOpened] = useState<ReadonlySet<DesignsTab>>(
     () => new Set([tab]),
   );
+  // 「入れたリンク」で消したリンクの番号。「テイスト別」からもその解析結果を除く（リンクを消すと
+  // 解析結果も消える。RD-03 R64）。遅れて届いた一覧にも当てるため、描くときに除く。
+  const [deletedLinks, setDeletedLinks] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
   const open = (next: DesignsTab) => {
     setTab(next);
     setOpened((current) => new Set(current).add(next));
@@ -161,7 +167,7 @@ export function DesignsScreen({
           aria-labelledby="designs-tab-tastes"
           hidden={tab !== "tastes"}
         >
-          <TastesTab initialTaste={initialTaste} />
+          <TastesTab initialTaste={initialTaste} deletedLinks={deletedLinks} />
         </div>
       )}
       {opened.has("links") && (
@@ -171,7 +177,12 @@ export function DesignsScreen({
           aria-labelledby="designs-tab-links"
           hidden={tab !== "links"}
         >
-          <LinksTab sharedUrl={sharedUrl} />
+          <LinksTab
+            sharedUrl={sharedUrl}
+            onDeleted={(designId) =>
+              setDeletedLinks((current) => new Set(current).add(designId))
+            }
+          />
         </div>
       )}
     </div>
@@ -179,7 +190,13 @@ export function DesignsScreen({
 }
 
 // テイスト別（SCR-021-O08、O09、A06、A07。FN-069。CR-044）。
-function TastesTab({ initialTaste }: { initialTaste: string | null }) {
+function TastesTab({
+  initialTaste,
+  deletedLinks,
+}: {
+  initialTaste: string | null;
+  deletedLinks: ReadonlySet<number>;
+}) {
   const [state, setState] = useState<EntriesState>({ phase: "loading" });
   const [taste, setTaste] = useState<string | null>(initialTaste);
 
@@ -223,7 +240,13 @@ function TastesTab({ initialTaste }: { initialTaste: string | null }) {
   if (state.phase === "failed") {
     return <EmptyState message={DESIGN_MESSAGES["MSG-019"]} />;
   }
-  const { items, tastes } = state.list;
+  const items = state.list.items.filter(
+    (item) => item.designId === null || !deletedLinks.has(item.designId),
+  );
+  const tastes =
+    items.length === state.list.items.length
+      ? state.list.tastes
+      : countDesignTastes(items);
   if (items.length === 0) {
     return <EmptyState message={DESIGN_MESSAGES["MSG-081"]} />;
   }
@@ -326,7 +349,14 @@ function EntryCard({ item }: { item: DesignEntrySummary }) {
 }
 
 // 入れたリンク（SCR-021-I01〜I03、O01〜O07、A01〜A05。FN-065、FN-066。CR-043）。
-function LinksTab({ sharedUrl }: { sharedUrl: string | null }) {
+function LinksTab({
+  sharedUrl,
+  onDeleted,
+}: {
+  sharedUrl: string | null;
+  // 消せたときに呼ぶ（「テイスト別」から解析結果を除くため）。
+  onDeleted: (designId: number) => void;
+}) {
   const [list, setList] = useState<ListState>({ phase: "loading" });
   const [url, setUrl] = useState(sharedUrl ?? "");
   const [note, setNote] = useState("");
@@ -483,6 +513,7 @@ function LinksTab({ sharedUrl }: { sharedUrl: string | null }) {
       return next;
     });
     if (result.status === "ok") {
+      onDeleted(designId);
       if (!listLoaded.current) deletedBeforeLoad.current.add(designId);
       savedBeforeLoad.current = savedBeforeLoad.current.filter(
         (item) => item.designId !== designId,
