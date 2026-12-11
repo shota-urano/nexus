@@ -100,6 +100,8 @@ export function DesignsScreen({
   // 一覧を読み終える前に残したリンク。読み終えたら一覧の先頭に足す（FN-065 手順 4）。
   const savedBeforeLoad = useRef<DesignLink[]>([]);
   const listLoaded = useRef(false);
+  // 画面に出す分。一覧が読み込み中か読めなかったときは、一覧の場所の上にこれを出す。
+  const [early, setEarly] = useState<DesignLink[]>([]);
 
   const notify = (kindOf: BottomNotice["kind"], text: string) => {
     noticeSeq += 1;
@@ -137,6 +139,7 @@ export function DesignsScreen({
           const early = savedBeforeLoad.current;
           savedBeforeLoad.current = [];
           listLoaded.current = true;
+          setEarly([]);
           setList({
             phase: "ready",
             items: [
@@ -168,6 +171,7 @@ export function DesignsScreen({
           (other) => other.designId !== item.designId,
         ),
       ];
+      setEarly(savedBeforeLoad.current);
     }
     setList((current) =>
       current.phase === "ready"
@@ -230,6 +234,12 @@ export function DesignsScreen({
       return next;
     });
     if (result.status === "ok") {
+      savedBeforeLoad.current = savedBeforeLoad.current.filter(
+        (item) => item.designId !== designId,
+      );
+      setEarly((current) =>
+        current.filter((item) => item.designId !== designId),
+      );
       setList((current) =>
         current.phase === "ready"
           ? {
@@ -353,6 +363,7 @@ export function DesignsScreen({
         <h2 className="text-sm text-hud-muted">残したリンク</h2>
         <DesignList
           list={list}
+          early={early}
           deleting={deleting}
           onDelete={(designId) => void remove(designId)}
         />
@@ -372,25 +383,55 @@ export function DesignsScreen({
 
 function DesignList({
   list,
+  early,
   deleting,
   onDelete,
 }: {
   list: ListState;
+  // 一覧を読み終える前に残したリンク（読み込み中か読めなかったときに出す）。
+  early: DesignLink[];
   deleting: ReadonlySet<number>;
   onDelete: (designId: number) => void;
 }) {
   if (list.phase === "unauthorized") return null;
-  if (list.phase === "loading") return <WaitMark />;
+  const rows = (items: DesignLink[]) => (
+    <DesignRows items={items} deleting={deleting} onDelete={onDelete} />
+  );
+  if (list.phase === "loading") {
+    return (
+      <>
+        {early.length > 0 && rows(early)}
+        <WaitMark />
+      </>
+    );
+  }
   if (list.phase === "failed") {
-    return <EmptyState message={DESIGN_MESSAGES["MSG-019"]} />;
+    return (
+      <>
+        {early.length > 0 && rows(early)}
+        <EmptyState message={DESIGN_MESSAGES["MSG-019"]} />
+      </>
+    );
   }
   if (list.items.length === 0) {
     return <EmptyState message={DESIGN_MESSAGES["MSG-078"]} />;
   }
+  return rows(list.items);
+}
+
+function DesignRows({
+  items,
+  deleting,
+  onDelete,
+}: {
+  items: DesignLink[];
+  deleting: ReadonlySet<number>;
+  onDelete: (designId: number) => void;
+}) {
   const thisYear = thisYearInJapan(new Date());
   return (
     <ul className="flex flex-col gap-2">
-      {list.items.map((item) => (
+      {items.map((item) => (
         <DesignRow
           key={item.designId}
           item={item}

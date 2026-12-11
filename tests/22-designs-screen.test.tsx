@@ -208,11 +208,49 @@ describe("TC215 Designs の画面（SCR-021。CR-043）", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "残す" })).toBeTruthy(),
     );
+    expect(await screen.findByText("new.example")).toBeTruthy();
     expect(urlField.value).toBe("https://next.example/");
     gate.list?.();
-    const rows = await screen.findAllByTestId("design-row");
-    expect(rows).toHaveLength(2);
+    await waitFor(() =>
+      expect(screen.getAllByTestId("design-row")).toHaveLength(2),
+    );
+    const rows = screen.getAllByTestId("design-row");
     expect(within(rows[0]).getByText("new.example")).toBeTruthy();
+  });
+
+  it("一覧が読めなくても、残した行は出す（読み終える前と後の両方。Codex の点検）", async () => {
+    for (const order of ["save-first", "fail-first"] as const) {
+      const gate: { list?: () => void } = {};
+      fetchMock = vi.fn(
+        async (_input: RequestInfo | URL, init?: RequestInit) => {
+          if (init?.method === "POST") {
+            return json({ item: saved({}), duplicate: false }, 201);
+          }
+          if (order === "save-first") {
+            await new Promise<void>((resolve) => {
+              gate.list = resolve;
+            });
+          }
+          return json({ error: { code: "internal" } }, 500);
+        },
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      render(<DesignsScreen />);
+      if (order === "fail-first") {
+        expect(
+          await screen.findByText(DESIGN_MESSAGES["MSG-019"]),
+        ).toBeTruthy();
+      }
+      fireEvent.change(screen.getByLabelText("URL"), {
+        target: { value: "https://new.example/a" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "残す" }));
+      expect(await screen.findByText("new.example")).toBeTruthy();
+      gate.list?.();
+      expect(await screen.findByText(DESIGN_MESSAGES["MSG-019"])).toBeTruthy();
+      expect(screen.getAllByTestId("design-row")).toHaveLength(1);
+      cleanup();
+    }
   });
 
   it("形の違う URL は送らずに MSG-079。500 は MSG-003（残す）で欄の文が残る", async () => {
