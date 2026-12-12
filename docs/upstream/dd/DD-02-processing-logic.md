@@ -2,8 +2,8 @@
 id: DD-02
 name: 処理設計書（処理ロジック）
 phase: 詳細設計
-version: 1.13
-updated: 2026-12-01
+version: 1.16
+updated: 2026-12-12
 ---
 
 # DD-02 処理設計書（処理ロジック）（NEXUS）
@@ -27,6 +27,8 @@ updated: 2026-12-01
 - 1.12: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、FN-060〜FN-064（思考トレ）の処理を足し、FN-020 に Thinking のカードを、3章 P06 に反論と評価の送り直しを、P07 に反論と評価の決まりの文と渡す内容を足した（Q-141〜Q-155 の答え）。
 - 1.14: X-04 CR-042（2026-12-03 本人の要望）で、FN-007 の本質のセットの確かめに問題の `phase` と教材の区切りの行を、FN-032 に `phase` を返すことと画面の分け方を足した。
 - 1.13: FN-059 の手順3の候補の並びを、BD-06 IF-018 と `openapi.yaml` に合わせて送られた順（`position` の順）に直した（2026-12-01。本人「直す必要があるなら直しておきましょう」。要件と外への約束は変わらないので CR は立てない）。
+- 1.15: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、FN-065〜FN-067（デザインのリンク）の処理と、入力の確かめ C16、C17 を足した（Q-156〜Q-160 の AI の案）。
+- 1.16: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、FN-068（デザインの解析結果の受信）と FN-069（デザインをテイスト別に見る）の処理と、入力の確かめ C18 を足し、FN-066 でリンクを消すとその解析結果も消すことと、一覧の `entryId` を足した（Q-161〜Q-165 の AI の案）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 - この書類でトランザクションと書いたところの境界と方式は DD-05、例外の分類と再試行の中身は DD-06 で決める。この書類は、どこで何を当てるかだけを書く。
 
@@ -84,12 +86,17 @@ updated: 2026-12-01
 | FN-057 教材の候補の受信（IF-017。CR-036） | 書く | DD-01 M11（`postBooksList`）と M43 |
 | FN-058 Books の表示と選択（CR-036） | 書く | DD-01 M11（`listBooksMonths`、`getBooksList`、`setBookSelection`）と M44 |
 | FN-059 選択の提供（IF-018。CR-036） | 書く | DD-01 M11（`getBooksSelections`）と M43 |
+| FN-065 デザインのリンクを残す（CR-043） | 書く | DD-01 M11（`postDesignLink`）と M47、M48 |
+| FN-066 デザインのリンクの一覧と削除（CR-043） | 書く | DD-01 M11（`listDesignLinks`、`deleteDesignLink`）と M47、M48 |
+| FN-067 デザインのリンクの提供と解析済みの受信（IF-021。CR-043） | 書く | DD-01 M11（`listDesignLinksForSender`、`markDesignLinksAnalyzed`）と M47 |
+| FN-068 デザインの解析結果の受信（IF-022。CR-044） | 書く | DD-01 M11（`putDesignEntry`）と M47 |
+| FN-069 デザインをテイスト別に見る（CR-044） | 書く | DD-01 M11（`listDesignEntries`、`getDesignEntry`、`getDesignEntryScreenshot`）と M47、M48 |
 | FN-060 お題の受信（IF-019。CR-038） | 書く | DD-01 M11（`postThinkingTopic`）と M45 |
 | FN-061 思考トレの表示と答えの確定（CR-038） | 書く | DD-01 M11（`listThinking`、`getThinking`、`openThinking`、`putThinkingAnswer`）と M46 |
 | FN-062 反論と評価の AI の実行（CR-038） | 書く | DD-01 M25、M26、M45（`retryThinkingRun`） |
 | FN-063 弱点1行の確定（CR-038） | 書く | DD-01 M11（`putThinkingWeakness`）と M46 |
 | FN-064 記録の提供（IF-020。CR-038） | 書く | DD-01 M11（`getThinkingRecordForSender`）と M45 |
-| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013〜IF-020 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049、FN-055、FN-057、FN-059、FN-060、FN-064 の節に書く | DD-01 M11 |
+| IF-001、IF-002、IF-003、IF-005、IF-006、IF-013〜IF-021 | FN-001、FN-007、FN-013、FN-025、FN-029、FN-030、FN-044、FN-047、FN-048、FN-049、FN-055、FN-057、FN-059、FN-060、FN-064、FN-067 の節に書く | DD-01 M11 |
 | IF-004 | 3章 P06、P07 と FN-002、FN-015 の節に書く | DD-01 M26 |
 
 ## 2. 処理ごとの定義
@@ -678,6 +685,45 @@ sequenceDiagram
 2. M11 は道の月が `YYYY-MM`（月は01〜12）かを確かめ、外れたら 400 と MSG-033（項目「month」）。
 3. M43 は `books_list` を月で読み、無ければ 404 と MSG-070（月）。候補を送られた順（`position` の順。画面の FN-058 と違い `lane` で並べ替えない。BD-06 IF-018）に読み、`id`、`lane`、`selection`、`selectedAt` を返す。
 
+### FN-065 デザインのリンクを残す（CR-043）
+
+1. M11 は 3章 P01 で端末の鍵とオリジンを確かめる。
+2. M11 は本文を M10 の `PostDesignLinkBody` で確かめる（`url` は文字、`note` は省けて500文字まで、`kind` は省けて site・gallery・components・other のどれか。知らない項目は断る）。外れたら 400 と MSG-019。`url` は前後の空白を除き、空か、`http://` か `https://` で始まらないか（大文字と小文字は区別しない）、2,048 文字を超えるか、改行か空白を含めば 400 と MSG-079。
+3. M47 は1つの書き込みのトランザクションで `design_link` を `url` で読む。あれば、その行を `duplicate` 真で 200 で返す（メモと種類は変えない。RD-03 R61）。無ければ行を作り（`note` は前後の空白を除く。省いたら空、`kind` は省いたら空、`created_at` は今）、`duplicate` 偽で 201 で返す。一意の違反（同時に同じ URL）は読み直して前の行を返す（DD-05）。
+4. 画面（M48）は「残す」を結果が出るまで押せなくする。201 は一覧の先頭に足して欄を空にする。200 の `duplicate` は MSG-080 を下の知らせに出し、その行を一覧の先頭に移して欄を空にする。400 の MSG-079 は欄の下に出す。ほかの失敗は MSG-003（操作「残す」）を下の知らせに出し、欄の文を残す。
+
+### FN-066 デザインのリンクの一覧と削除（CR-043）
+
+1. M11 は 3章 P01 で端末の鍵を確かめる（DELETE はオリジンも）。
+2. `listDesignLinks`: M47 は `design_link` を `created_at` の新しい順（同じなら `design_id` の大きい順）に500件まで読み、`openapi.yaml` の `DesignLink` の並びで返す。`entryId` は、そのリンクの `design_entry` の番号（無ければ null。CR-044）。
+3. `deleteDesignLink`: 道の番号が1以上の整数でなければ 404 と MSG-019。M47 は1つの書き込みのトランザクションで、その番号の `design_entry` の行を消してから、その行を消す（無ければ何もしない。解析結果を一緒に消すのは CR-044。RD-03 R64）。204 を返す（もう消してあっても 204。BD-02 FN-066）。
+4. 画面（M48）は開いたら一覧を読み、0件なら MSG-078、読めなければ MSG-019 を一覧の場所に出す（欄は読み込みを待たずに使える）。「消す」は押した行だけ結果が出るまで押せなくし、204 で一覧から消す。失敗は MSG-003（操作「消す」）を下の知らせに出して行を残す。確認は出さない（Q-159 の AI の案）。
+5. 画面は、道の `url` があればその値を、無ければ `text` の中の最初の `http://` か `https://` で始まる語を、どちらも無ければ `title` が URL の形ならその値を、URL の欄に入れる。入れたら道から `url`、`text`、`title` を消す（読み直しで同じ値を入れ直さないため）。`text` の URL 以外の文はメモに入れない。
+
+### FN-067 デザインのリンクの提供と解析済みの受信（IF-021。CR-043）
+
+1. M11 は 3章 P02 で鍵を確かめる（使う連携 IF-021。配信元 vogue）。通らなければ 401 と MSG-032。
+2. `listDesignLinksForSender`: M47 は `design_link` の `analyzed_at` が空の行を `design_id` の小さい順に100件まで読み、`designId`、`url`、`note`、`kind`、`createdAt` を返す。
+3. `markDesignLinksAnalyzed`: M11 は本文の大きさが 64 KiB を超えたら 413 と MSG-034。本文を M10 の `MarkDesignLinksAnalyzedBody` で確かめる（`items` は1〜100件で `designId` が重ならない。各項目は `designId`（1以上の整数）、`kind`（省けて site・gallery・components・other）、`resultNote`（省けて1,000文字まで）。知らない項目は断る）。外れたら 400 と MSG-033（項目「items」）。M47 は1つの書き込みのトランザクションで、番号ごとに `analyzed_at` が空の行だけに `analyzed_at`（今）、`detected_kind`、`result_note`（省いたら空）を入れ、変えた行の数を `analyzedCount` で返す。もう印のある番号と無い番号は数えない。
+4. `delivery` に行を作らない。`ai_run` を作らない。
+
+### FN-068 デザインの解析結果の受信（IF-022。CR-044）
+
+1. M11 は本文が 512 KiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-022。配信元 vogue）。通らなければ 401 と MSG-032。
+2. M11 は道の `entryKey` が `^[a-z0-9][a-z0-9._-]{0,99}$` に合うかを確かめ、外れたら 400 と MSG-033（項目「entryKey」）。本文を M10 の `PutDesignEntryBody` で確かめる（2章 C18）。外れたら 400 と MSG-033（外れた項目の名前）。`source` が `nexus` なら、`designId` があり、`entryKey` が `nexus-{designId}` と同じであること。`vogue` なら、`designId` が無く、`entryKey` が `nexus-` で始まらないこと。外れたら 400 と MSG-033（項目「entryKey」か「designId」）。
+3. スクリーンショットがあれば、M11 は `base64` を戻し（Base64 の形でなければ 400 と MSG-033（項目「screenshot」））、大きさが 307,200 バイト（300 KiB）を超えるか、先頭の印が `type` と合わなければ（JPEG は `FF D8 FF`、WebP は `RIFF` と8バイト目からの `WEBP`）400 と MSG-033（項目「screenshot」）。
+4. M47 は1つの書き込みのトランザクションで次を行う。`source` が `nexus` なら `design_link` を `designId` で読み、無ければ 404 と MSG-082（番号）。`design_entry` を `entry_key` で読み、無ければ作り（`received_at` と `updated_at` は今）、あれば URL、題名、種類、テイスト、特徴、パーツ、スクリーンショット（省いたら空）を置き換える（`updated_at` は今。`received_at` は変えない）。`source` が `nexus` なら、`design_link` の `analyzed_at` が空のときだけ今を入れ、`detected_kind` に `kind` を、`result_note` に `summary` を入れる（本人の `url`、`note`、`kind` は変えない）。
+5. 作ったら 201、置き換えたら 200 で、`entryId` と `created` を返す。`delivery` と `ai_run` は作らない。NEXUS は URL の先を取りに行かない。
+
+### FN-069 デザインをテイスト別に見る（CR-044）
+
+1. M11 は 3章 P01 で端末の鍵を確かめる。
+2. `listDesignEntries`: M47 は `design_entry` を `received_at` の新しい順（同じなら `entry_id` の大きい順）に3,000件まで読み（スクリーンショットの中身は読まない）、`DesignEntrySummary` の並びで返す。`hasScreenshot` は画像があるか。`tastes` は、読んだ行のテイストを鍵ごとに数え、数の多い順（同じなら鍵の順）に並べる。表示の名前は、その鍵が出てくる一番新しい行のもの。
+3. `getDesignEntry`: 道の番号が1以上の整数でなければ 404 と MSG-019。M47 は1行を読み、無ければ 404 と MSG-019。`DesignEntryDetail` を返す。`note` は、`source` が `nexus` ならそのリンクの `note`、`vogue` なら null。
+4. `getDesignEntryScreenshot`: 番号が正しくないか、行か画像が無ければ 404 と MSG-019。画像を、保存した `screenshot_type` の `content-type` と `x-content-type-options: nosniff`、`cache-control: private, max-age=86400` で返す（画面は `?v={updatedAt}` を付けて読むので、置き換えた画像は読み直す）。
+5. 画面（M48）は「テイスト別」を開いたら一覧を読み、0件なら MSG-081、読めなければ MSG-019 を出す。テイストの名前を押すと、その鍵を持つ行だけを並べる（絞り込みは画面の中で行い、道の `taste` を替える）。並びの画像は `loading="lazy"` で読み、画像の無い行は場所の名前の文字を出す。1件を押すと SCR-022 へ移る。
+6. 画面（M48 の SCR-022）は開いたら `getDesignEntry` を読み、読めなければ MSG-019 を出す。テイストの名前は `/designs?taste={鍵}` へのリンクにする。
+
 ### FN-060 お題の受信（IF-019。CR-038）
 
 1. M11 は本文が 256 KiB を超えたら 413 と MSG-034。3章 P02 で鍵を確かめる（使う連携 IF-019。配信元 sharpen）。通らなければ 401 と MSG-032。
@@ -746,6 +792,9 @@ sequenceDiagram
 | C13 | SCR-019-I02 選択（CR-036） | read、skip、undecided のどれか | 画面層 M44（3つのボタンだけ）、 入口層 M11（`BookSelectionBody`） | 400。画面は MSG-003 |
 | C14 | IF-019 の本文（CR-038） | 大きさ（256 KiB）→ 鍵 → JSON → 形と各欄の上限（FN-060 の手順 2） | 入口層 M11、 共有の型層 M10 | 413 MSG-034、401 MSG-032、400 MSG-033 |
 | C15 | SCR-020-I01〜I05 答え、確信度、弱点1行（CR-038） | 答えは 4,000 文字まで、確信度は 0〜100 の10刻み、弱点1行は 200 文字まで改行なし。どれも空白だけでない | 画面層 M46（確定を押せなくする）、 入口層 M11（`ThinkingAnswerBody`、`ThinkingWeaknessBody`） | 400。画面は MSG-019 |
+| C16 | SCR-021-I01〜I03 と `PostDesignLinkBody`（CR-043） | 形 → URL（前後の空白を除いて `http://` か `https://` で始まり、2,048 文字まで、空白と改行なし）→ メモ500文字まで → 種類 | 画面層 M48（URL の形とメモの長さ）、入口層 M11、共有の型層 M10 | 400 MSG-079（URL）、400 MSG-019（ほか） |
+| C17 | IF-021 の印の本文（CR-043） | 大きさ（64 KiB）→ 鍵 → JSON → `items` の形と各欄の上限（FN-067 の手順 3） | 入口層 M11、共有の型層 M10 | 413 MSG-034、401 MSG-032、400 MSG-033 |
+| C18 | IF-022 の解析結果の本文（CR-044） | 大きさ（512 KiB）→ 鍵 → 道の `entryKey` → JSON → `PutDesignEntryBody` の形と各欄の上限（URL は C16 と同じ形、題名1〜200文字、種類、テイスト1〜10個で鍵が重ならない、特徴1〜400文字、パーツ0〜30個、知らない項目は断る）→ 出どころと `designId` と `entryKey` の組 → スクリーンショットの Base64、大きさ（300 KiB）、先頭の印（FN-068 の手順 2、3） | 入口層 M11、共有の型層 M10 | 413 MSG-034、401 MSG-032、400 MSG-033、404 MSG-082（本人のリンクが無い） |
 
 - チェックの順序: 表の C08、C09、C10、C11 の矢印の順に確かめ、最初の違反で止めて返す。ただし FN-001 の記事ごとの形は、全ての記事を確かめて、外れた記事を全て `rejected` に集める（BD-02 FN-001）。
 - 二重のチェック: 画面で確かめる項目も、サーバ（M11 か業務層）で必ず確かめる。画面を通らない求めでも素通りさせないためである。

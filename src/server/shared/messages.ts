@@ -206,6 +206,22 @@ export const MESSAGES = {
     text: "この段は、今は確定できません（ほかの端末で確定したか、前の段が終わっていません）。画面を開き直してください。",
   },
   "MSG-077": { kind: "error", text: "{日付} のお題はありません。" },
+  // MSG-078〜MSG-080 は Designs（CR-043）。
+  "MSG-078": {
+    kind: "info",
+    text: "デザインのリンクはまだありません。上の欄に URL を入れて残してください。",
+  },
+  "MSG-079": {
+    kind: "error",
+    text: "URL は http:// か https:// で始まる形で入れてください。",
+  },
+  "MSG-080": { kind: "info", text: "前に残したリンクです。" },
+  // MSG-081、MSG-082 はデザインの解析結果（CR-044）。
+  "MSG-081": {
+    kind: "info",
+    text: "解析したデザインはまだありません。vogue が解析すると、ここにテイスト別に並びます。",
+  },
+  "MSG-082": { kind: "error", text: "デザインのリンク {番号} はありません。" },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

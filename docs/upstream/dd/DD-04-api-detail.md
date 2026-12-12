@@ -2,8 +2,8 @@
 id: DD-04
 name: API 詳細設計書
 phase: 詳細設計
-version: 1.15
-updated: 2026-11-30
+version: 1.18
+updated: 2026-12-12
 ---
 
 # DD-04 API 詳細設計書（NEXUS）
@@ -30,6 +30,8 @@ updated: 2026-11-30
 - 1.14: X-04 CR-037（2026-11-30 RD-01 SH01 が決定）で、`postNotices` を使える配信元に sharpen、se を足した。
 - 1.16: X-04 CR-042（2026-12-03 本人の要望）で、`postEnglishSet`（`lane=liberal`）の `EssenceSetPayload` の問題に `phase` を、`getEssenceSet` の `EssenceSetDetail` の問題に `phase` を足した（`openapi.yaml`）。区切りの行が無いと 400 になる決まりは DD-02 FN-007 手順 7。
 - 1.15: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、思考トレの operation（`listThinking`、`getThinking`、`openThinking`、`putThinkingAnswer`、`putThinkingWeakness`、`retryThinkingRun`、`postThinkingTopic`、`getThinkingRecordForSender`）を足した（`openapi.yaml`）。`getHome` に `thinking` を足した。
+- 1.17: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、デザインのリンクの operation（`listDesignLinks`、`postDesignLink`、`deleteDesignLink`、`listDesignLinksForSender`、`markDesignLinksAnalyzed`）を足した（`openapi.yaml`）。
+- 1.18: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、デザインの解析結果の operation（`listDesignEntries`、`getDesignEntry`、`getDesignEntryScreenshot`、`putDesignEntry`）を足し、`DesignLink` に `entryId` を足した（`openapi.yaml`）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -108,6 +110,15 @@ updated: 2026-11-30
 | `retryThinkingRun` | POST `/api/app/thinking/{date}/retry` | 端末に公開（CR-038） | 独自（失敗した反論か評価を待ちに入れ直す） | E01、E03、E04、E05、E06、E08、E16 |
 | `postThinkingTopic` | POST `/api/thinking/topics` | 配信元に公開（CR-038。使う連携 IF-019） | Create（同じ日付は v1 の確定の前だけ置き換える） | E01、E02、E03、E06、E08、E16 |
 | `getThinkingRecordForSender` | GET `/api/thinking/records/{date}` | 配信元に公開（CR-038。使う連携 IF-020） | Get（お題と記録と進み具合） | E01、E03、E05、E08、E16 |
+| `listDesignLinks` | GET `/api/app/designs` | 端末に公開（CR-043） | List（残した日時の新しい順に500件まで。続きは持たない） | E03、E08、E16 |
+| `postDesignLink` | POST `/api/app/designs` | 端末に公開（CR-043） | Create（同じ URL は作らずに前の行を 200 で返す） | E01、E03、E04、E08、E16 |
+| `deleteDesignLink` | DELETE `/api/app/designs/{designId}` | 端末に公開（CR-043） | Delete（無くても 204） | E03、E04、E05、E08、E16 |
+| `listDesignLinksForSender` | GET `/api/designs` | 配信元に公開（CR-043。使う連携 IF-021） | List（まだ解析していないものを古い順に100件まで。続きは印を返した後に読む） | E03、E08、E16 |
+| `markDesignLinksAnalyzed` | POST `/api/designs/analyzed` | 配信元に公開（CR-043。使う連携 IF-021） | 独自（解析した日時と結果を一度だけ入れる。何度送っても同じ） | E01、E02、E03、E08、E16 |
+| `listDesignEntries` | GET `/api/app/designs/entries` | 端末に公開（CR-044） | List（受けた日時の新しい順に3,000件までと、テイストごとの数。続きは持たない） | E03、E08、E16 |
+| `getDesignEntry` | GET `/api/app/designs/entries/{entryId}` | 端末に公開（CR-044） | Get | E03、E05、E08、E16 |
+| `getDesignEntryScreenshot` | GET `/api/app/designs/entries/{entryId}/screenshot` | 端末に公開（CR-044） | Get（画像の中身を、保存した種類で返す） | E03、E05、E08、E16 |
+| `putDesignEntry` | PUT `/api/designs/entries/{entryKey}` | 配信元に公開（CR-044。使う連携 IF-022） | 作るか置き換える（件の名前で1件。何度送っても1件） | E01、E02、E03、E05、E08、E16 |
 | `listNotices` | GET `/api/app/notices` | 端末に公開（CR-033） | List（最後に届いた日時の新しい順に100件まで。続きは持たない） | E03、E08、E16 |
 | `getNotice` | GET `/api/app/notices/{contentId}` | 端末に公開（CR-033） | Get | E03、E05、E08、E16 |
 | `listEssenceSets` | GET `/api/app/essence/sets` | 端末に公開（CR-026） | List | E01、E03、E08、E16 |
@@ -117,7 +128,7 @@ updated: 2026-11-30
 | `putEssenceImage` | PUT `/api/learning/sets/{date}/image?lane=liberal` | 配信元に公開（CR-026。使う連携 IF-002） | Update（日付の画像を置き換える。本文は画像の中身） | E01、E02、E03、E05、E08、E16 |
 | `putEssenceGrading` | PUT `/api/learning/sets/{date}/grading` | 配信元に公開（CR-026。使う連携 IF-006） | Update（日付の採点を置き換える） | E01、E02、E03、E05、E08、E16 |
 
-- 端末の API の道は `/api/app/` で始め、今の cerebellum の形に合わせた配信元の道（`/api/inbox/`、`/api/learning/`）と重ならないようにした。IF-005 の道（`/api/research/`）と IF-013 の道（`/api/captures`。CR-031）と IF-014 の道（`/api/captures/{captureId}/…`、`/api/captures/restatements`。CR-032）と IF-015 の道（`/api/notices`。CR-033）と IF-016 の道（`/api/vocab/words`。CR-034）と IF-017、IF-018 の道（`/api/books`、`/api/books/{month}/selections`。CR-036）と IF-019、IF-020 の道（`/api/thinking/topics`、`/api/thinking/records/{date}`。CR-038）は NEXUS が新しく決めた配信元の道で、`/api/app/` と重ならない（CR-020）。
+- 端末の API の道は `/api/app/` で始め、今の cerebellum の形に合わせた配信元の道（`/api/inbox/`、`/api/learning/`）と重ならないようにした。IF-005 の道（`/api/research/`）と IF-013 の道（`/api/captures`。CR-031）と IF-014 の道（`/api/captures/{captureId}/…`、`/api/captures/restatements`。CR-032）と IF-015 の道（`/api/notices`。CR-033）と IF-016 の道（`/api/vocab/words`。CR-034）と IF-017、IF-018 の道（`/api/books`、`/api/books/{month}/selections`。CR-036）と IF-019、IF-020 の道（`/api/thinking/topics`、`/api/thinking/records/{date}`。CR-038）と IF-021 の道（`/api/designs`、`/api/designs/analyzed`。CR-043）は NEXUS が新しく決めた配信元の道で、`/api/app/` と重ならない（CR-020）。
 - 構成要素の間だけの API は無い（1章）。
 
 ## 3. 共通の決まり
@@ -140,6 +151,8 @@ updated: 2026-11-30
 | `listVocabWordsForSender`、`addVocabWordsFromSender` | 配信元の鍵が sharpen のもの（IF-016。CR-034。Q-130 の答え）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `postBooksList`、`getBooksSelections` | 配信元の鍵が sharpen のもの（IF-017、IF-018。CR-036）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `postThinkingTopic`、`getThinkingRecordForSender` | 配信元の鍵が sharpen のもの（IF-019、IF-020。CR-038）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
+| `listDesignLinksForSender`、`markDesignLinksAnalyzed` | 配信元の鍵が vogue のもの（IF-021。CR-043）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
+| `putDesignEntry` | 配信元の鍵が vogue のもの（IF-022。CR-044）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `getHealth` | 鍵を求めない（Q-084 の答え、BD-10 2章。CR-011）。返すのは待ちの数と処理中の数と一番古い待ちの日時だけにし、内容と鍵は返さない | - |
 
 - 鍵が無い、正しくない、取り消した、その連携を使えない、を応答で分けない。どれも 401 と MSG-032（配信元）か MSG-020（端末）にする。どの鍵が生きているかを外から分からなくするためである（BD-06 4.2、BD-10 T02）。
@@ -173,6 +186,10 @@ updated: 2026-11-30
 | `putThinkingAnswer`、`putThinkingWeakness`、`retryThinkingRun` | 冪等でない。2回目（ほかの端末で確定した、二重の送信）と段が違う求めは 409 `state_conflict` と MSG-076 で、データは変わらない。画面は読み直す（CR-038） |
 | `postThinkingTopic` | v1 の確定の前は冪等（同じ日付は置き換え）。確定の後は 409 `state_conflict` と MSG-075（CR-038） |
 | `openThinking` | 冪等。2回目は初めて開いた日時を変えない（CR-038） |
+| `postDesignLink` | 同じ URL は増えない。2回目は 200 で前の行を返し `duplicate` が真（CR-043。RD-03 R61） |
+| `deleteDesignLink` | 冪等。2回目も 204（CR-043） |
+| `markDesignLinksAnalyzed` | 冪等。最初に入れた解析した日時と結果を変えない（CR-043） |
+| `putDesignEntry` | 冪等。同じ件の名前は何度送っても1件で、最後に送った中身になる。1回目は 201、2回目からは 200（CR-044） |
 | `openRegistration` | 冪等でない。登録コードは1回だけ使え、2回目は MSG-021 になる（BD-02 FN-023） |
 
 再送してよい応答:
@@ -198,17 +215,17 @@ updated: 2026-11-30
 
 | 状態の番号 | `code` | 起きるとき | 画面で出す MSG | 分類（DD-06） |
 |---|---|---|---|---|
-| 400 | `bad_request` | 入力の形が定義ファイルと違う | `putEnglishAnswer` で ○△× の無い問題か、セットに無い問題番号があるときは MSG-005。ほかは MSG-019（画面が形を守るので、ふだんは起きない） | E01、E07 |
+| 400 | `bad_request` | 入力の形が定義ファイルと違う | `postDesignLink` で URL の形が違うときは MSG-079（CR-043）。`putEnglishAnswer` で ○△× の無い問題か、セットに無い問題番号があるときは MSG-005。ほかは MSG-019（画面が形を守るので、ふだんは起きない） | E01、E07 |
 | 401 | `unauthorized` | 3.1 の鍵が通らない | MSG-020（端末）。配信元には MSG-032 | E03 |
 | 403 | `forbidden_origin` | 3.1 のオリジンが違う | MSG-019 | E04 |
-| 404 | `not_found` | 指した内容、会話、発言が無い | `getResearchReport` と `markApproachSeen`（週報か、その番号の方法が無い。CR-024）は MSG-048（CR-020）。`getArticle` は MSG-002。`getEnglishSet`、`getConversation` は MSG-019。`listConversationCaptures` と `postCapture`（会話が無い。CR-032）、`getNotice`（知らせが無い。CR-033）、単語帳の語が無いとき（CR-034）、`getBooksList` と `setBookSelection`（一覧か候補が無い。CR-036）も MSG-019。配信元の `getBooksSelections` は MSG-070（CR-036）。`getThinking` などでお題が無いときは MSG-019、配信元の `getThinkingRecordForSender` は MSG-077（CR-038）。`createConversation` は 404 を返さず、対象の無い会話を作って MSG-011 を返す（BD-02 FN-014） | E05 |
+| 404 | `not_found` | 指した内容、会話、発言が無い | `getResearchReport` と `markApproachSeen`（週報か、その番号の方法が無い。CR-024）は MSG-048（CR-020）。`getArticle` は MSG-002。`getEnglishSet`、`getConversation` は MSG-019。`listConversationCaptures` と `postCapture`（会話が無い。CR-032）、`getNotice`（知らせが無い。CR-033）、単語帳の語が無いとき（CR-034）、`getBooksList` と `setBookSelection`（一覧か候補が無い。CR-036）も MSG-019。配信元の `getBooksSelections` は MSG-070（CR-036）。`getThinking` などでお題が無いときは MSG-019、配信元の `getThinkingRecordForSender` は MSG-077（CR-038）。`getDesignEntry`、`getDesignEntryScreenshot` は MSG-019、配信元の `putDesignEntry` で本人のリンクが無いときは MSG-082（CR-044）。`createConversation` は 404 を返さず、対象の無い会話を作って MSG-011 を返す（BD-02 FN-014） | E05 |
 | 409 | `reply_in_progress` | 3.2 の `postQuestion` | 画面は質問の文を入力の欄に残し、作成中の応答を見せる | E06 |
 | 409 | `state_conflict` | メモの続きの段が違う（CR-032） | `putMemoRestatement` は MSG-057。配信元の `putMemoCandidates`、`putMemoRecall` は MSG-058 | E06 |
 | 409 | `state_conflict` | 単語帳の語が今は記録できない（CR-034） | `markVocabLearned`、`answerVocab` は MSG-063。画面は読み直す | E06 |
 | 409 | `duplicate` | 単語帳に同じ語がある（CR-034） | `addVocabWord`、`editVocabWord` は MSG-062（語） | E07 |
 | 409 | `state_conflict` | 思考トレの段が違う（CR-038） | `putThinkingAnswer`、`putThinkingWeakness`、`retryThinkingRun` は MSG-076。配信元の `postThinkingTopic` は MSG-075 | E06 |
 | 413 | `payload_too_large` | 配信元の送った全体が上限を超えた（BD-06 3.2） | MSG-034（配信元） | E02 |
-| 500 | `internal` | 予期しない失敗 | `setRead`、`setSaved` は MSG-003。`putEnglishAnswer` は MSG-007。`postQuestion` は MSG-019。読むだけの操作は MSG-019。`postNewsBatch` は MSG-045。`postResearchReport` は MSG-046（CR-020）。`postNotices` は MSG-061（CR-033）。`setBookSelection` は MSG-003（操作「記録」）、`postBooksList` は MSG-071（CR-036） | E08、E16 |
+| 500 | `internal` | 予期しない失敗 | `setRead`、`setSaved` は MSG-003。`postDesignLink`、`deleteDesignLink` は MSG-003（CR-043）。`putEnglishAnswer` は MSG-007。`postQuestion` は MSG-019。読むだけの操作は MSG-019。`postNewsBatch` は MSG-045。`postResearchReport` は MSG-046（CR-020）。`postNotices` は MSG-061（CR-033）。`setBookSelection` は MSG-003（操作「記録」）、`postBooksList` は MSG-071（CR-036） | E08、E16 |
 
 - 配信元への 400 は MSG-033（差し込む値は外れた項目の名前）、404 は MSG-035 か MSG-036 にする（BD-06 IF-003）。IF-014 の 404 は MSG-059（CR-032）。
 - `postNewsBatch` で一部の記事だけ形が正しくないときは、200 で返し、`rejected` に slug と MSG-033 の文言を入れる（BD-06 IF-001）。全体の形か鍵か大きさが正しくないときは、何も残さず 400、401、413 を返す。
@@ -274,6 +291,15 @@ updated: 2026-11-30
 | `retryThinkingRun` | `thinking_record`（途中の文を空にする）、`ai_run`（待ちに入れる。CR-038） | - |
 | `postThinkingTopic` | `thinking_topic`（作るか置き換える。CR-038） | - |
 | `getThinkingRecordForSender` | なし（CR-038） | - |
+| `listDesignLinks` | なし（CR-043） | NFR-001 |
+| `postDesignLink` | `design_link`（無ければ1行作る。CR-043） | NFR-001 |
+| `deleteDesignLink` | `design_link`（1行消す。CR-043）、`design_entry`（そのリンクの解析結果を消す。CR-044） | NFR-001 |
+| `listDesignLinksForSender` | なし（CR-043） | - |
+| `markDesignLinksAnalyzed` | `design_link`（`analyzed_at`、`detected_kind`、`result_note`。CR-043） | - |
+| `listDesignEntries` | なし（CR-044） | NFR-001 |
+| `getDesignEntry` | なし（CR-044） | NFR-001 |
+| `getDesignEntryScreenshot` | なし（CR-044） | NFR-001 |
+| `putDesignEntry` | `design_entry`（作るか置き換える）、`design_link`（本人のリンクの分は `analyzed_at`、`detected_kind`、`result_note`。CR-044） | - |
 
 - 端末の鍵が通るたびに `device` の `last_used_at` を変える。この更新は全ての `/api/app/` の操作に共通で、表の各行には書かない（BD-02 1章）。
 - 監査ログは残さない（Q-059 の答え）。AI の実行と受け取りの記録は表の `ai_run` と `delivery` に残す（NFR-020）。
@@ -364,6 +390,15 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `retryThinkingRun` | FN-062、SCR-020-A06 | 本人 | ENT-031、ENT-009 |
 | `postThinkingTopic` | IF-019、FN-060 | 配信元 sharpen | ENT-013、ENT-030 |
 | `getThinkingRecordForSender` | IF-020、FN-064 | 配信元 sharpen | ENT-013、ENT-030、ENT-031 |
+| `listDesignLinks` | FN-066、SCR-021-A01 | 本人 | ENT-032 |
+| `postDesignLink` | FN-065、SCR-021-A02 | 本人 | ENT-032 |
+| `deleteDesignLink` | FN-066、SCR-021-A03 | 本人 | ENT-032 |
+| `listDesignLinksForSender` | IF-021、FN-067 | 配信元 vogue | ENT-013、ENT-032 |
+| `markDesignLinksAnalyzed` | IF-021、FN-067 | 配信元 vogue | ENT-013、ENT-032 |
+| `listDesignEntries` | FN-069、SCR-021-A06 | 本人 | ENT-033 |
+| `getDesignEntry` | FN-069、SCR-022-A01 | 本人 | ENT-033、ENT-032 |
+| `getDesignEntryScreenshot` | FN-069、SCR-021-O09、SCR-022-O01 | 本人 | ENT-033 |
+| `putDesignEntry` | IF-022、FN-068 | 配信元 vogue | ENT-013、ENT-032、ENT-033 |
 | `listEssenceSets` | FN-031、SCR-012-A01、SCR-012-A03 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `getEssenceSet` | FN-032、SCR-012-A02、SCR-013-A01、SCR-007-A02、SCR-008-A03、SCR-009-A02 | 本人 | ENT-001、ENT-006、ENT-016、ENT-017 |
 | `putEssenceAnswer` | FN-033、SCR-013-A07 | 本人 | ENT-006、ENT-016、ENT-017 |
