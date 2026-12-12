@@ -273,3 +273,90 @@ export function countDesignTastes(
     (a, b) => b.count - a.count || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );
 }
+
+// ---- パーツ図鑑（CR-045。IF-023、FN-070、FN-071） ----
+// vogue がパーツ（ヘッダー、料金表、ボタンなど）ごとに、日本語の名前、AI に指示するときの英語の名前、
+// 一言の説明と、棚の実サイトから切り出した実例の画像を送る。本人は Designs の「パーツ図鑑」で見る。
+
+export const DESIGN_PART_GROUPS = ["section", "element"] as const;
+export type DesignPartGroup = (typeof DESIGN_PART_GROUPS)[number];
+
+// まとまりの画面の名前（BD-03 SCR-021 O10。Q-167）。
+export const DESIGN_PART_GROUP_LABELS: Record<DesignPartGroup, string> = {
+  section: "区画",
+  element: "部品",
+};
+
+// 道のパーツの名前（BD-06 IF-023 3.2。Q-166）。vogue の名前（例: `stickyHeader`）をそのまま使う。
+export const DESIGN_PART_KEY_PATTERN = /^[a-z][a-zA-Z0-9-]{0,39}$/;
+// 上限（BD-07 ENT-034、ENT-035、BD-06 IF-023）。画像は IF-022 と同じ 300 KiB まで、6枚まで。
+export const DESIGN_PART_EXAMPLES_MAX = 6;
+export const DESIGN_PART_MAX_BODY_BYTES = 2560 * 1024;
+
+export const designPartExampleInputSchema = z
+  .object({
+    entryKey: z.string().regex(DESIGN_ENTRY_KEY_PATTERN),
+    title: textWithin(1, 200),
+    url: z.string().refine(isDesignUrl),
+    image: z
+      .object({
+        type: z.enum(DESIGN_SCREENSHOT_TYPES),
+        base64: z.string().max(Math.ceil(DESIGN_SCREENSHOT_MAX_BYTES / 3) * 4),
+      })
+      .strict(),
+  })
+  .strict();
+
+// IF-023 の本文（`openapi.yaml` の `PutDesignPartBody`。DD-02 C19）。
+export const putDesignPartBodySchema = z
+  .object({
+    nameJa: textWithin(1, 40),
+    nameEn: textWithin(1, 60),
+    description: textWithin(1, 200),
+    group: z.enum(DESIGN_PART_GROUPS),
+    order: z.number().int().min(0).max(999),
+    examples: z
+      .array(designPartExampleInputSchema)
+      .min(1)
+      .max(DESIGN_PART_EXAMPLES_MAX)
+      .refine(
+        (examples) =>
+          new Set(examples.map((example) => example.entryKey)).size ===
+          examples.length,
+      ),
+  })
+  .strict();
+
+export type PutDesignPartBody = z.infer<typeof putDesignPartBodySchema>;
+
+// `openapi.yaml` の `DesignPartExample`。`entryId` は同じ件の名前の解析結果の番号（無ければ null）。
+export const designPartExampleSchema = z.object({
+  position: z.number().int().min(1).max(DESIGN_PART_EXAMPLES_MAX),
+  entryKey: z.string(),
+  entryId: z.number().int().min(1).nullable(),
+  title: z.string(),
+  url: z.string(),
+});
+
+export type DesignPartExample = z.infer<typeof designPartExampleSchema>;
+
+// `openapi.yaml` の `DesignPartCatalogItem`。
+export const designPartCatalogItemSchema = z.object({
+  partKey: z.string(),
+  nameJa: z.string(),
+  nameEn: z.string(),
+  description: z.string(),
+  group: z.enum(DESIGN_PART_GROUPS),
+  order: z.number().int(),
+  updatedAt: z.string(),
+  examples: z.array(designPartExampleSchema),
+});
+
+export type DesignPartCatalogItem = z.infer<typeof designPartCatalogItemSchema>;
+
+// `listDesignParts` の応答（`DesignPartCatalog`）。
+export const designPartCatalogSchema = z.object({
+  items: z.array(designPartCatalogItemSchema),
+});
+
+export type DesignPartCatalog = z.infer<typeof designPartCatalogSchema>;

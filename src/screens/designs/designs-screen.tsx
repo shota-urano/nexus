@@ -34,9 +34,11 @@ import { formatListDate } from "../../ui/list-date";
 import { dateOfDateTime } from "../lists/content-list";
 import { WaitMark } from "../notices/notices-screen";
 import { DESIGN_MESSAGES, designFailedMessage } from "./messages";
+import { PartsTab } from "./parts-tab";
 
 // SCR-021 Designs（DD-01 M48。BD-03 SCR-021、BD-02 FN-065、FN-066、FN-069。CR-043、CR-044）。
 // 「テイスト別」（A06。初めに開く）と「入れたリンク」（A08）の2つのタブにする（CR-044。Q-163 の AI の案）。
+// 3つ目に「パーツ図鑑」（A12）を置く（CR-045。Q-167 の AI の案）。道の `tab=parts` で開くと、初めからこれを開く。
 // 共有かブックマークレットで URL を付けて開いたときは「入れたリンク」を開く。
 // 「テイスト別」: テイストの名前と数（O08）で絞り、スクリーンショットの並び（O09）から1件を開く（A07。SCR-022）。
 // 「入れたリンク」:
@@ -75,7 +77,7 @@ type EntriesState =
   | { phase: "failed" }
   | { phase: "unauthorized" };
 
-export type DesignsTab = "tastes" | "links";
+export type DesignsTab = "tastes" | "links" | "parts";
 
 // 場所の名前（O02）。URL のホストの名前から `www.` を除く。読めなければ URL のまま。
 export function hostOf(url: string): string {
@@ -159,6 +161,17 @@ export function DesignsScreen({
         >
           入れたリンク
         </button>
+        <button
+          type="button"
+          role="tab"
+          id="designs-tab-parts"
+          aria-selected={tab === "parts"}
+          aria-controls="designs-panel-parts"
+          onClick={() => open("parts")}
+          className={tabClass(tab === "parts")}
+        >
+          パーツ図鑑
+        </button>
       </div>
       {opened.has("tastes") && (
         <div
@@ -183,6 +196,16 @@ export function DesignsScreen({
               setDeletedLinks((current) => new Set(current).add(designId))
             }
           />
+        </div>
+      )}
+      {opened.has("parts") && (
+        <div
+          role="tabpanel"
+          id="designs-panel-parts"
+          aria-labelledby="designs-tab-parts"
+          hidden={tab !== "parts"}
+        >
+          <PartsTab />
         </div>
       )}
     </div>

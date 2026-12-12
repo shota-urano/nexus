@@ -5,8 +5,10 @@ import {
   type DesignEntryList,
   type DesignLink,
   type DesignLinkKind,
+  type DesignPartCatalog,
   type MarkDesignLinksAnalyzedBody,
   type PutDesignEntryBody,
+  type PutDesignPartBody,
 } from "../../contracts/designs";
 import type { Database } from "../db/connection";
 import { toDbError } from "../db/errors";
@@ -19,6 +21,11 @@ import {
   listDesignEntryRows,
   replaceDesignEntryRow,
 } from "../repositories/design-entry";
+import {
+  findDesignPartImage,
+  listDesignPartRows,
+  upsertDesignPartRow,
+} from "../repositories/design-part";
 import {
   deleteDesignLinkRow,
   findDesignLinkById,
@@ -33,7 +40,7 @@ import type { Clock } from "../shared/clock";
 import { formatDateTime } from "../shared/datetime";
 
 // デザインのリンク（DD-01 M47。DD-02 FN-065〜FN-067。CR-043）と、
-// vogue のデザインの解析結果（DD-02 FN-068、FN-069。CR-044）。
+// vogue のデザインの解析結果（DD-02 FN-068、FN-069。CR-044）と、パーツ図鑑（DD-02 FN-070、FN-071。CR-045）。
 // 本人が残したリンクを一覧で見せ、vogue に渡し、解析済みの印を残す。
 // 内容（ENT-001）にしない。既読、保存、Inbox、検索、AI に質問の対象にしない（Q-160 の AI の案）。
 // AI の実行の待ち行列（M20）と受け取りの記録（delivery）を使わない。
@@ -81,6 +88,20 @@ export interface Designs {
   // スクリーンショット（FN-069 手順 4）。無ければ null。
   getEntryScreenshot(
     entryId: number,
+  ): { type: string; data: Uint8Array } | null;
+  // パーツを名前で作るか置き換える（FN-070 手順 4。CR-045）。実例は全部入れ替える。
+  // 形は入口（M11）で確かめ、画像は戻してから渡す。
+  putPart(input: {
+    partKey: string;
+    body: PutDesignPartBody;
+    images: { type: string; data: Uint8Array }[];
+  }): { created: boolean };
+  // パーツ図鑑（FN-071 手順 2）。
+  listParts(): DesignPartCatalog;
+  // 実例の画像（FN-071 手順 3）。無ければ null。
+  getPartImage(
+    partKey: string,
+    position: number,
   ): { type: string; data: Uint8Array } | null;
 }
 
@@ -222,6 +243,50 @@ export function createDesigns(deps: { db: Database; clock: Clock }): Designs {
     getEntryScreenshot(entryId) {
       try {
         return findDesignEntryScreenshot(db, entryId);
+      } catch (error) {
+        throw toDbError(error);
+      }
+    },
+
+    putPart({ partKey, body, images }) {
+      const now = formatDateTime(clock.now());
+      try {
+        return inWriteTransaction(db, () => ({
+          created: upsertDesignPartRow(
+            db,
+            {
+              partKey,
+              nameJa: body.nameJa,
+              nameEn: body.nameEn,
+              description: body.description,
+              group: body.group,
+              order: body.order,
+              examples: body.examples.map((example, index) => ({
+                entryKey: example.entryKey,
+                title: example.title,
+                url: example.url,
+                image: images[index],
+              })),
+            },
+            now,
+          ),
+        }));
+      } catch (error) {
+        throw toDbError(error);
+      }
+    },
+
+    listParts() {
+      try {
+        return { items: listDesignPartRows(db) };
+      } catch (error) {
+        throw toDbError(error);
+      }
+    },
+
+    getPartImage(partKey, position) {
+      try {
+        return findDesignPartImage(db, partKey, position);
       } catch (error) {
         throw toDbError(error);
       }

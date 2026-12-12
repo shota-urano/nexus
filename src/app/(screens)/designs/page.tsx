@@ -7,6 +7,7 @@ import { TopBar } from "../_frame/top-bar";
 // ブックマークレットは、道に `url`、`text`、`title` を付けてここを開く。その値から URL の欄に入れる値を選ぶ
 // （DD-02 FN-066 手順 5）。チャットの入口は置かない（Q-160 の AI の案）。
 // 道の `taste` があれば、「テイスト別」をそのテイストで絞って開く（SCR-022 から戻るとき。CR-044）。
+// 道の `tab` が `parts` なら「パーツ図鑑」を開く（CR-045）。
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -27,7 +28,15 @@ export default async function DesignsRoute({
   return (
     <main>
       <TopBar title="Designs" />
-      <DesignsScreen sharedUrl={sharedUrl} initialTaste={first(params.taste)} />
+      <DesignsScreen
+        sharedUrl={sharedUrl}
+        initialTaste={first(params.taste)}
+        initialTab={
+          sharedUrl === null && first(params.tab) === "parts"
+            ? "parts"
+            : undefined
+        }
+      />
     </main>
   );
 }

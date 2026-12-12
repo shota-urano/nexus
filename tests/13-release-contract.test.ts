@@ -279,6 +279,11 @@ async function loadRoutes() {
       await import("../src/app/api/app/designs/entries/[entryId]/screenshot/route"),
     designEntryPut:
       await import("../src/app/api/designs/entries/[entryKey]/route"),
+    // パーツ図鑑（CR-045）。
+    designParts: await import("../src/app/api/app/designs/parts/route"),
+    designPartImage:
+      await import("../src/app/api/app/designs/parts/[partKey]/examples/[position]/image/route"),
+    designPartPut: await import("../src/app/api/designs/parts/[partKey]/route"),
     // メモの続き（CR-032）。
     conversationCaptures:
       await import("../src/app/api/app/conversations/[conversationId]/captures/route"),
@@ -451,6 +456,16 @@ function seedD1(db: Database, logDir: string): Seed {
       )
       .run(NOW, NOW, new Uint8Array([0xff, 0xd8, 0xff, 0xd9])).lastInsertRowid,
   );
+  // パーツ図鑑のパーツ hero（実例は DE1 の1枚。CR-045）。
+  db.prepare(
+    `INSERT INTO design_part (part_key, name_ja, name_en, description, part_group, sort_order,
+       received_at, updated_at)
+     VALUES ('hero', 'ヒーロー', 'hero section', '最初の画面の主役の区画', 'section', 3, ?, ?)`,
+  ).run(NOW, NOW);
+  db.prepare(
+    `INSERT INTO design_part_example (part_key, position, entry_key, title, url, image_type, image)
+     VALUES ('hero', 1, 'contract-a', 'Contract A', 'https://contract.example/a', 'image/jpeg', ?)`,
+  ).run(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
   const registrationCode = createDevices({ db, clock }).add("android").code;
 
   // 英語: 2026-11-30 の E2（完了済み）、2026-12-01 の E1（未完了）。
@@ -3177,6 +3192,107 @@ const CASES: Record<string, OperationCases> = {
       ];
     })(),
   },
+  listDesignParts: {
+    failure: "afterDeviceKey",
+    cases: [
+      {
+        status: 200,
+        label: "hero がある",
+        call: (s) =>
+          s.routes.designParts.GET(request(s, "GET", "/api/app/designs/parts")),
+      },
+      {
+        status: 401,
+        label: "鍵なし",
+        call: (s) =>
+          s.routes.designParts.GET(
+            request(s, "GET", "/api/app/designs/parts", NO_COOKIE),
+          ),
+      },
+    ],
+  },
+  getDesignPartImage: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const get =
+        (partKey: string, position: string, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.designPartImage.GET(
+            request(
+              s,
+              "GET",
+              `/api/app/designs/parts/${partKey}/examples/${position}/image`,
+              call,
+            ),
+            params({ partKey, position }),
+          );
+      return [
+        { status: 200, label: "hero の1枚目", call: get("hero", "1") },
+        { status: 401, label: "鍵なし", call: get("hero", "1", NO_COOKIE) },
+        { status: 404, label: "無い番号", call: get("hero", "2") },
+      ];
+    })(),
+  },
+  putDesignPart: {
+    failure: "afterSenderKey",
+    cases: (() => {
+      const put =
+        (key: string, body: string, bearer: (s: Server) => string) =>
+        (s: Server) =>
+          s.routes.designPartPut.PUT(
+            request(s, "PUT", `/api/designs/parts/${key}`, {
+              cookie: null,
+              origin: null,
+              bearer: bearer(s),
+              body,
+            }),
+            params({ partKey: key }),
+          );
+      const KT = (s: Server) => s.seed.KT;
+      const part = {
+        nameJa: "料金表",
+        nameEn: "pricing table",
+        description: "プランを並べる",
+        group: "section",
+        order: 9,
+        examples: [
+          {
+            entryKey: "contract-a",
+            title: "Contract A",
+            url: "https://contract.example/a",
+            image: { type: "image/jpeg", base64: "/9j/2Q==" },
+          },
+        ],
+      };
+      return [
+        {
+          status: 201,
+          label: "新しいパーツ",
+          call: put("pricing", json(part), KT),
+        },
+        {
+          status: 200,
+          label: "同じパーツの送り直し",
+          call: put("pricing", json(part), KT),
+        },
+        {
+          status: 400,
+          label: "知らないまとまり",
+          call: put("pricing", json({ ...part, group: "page" }), KT),
+        },
+        {
+          status: 401,
+          label: "sharpen の鍵",
+          call: put("pricing", json(part), (s) => s.seed.KS),
+        },
+        {
+          status: 413,
+          label: "2.5 MiB を超える本文",
+          call: put("pricing", oversized(part, 2560 * 1024), KT),
+        },
+      ];
+    })(),
+  },
 };
 
 function stateCases(name: "read" | "saved", field: string): Case[] {
@@ -3375,7 +3491,8 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // listDesignLinksForSender、markDesignLinksAnalyzed）を足した。
     // CR-044 でデザインの解析結果の4つ（listDesignEntries、getDesignEntry、getDesignEntryScreenshot、
     // putDesignEntry）を足した。
-    expect(OPERATIONS.size).toBe(79);
+    // CR-045 でパーツ図鑑の3つ（listDesignParts、getDesignPartImage、putDesignPart）を足した。
+    expect(OPERATIONS.size).toBe(82);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

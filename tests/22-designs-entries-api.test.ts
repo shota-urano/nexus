@@ -514,7 +514,13 @@ describe("TC218 0013-design-entry.sql（DD-03 5章）", () => {
         "INSERT INTO design_link (url, created_at) VALUES ('https://a.example/', ?)",
       )
       .run(NOW);
-    expect(applyMigrations(other, all, clock)).toEqual([13]);
+    expect(
+      applyMigrations(
+        other,
+        all.filter((m) => m.version <= 13),
+        clock,
+      ),
+    ).toEqual([13]);
     expect(
       other
         .prepare(

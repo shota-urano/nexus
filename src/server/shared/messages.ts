@@ -222,6 +222,11 @@ export const MESSAGES = {
     text: "解析したデザインはまだありません。vogue が解析すると、ここにテイスト別に並びます。",
   },
   "MSG-082": { kind: "error", text: "デザインのリンク {番号} はありません。" },
+  // MSG-083 はパーツ図鑑（CR-045）。
+  "MSG-083": {
+    kind: "info",
+    text: "パーツ図鑑はまだありません。vogue がパーツの実例を送ると、ここにパーツごとに並びます。",
+  },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

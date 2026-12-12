@@ -1687,6 +1687,44 @@ paths:
         '401': { $ref: '#/components/responses/DeviceUnauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/app/designs/parts:
+    get:
+      operationId: listDesignParts
+      tags: [app]
+      summary: パーツ図鑑のパーツを並びの順に返す（FN-071。CR-045）
+      security: [{ deviceKey: [] }]
+      responses:
+        '200':
+          description: パーツと実例（画像の中身は含めない）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignPartCatalog' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/designs/parts/{partKey}/examples/{position}/image:
+    get:
+      operationId: getDesignPartImage
+      tags: [app]
+      summary: パーツの実例の切り出した画像（FN-071。CR-045）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/PartKey'
+        - name: position
+          in: path
+          required: true
+          description: 実例の番号（1〜6。送った順）
+          schema: { type: integer, minimum: 1, maximum: 6 }
+      responses:
+        '200':
+          description: 画像の中身（保存した種類で返す。`cache-control` は private）
+          content:
+            image/jpeg:
+              schema: { type: string, contentMediaType: image/jpeg }
+            image/webp:
+              schema: { type: string, contentMediaType: image/webp }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
   /api/designs:
     get:
       operationId: listDesignLinksForSender
@@ -1764,6 +1802,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/designs/parts/{partKey}:
+    put:
+      operationId: putDesignPart
+      tags: [sender]
+      summary: パーツ図鑑のパーツ1つを作るか置き換える。実例は全部入れ替える（IF-023、FN-070。CR-045）
+      security: [{ senderKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/PartKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PutDesignPartBody' }
+      responses:
+        '201':
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PutDesignPartResult' }
+        '200':
+          description: 同じ名前のパーツを置き換えた
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PutDesignPartResult' }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
         '413': { $ref: '#/components/responses/SenderTooLarge' }
         '500': { $ref: '#/components/responses/SenderInternal' }
   /api/research/reports:
@@ -1933,6 +1999,12 @@ components:
       required: true
       description: vogue が付けた件の名前（CR-044）。本人のリンクの分は `nexus-{designId}`
       schema: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,99}$' }
+    PartKey:
+      name: partKey
+      in: path
+      required: true
+      description: vogue が付けたパーツの名前（CR-045。例 `stickyHeader`）
+      schema: { type: string, pattern: '^[a-z][a-zA-Z0-9-]{0,39}$' }
   responses:
     BadRequest:
       description: 入力の形が正しくない（MSG は DD-04 3.4）
@@ -2151,6 +2223,79 @@ components:
             summary: { type: string, maxLength: 400 }
             parts: { type: array, items: { $ref: '#/components/schemas/DesignPart' } }
             note: { oneOf: [{ type: string, maxLength: 500 }, { type: 'null' }], description: 本人のリンクの一言のメモ（vogue が集めたものは null） }
+    DesignPartGroup:
+      type: string
+      enum: [section, element]
+      description: パーツのまとまり（section は区画、element は部品。CR-045）
+    PutDesignPartBody:
+      type: object
+      additionalProperties: false
+      required: [nameJa, nameEn, description, group, order, examples]
+      description: パーツ図鑑のパーツ1つ（BD-06 IF-023 3.2。CR-045）。実例は送った順に 1 から番号を振り、前の実例は全部入れ替える。本文は 2.5 MiB まで
+      properties:
+        nameJa: { type: string, minLength: 1, maxLength: 40, description: 日本語の名前 }
+        nameEn: { type: string, minLength: 1, maxLength: 60, description: AI に指示するときの英語の名前 }
+        description: { type: string, minLength: 1, maxLength: 200, description: 一言の説明 }
+        group: { $ref: '#/components/schemas/DesignPartGroup' }
+        order: { type: integer, minimum: 0, maximum: 999, description: 並びの順（小さいほど前） }
+        examples:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items:
+            type: object
+            additionalProperties: false
+            required: [entryKey, title, url, image]
+            properties:
+              entryKey: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,99}$', description: 実例のサイトの件の名前（IF-022 と同じ） }
+              title: { type: string, minLength: 1, maxLength: 200 }
+              url: { type: string, maxLength: 2048, pattern: '^[Hh][Tt][Tt][Pp][Ss]?://' }
+              image:
+                type: object
+                additionalProperties: false
+                required: [type, base64]
+                description: 切り出した画像。戻した大きさが 300 KiB まで
+                properties:
+                  type: { type: string, enum: [image/jpeg, image/webp] }
+                  base64: { type: string, maxLength: 409600 }
+    PutDesignPartResult:
+      type: object
+      required: [partKey, created]
+      properties:
+        partKey: { type: string }
+        created: { type: boolean, description: 作ったら真、置き換えたら偽 }
+    DesignPartExample:
+      type: object
+      required: [position, entryKey, entryId, title, url]
+      properties:
+        position: { type: integer, minimum: 1, maximum: 6 }
+        entryKey: { type: string }
+        entryId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: 同じ件の名前のデザインの解析結果の番号（無ければ null） }
+        title: { type: string, maxLength: 200 }
+        url: { type: string, maxLength: 2048 }
+    DesignPartCatalogItem:
+      type: object
+      required: [partKey, nameJa, nameEn, description, group, order, updatedAt, examples]
+      description: パーツ図鑑のパーツ1つ（BD-07 ENT-034、ENT-035。CR-045）
+      properties:
+        partKey: { type: string }
+        nameJa: { type: string, maxLength: 40 }
+        nameEn: { type: string, maxLength: 60 }
+        description: { type: string, maxLength: 200 }
+        group: { $ref: '#/components/schemas/DesignPartGroup' }
+        order: { type: integer }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        examples:
+          type: array
+          maxItems: 6
+          items: { $ref: '#/components/schemas/DesignPartExample' }
+    DesignPartCatalog:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DesignPartCatalogItem' }
     Date:
       type: string
       pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'

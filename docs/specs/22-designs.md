@@ -1,13 +1,13 @@
 ---
 status: draft
-範囲: デザインのリンクを残す（FN-065）、一覧と削除（FN-066）、vogue への提供と解析済みの受信（IF-021。FN-067）、Designs の画面（SCR-021）と Library の行、Android の共有の受け口とブックマークレット。CR-043。vogue の解析結果の受信（IF-022。FN-068）と、テイスト別の並びとデザインの詳細（FN-069。SCR-021、SCR-022）。CR-044
+範囲: デザインのリンクを残す（FN-065）、一覧と削除（FN-066）、vogue への提供と解析済みの受信（IF-021。FN-067）、Designs の画面（SCR-021）と Library の行、Android の共有の受け口とブックマークレット。CR-043。vogue の解析結果の受信（IF-022。FN-068）と、テイスト別の並びとデザインの詳細（FN-069。SCR-021、SCR-022）。CR-044。パーツ図鑑の受信（IF-023。FN-070）と表示（FN-071。SCR-021）。CR-045
 ---
 
 # 22. デザインのリンク（Designs）仕様
 
-**親**: [`00-overview.md`](./00-overview.md) ｜ **担当**: Backend、Frontend ｜ **範囲**: デザインのリンクを残す（FN-065）、一覧と削除（FN-066）、vogue への提供と解析済みの受信（IF-021。FN-067）、Designs の画面（SCR-021）と Library の行、Android の共有の受け口とブックマークレット。CR-043。vogue の解析結果の受信（IF-022。FN-068）と、テイスト別の並びとデザインの詳細（FN-069。SCR-021、SCR-022）。CR-044
+**親**: [`00-overview.md`](./00-overview.md) ｜ **担当**: Backend、Frontend ｜ **範囲**: デザインのリンクを残す（FN-065）、一覧と削除（FN-066）、vogue への提供と解析済みの受信（IF-021。FN-067）、Designs の画面（SCR-021）と Library の行、Android の共有の受け口とブックマークレット。CR-043。vogue の解析結果の受信（IF-022。FN-068）と、テイスト別の並びとデザインの詳細（FN-069。SCR-021、SCR-022）。CR-044。パーツ図鑑の受信（IF-023。FN-070）と表示（FN-071。SCR-021）。CR-045
 
-設計の正本は `docs/upstream/` の上流工程の書類である。この仕様書は、DD-11 実装単位一覧が書き出した実装への引き渡しで、設計の中身を書き写さず、書類と節で指す。CR-043（2026-12-11 RD-01 SH01 の決定「作って」。コーディネーター経由）で足した。CR-044（2026-12-12 RD-01 SH01 の決定。コーディネーター経由）で、vogue の解析結果を NEXUS の中でテイスト別に見ることを足した。
+設計の正本は `docs/upstream/` の上流工程の書類である。この仕様書は、DD-11 実装単位一覧が書き出した実装への引き渡しで、設計の中身を書き写さず、書類と節で指す。CR-043（2026-12-11 RD-01 SH01 の決定「作って」。コーディネーター経由）で足した。CR-044（2026-12-12 RD-01 SH01 の決定。コーディネーター経由）で、vogue の解析結果を NEXUS の中でテイスト別に見ることを足した。CR-045（2026-12-12 RD-01 SH01 の要望。コーディネーター経由）で、パーツ図鑑（パーツごとの名前と実例）を足した。
 
 ## 1. 目的
 
@@ -30,15 +30,16 @@ status: draft
 - 入口は Library の上の行。ホームの円形 HUD には置かない（Q-158）。Explore の検索と AI に質問の対象にしない（Q-160）。
 - 解析結果は件の名前で作るか置き換える。本人のリンクの分は `nexus-{designId}`（Q-161）。スクリーンショットは JPEG か WebP で 300 KiB まで、目安は横 720 ピクセルで 100 KiB 前後（Q-162）。本文は 512 KiB まで。一覧は3,000件まで。
 - 画面は「テイスト別」（初め）と「入れたリンク」のタブ。詳細は `/designs/entries/{entryId}`（Q-163）。リンクを消すと解析結果も消す。vogue が集めたものは消さない（Q-164）。種類の名前は「詳細」「一覧」「コンポーネント一覧」「その他」、「解析待ち」（Q-165）。
-- 配信元 vogue の鍵は IF-021、IF-022 だけに使える（Q-156、CR-044）。鍵は本人が FN-024（`sender-key issue vogue`）で作る。
+- パーツ図鑑はパーツの名前で作るか置き換え、実例は1〜6枚を全部入れ替える。画像は1枚 300 KiB まで、本文は 2.5 MiB まで（Q-166）。画面は Designs の3つ目のタブ「パーツ図鑑」（道 `/designs?tab=parts`）。実例は解析結果があれば SCR-022 へ、無ければ元のサイトを別のタブで開く（Q-167）。
+- 配信元 vogue の鍵は IF-021、IF-022、IF-023 だけに使える（Q-156、CR-044、CR-045）。鍵は本人が FN-024（`sender-key issue vogue`）で作る。
 
 ## 5. インターフェース
 
-DD-04 `listDesignLinks`、`postDesignLink`、`deleteDesignLink`、`listDesignLinksForSender`、`markDesignLinksAnalyzed`、`listDesignEntries`、`getDesignEntry`、`getDesignEntryScreenshot`、`putDesignEntry`（CR-044）（`docs/api/openapi.yaml`）。vogue に渡す形は BD-06 IF-022 3.2。PWA の manifest の `share_target`（DD-01 M01）。
+DD-04 `listDesignLinks`、`postDesignLink`、`deleteDesignLink`、`listDesignLinksForSender`、`markDesignLinksAnalyzed`、`listDesignEntries`、`getDesignEntry`、`getDesignEntryScreenshot`、`putDesignEntry`（CR-044）、`listDesignParts`、`getDesignPartImage`、`putDesignPart`（CR-045）（`docs/api/openapi.yaml`）。vogue に渡す形は BD-06 IF-022 3.2。PWA の manifest の `share_target`（DD-01 M01）。
 
 ## 6. エラー処理
 
-MSG-003、MSG-019、MSG-020、MSG-032〜MSG-034、MSG-078〜MSG-082（BD-09 1.1。MSG-081、MSG-082 は CR-044）。DD-06 E01〜E05、E08、E16。
+MSG-003、MSG-019、MSG-020、MSG-032〜MSG-034、MSG-078〜MSG-083（BD-09 1.1。MSG-081、MSG-082 は CR-044、MSG-083 は CR-045）。DD-06 E01〜E05、E08、E16。
 
 ## 7. スコープ外
 
@@ -64,3 +65,8 @@ vogue の側の作業（リンクを読んで AI で解析し、デザイン集�
   - 受け入れ基準: DD-10 TC219、TC220、TC215 が通る; 幅 390 ピクセルと iPad の幅（1180 ピクセル）で撮った画面を本人が見て確かめる
 - [ ] [人間] 本番に入れ直し（OP02）、vogue に解析結果を IF-022 で送る処理を作り、集めた約1,000件を送って、本番の Designs でテイスト別に見られることを確かめる（IF-022、BD-11、CR-044）
   - 受け入れ基準: RD-15 AC57 を本番で確かめる
+- [x] [Backend] マイグレーション `0014-design-part.sql`（`design_part`、`design_part_example`）、配信元 vogue に IF-023、M22 の読み書き、M47 のパーツを受ける・パーツ図鑑・実例の画像、入口の3つの operation を作り、`docs/api/openapi.yaml` に足す（FN-070、FN-071、DD-02、DD-03、DD-04、BD-06 IF-023、CR-045、Q-166）
+  - 受け入れ基準: DD-10 TC221、TC222、TC223、TC102 が通る
+- [x] [Frontend] Designs の画面（M48）に「パーツ図鑑」のタブ（名前の並び、パーツごとの名前・英語の名前・説明・実例）を足す（FN-071、BD-03 SCR-021、CR-045、Q-167）
+  - 受け入れ基準: DD-10 TC224 が通る; 幅 390 ピクセルと iPad の幅（1180 ピクセル）で撮った画面を本人が見て確かめる
+- [ ] [人間] 本番に入れ直し（OP02）、vogue がパーツ図鑑を IF-023 で送り、本番の Designs の「パーツ図鑑」でパーツごとの実例を見られることを確かめる（IF-023、BD-11、CR-045）

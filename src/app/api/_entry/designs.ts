@@ -1,6 +1,9 @@
 import {
   DESIGN_ENTRY_KEY_PATTERN,
   DESIGN_ENTRY_MAX_BODY_BYTES,
+  DESIGN_PART_EXAMPLES_MAX,
+  DESIGN_PART_KEY_PATTERN,
+  DESIGN_PART_MAX_BODY_BYTES,
   DESIGN_SCREENSHOT_MAX_BYTES,
   type DesignScreenshotType,
   isDesignUrl,
@@ -9,6 +12,7 @@ import {
   nexusEntryKey,
   postDesignLinkBodySchema,
   putDesignEntryBodySchema,
+  putDesignPartBodySchema,
 } from "../../../contracts/designs";
 import type { Designs } from "../../../server/designs";
 import { logLevelOf } from "../../../server/shared/errors";
@@ -27,18 +31,25 @@ import { readJsonBody, type SenderApiContext, senderApi } from "./sender-api";
 //   `getDesignEntry`           GET    `/api/app/designs/entries/{entryId}`            端末（CR-044）
 //   `getDesignEntryScreenshot` GET    `/api/app/designs/entries/{entryId}/screenshot` 端末（CR-044）
 //   `putDesignEntry`           PUT    `/api/designs/entries/{entryKey}` vogue（IF-022。CR-044）
+//   `listDesignParts`          GET    `/api/app/designs/parts`        端末。パーツ図鑑（CR-045）
+//   `getDesignPartImage`       GET    `/api/app/designs/parts/{partKey}/examples/{position}/image` 端末（CR-045）
+//   `putDesignPart`            PUT    `/api/designs/parts/{partKey}`  vogue（IF-023。CR-045）
 // - 端末: 3章 P01 で端末の鍵とオリジンを確かめる。本文の形が違えば 400 と MSG-019、
 //   URL の形が違えば 400 と MSG-079。残す・消すの失敗は 500 と MSG-003（操作「残す」「消す」）。
 // - IF-021: 3章 P02 で vogue の鍵を確かめる（使う連携 IF-021）。通らなければ 401 と MSG-032。
 //   印の本文が 64 KiB を超えれば 413 と MSG-034、形が違えば 400 と MSG-033（項目「items」）。
 // - IF-022: vogue の鍵（使う連携 IF-022）。本文が 512 KiB を超えれば 413 と MSG-034、形が違えば
 //   400 と MSG-033（外れた項目の名前）、本人のリンクが無ければ 404 と MSG-082（DD-02 FN-068、C18）。
+// - IF-023: vogue の鍵（使う連携 IF-023）。本文が 2.5 MiB を超えれば 413 と MSG-034、形が違えば
+//   400 と MSG-033（外れた項目の名前。DD-02 FN-070、C19）。
 
 const SAVE_TARGET = "FN-065";
 const LIST_TARGET = "FN-066";
 const SENDER_TARGET = "FN-067";
 const ENTRY_TARGET = "FN-068";
 const VIEW_TARGET = "FN-069";
+const PART_TARGET = "FN-070";
+const PART_VIEW_TARGET = "FN-071";
 const ID_PATTERN = /^[1-9][0-9]*$/;
 // 印の本文の上限（BD-06 IF-021 3.2）。
 const ANALYZED_MAX_BYTES = 64 * 1024;
@@ -63,6 +74,14 @@ export interface DesignEntryRouteContext {
 
 export interface DesignEntryKeyRouteContext {
   params: Promise<{ entryKey: string }>;
+}
+
+export interface DesignPartKeyRouteContext {
+  params: Promise<{ partKey: string }>;
+}
+
+export interface DesignPartImageRouteContext {
+  params: Promise<{ partKey: string; position: string }>;
 }
 
 function readNumberId(text: string): number | null {
@@ -353,6 +372,104 @@ export function putDesignEntry(
       usedInterface: "IF-022",
       target: ENTRY_TARGET,
       maxBodyBytes: DESIGN_ENTRY_MAX_BODY_BYTES,
+    },
+  );
+}
+
+export function listDesignParts(
+  context: DesignApiContext,
+): (request: Request) => Promise<Response> {
+  const handle = deviceApi(
+    context.deviceApi,
+    () => Response.json(context.designs.listParts()),
+    { target: PART_VIEW_TARGET },
+  );
+  return (request) => handle(request, undefined);
+}
+
+export function getDesignPartImage(
+  context: DesignApiContext,
+): (
+  request: Request,
+  routeContext: DesignPartImageRouteContext,
+) => Promise<Response> {
+  return deviceApi<DesignPartImageRouteContext>(
+    context.deviceApi,
+    async (_request, _info, routeContext) => {
+      const { partKey, position } = await routeContext.params;
+      const index = readNumberId(position);
+      const image =
+        !DESIGN_PART_KEY_PATTERN.test(partKey) ||
+        index === null ||
+        index > DESIGN_PART_EXAMPLES_MAX
+          ? null
+          : context.designs.getPartImage(partKey, index);
+      if (image === null) return errorResponse(404, "not_found", "MSG-019");
+      return new Response(new Uint8Array(image.data), {
+        status: 200,
+        headers: {
+          "content-type": image.type,
+          "cache-control": "private, max-age=86400",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    },
+    { target: PART_VIEW_TARGET },
+  );
+}
+
+export function putDesignPart(
+  context: DesignSenderContext,
+): (
+  request: Request,
+  routeContext: DesignPartKeyRouteContext,
+) => Promise<Response> {
+  const { logger } = context;
+  return senderApi<DesignPartKeyRouteContext>(
+    context,
+    async (_request, { requestId, body }, routeContext) => {
+      const refuse = (field: string): Response => {
+        logger.log({
+          level: logLevelOf("INPUT_INVALID"),
+          code: "INPUT_INVALID",
+          msg: "MSG-033",
+          target: PART_TARGET,
+          requestId,
+        });
+        return errorResponse(400, "bad_request", {
+          id: "MSG-033",
+          values: { 項目: field },
+        });
+      };
+      const { partKey } = await routeContext.params;
+      if (!DESIGN_PART_KEY_PATTERN.test(partKey)) return refuse("partKey");
+      const json = readJsonBody(body ?? new Uint8Array(0));
+      if (!json.ok) return refuse("body");
+      const parsed = putDesignPartBodySchema.safeParse(json.value);
+      if (!parsed.success) {
+        const first = parsed.error.issues[0]?.path[0];
+        return refuse(typeof first === "string" ? first : "body");
+      }
+      const images: { type: string; data: Uint8Array }[] = [];
+      for (const example of parsed.data.examples) {
+        const decoded = decodeDesignScreenshot(example.image);
+        if (decoded === null) return refuse("examples");
+        images.push({ type: example.image.type, data: decoded });
+      }
+      const result = context.designs.putPart({
+        partKey,
+        body: parsed.data,
+        images,
+      });
+      return Response.json(
+        { partKey, created: result.created },
+        { status: result.created ? 201 : 200 },
+      );
+    },
+    {
+      usedInterface: "IF-023",
+      target: PART_TARGET,
+      maxBodyBytes: DESIGN_PART_MAX_BODY_BYTES,
     },
   );
 }
