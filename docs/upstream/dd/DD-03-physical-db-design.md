@@ -26,6 +26,7 @@ updated: 2026-12-12
 - 1.11: `books_candidate_order_ix` の用途から FN-059 の並びを外した。FN-059 は BD-06 IF-018 に合わせて送られた順（`position` の順）に返す（2026-12-01。DD-02 1.13 と同じ直し。CR は立てない）。
 - 1.12: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、`design_link`（ENT-032）と、`sender_key` の配信元に `vogue` を足した。マイグレーション `0012-design-link.sql` を足した。
 - 1.13: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、`design_entry`（ENT-033）と、マイグレーション `0013-design-entry.sql` を足した。
+- 1.14: X-04 CR-045（2026-12-12 RD-01 SH01 の要望。コーディネーター経由。Q-166、Q-167 は AI の案）で、`design_part`（ENT-034）と `design_part_example`（ENT-035）と、マイグレーション `0014-design-part.sql` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -77,6 +78,8 @@ updated: 2026-12-12
 | `thinking_record` | ENT-031 思考トレの記録（CR-038） | 日付を主キーにし、`thinking_topic` を参照する。段の順を検査制約で守る | 年に約260件 |
 | `design_link` | ENT-032 デザインのリンク（CR-043） | URL を一意にする。解析した日時と AI の結果の組を検査制約で守る | 年に数百件 |
 | `design_entry` | ENT-033 デザインの解析結果（CR-044） | 件の名前を一意にする。出どころとリンクと件の名前の組を検査制約で守る。スクリーンショットは列の最後に置く（一覧で読まない） | 初めに約1,000件、その後は年に数百件 |
+| `design_part` | ENT-034 パーツ（CR-045） | パーツの名前を主キーにする | 約30件 |
+| `design_part_example` | ENT-035 パーツの実例（CR-045） | パーツと番号の組を主キーにし、パーツの中で件の名前を一意にする。パーツを消すと消える。画像は列の最後に置く（一覧で読まない） | 約180件 |
 | `vocab_answer` | ENT-027 単語の答え（CR-034） | 答えた日付の列（`answered_on`）を別に持つ。その日のやり直しの残りを日付で引くため | 1日数十件 |
 | `search_index` | 物理のみ（ENT-001、ENT-002、ENT-003、ENT-015、ENT-016 の検索の写し） | FN-018 の検索（大文字と小文字、全角と半角を区別せず、空白で区切った言葉を全て含む。Q-081 の答え）を、NFR-001 の時間に収めるため。FTS5 の仮想のテーブルにする（3章） | `content` と同じ数 |
 | `schema_migration` | 物理のみ | 当てたマイグレーションを残すため（5章） | マイグレーションの数 |
@@ -298,6 +301,31 @@ updated: 2026-12-12
 | `updated_at` | 置き換えた日時 | TEXT | 不可 | なし | 日時の検査 |
 | `screenshot_type` | 画像の種類 | TEXT | 可 | なし | 検査制約 空か `image/jpeg`、`image/webp`。`screenshot` と、両方空か両方値 |
 | `screenshot` | スクリーンショット | BLOB | 可 | なし | 検査制約 307,200 バイト（300 KiB）まで |
+
+#### `design_part`（ENT-034。CR-045）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `part_key` | パーツの名前 | TEXT | 不可 | なし | 主キー。検査制約 英小文字で始まり、英字、数字、`-` の40文字まで |
+| `name_ja` | 日本語の名前 | TEXT | 不可 | なし | 検査制約 1〜40 文字 |
+| `name_en` | 英語の名前 | TEXT | 不可 | なし | 検査制約 1〜60 文字 |
+| `description` | 説明 | TEXT | 不可 | なし | 検査制約 1〜200 文字 |
+| `part_group` | まとまり | TEXT | 不可 | なし | 検査制約 `section`、`element` のどちらか |
+| `sort_order` | 並びの順 | INTEGER | 不可 | なし | 検査制約 0〜999 |
+| `received_at` | 受けた日時 | TEXT | 不可 | なし | 日時の検査 |
+| `updated_at` | 置き換えた日時 | TEXT | 不可 | なし | 日時の検査 |
+
+#### `design_part_example`（ENT-035。CR-045）
+
+| カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
+|---|---|---|---|---|---|
+| `part_key` | パーツ | TEXT | 不可 | なし | 主キー（`part_key`、`position` の組）。外部キー `design_part`。削除はつられて消す |
+| `position` | 番号 | INTEGER | 不可 | なし | 主キー（同上）。検査制約 1〜6 |
+| `entry_key` | 件の名前 | TEXT | 不可 | なし | 一意（`part_key`、`entry_key` の組）。`design_entry` の `entry_key` と同じ検査制約（外部キーにしない。解析結果より先に届くことがあるため） |
+| `title` | 題名 | TEXT | 不可 | なし | 検査制約 1〜200 文字 |
+| `url` | URL | TEXT | 不可 | なし | `design_link` の `url` と同じ検査制約 |
+| `image_type` | 画像の種類 | TEXT | 不可 | なし | 検査制約 `image/jpeg`、`image/webp` のどちらか |
+| `image` | 画像 | BLOB | 不可 | なし | 検査制約 1〜307,200 バイト（300 KiB） |
 
 #### `article_relation`（ENT-004）
 
@@ -613,6 +641,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0011-thinking.sql` の中身（CR-038） | 1行目に `-- nexus:foreign-keys-off` と書く。(1) `thinking_topic`、`thinking_record` を作る。(2) `ai_run` を、目的の検査制約に `adversary`、`judge` を足し、`thinking_date`（空を許し、外部キー `thinking_record`）と「目的に合う1つだけを持つ」検査制約を足した形で作り直す（新しい表を作り、行を写し、古い表を消し、名前を替え、索引6つと `ai_run_thinking_ix` を作る）。値は変えない。`ai_run` は1年分で数千件の見込みで、当てる時間は数秒の見込み |
 | `0012-design-link.sql` の中身（CR-043） | (1) `sender_key` を、`sender` の検査制約に `vogue` を足した形で作り直す（`0010-notice-senders.sql` と同じ。参照する表は無いので、外部キーの検査は止めない）。値は変えない。(2) `design_link` と、3章の索引 `design_link_pending_ix` を作る |
 | `0013-design-entry.sql` の中身（CR-044） | `design_entry` と、3章の索引 `design_entry_received_ix` を作る。既存の表は変えないので、外部キーの検査は止めない。`sender_key` は変えない（vogue の鍵に連携を足すのは M12 の表だけ） |
+| `0014-design-part.sql` の中身（CR-045） | `design_part` と `design_part_example` を作る。既存の表は変えないので、外部キーの検査は止めない。`sender_key` は変えない（vogue の鍵に IF-023 を足すのは M12 の表だけ） |
 | 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、`0008-vocab.sql`（CR-034）と `0009-books.sql`（CR-036）は表を足すだけで、`0010-notice-senders.sql`（CR-037）は `sender_key` と `notice` を、`0011-thinking.sql`（CR-038）は `ai_run` を作り直して行を写すだけで値は変えず、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応
@@ -640,6 +669,8 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | ENT-031 | `thinking_record` | なし（CR-038） |
 | ENT-032 | `design_link` | なし（CR-043） |
 | ENT-033 | `design_entry` | なし（CR-044） |
+| ENT-034 | `design_part` | なし（CR-045） |
+| ENT-035 | `design_part_example` | なし（CR-045） |
 | ENT-006（確かめた方法。CR-024） | `research_approach_seen` | 方法ごとの1行に分けた（2.1） |
 | 物理のみ | `search_index` | FN-018 の検索のための写し（2.1） |
 | 物理のみ | `schema_migration` | マイグレーションの記録（5章。NFR-005、NFR-023） |

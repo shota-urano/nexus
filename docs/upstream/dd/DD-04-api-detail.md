@@ -32,6 +32,7 @@ updated: 2026-12-12
 - 1.15: X-04 CR-038（2026-11-30 RD-01 SH01 が承認）で、思考トレの operation（`listThinking`、`getThinking`、`openThinking`、`putThinkingAnswer`、`putThinkingWeakness`、`retryThinkingRun`、`postThinkingTopic`、`getThinkingRecordForSender`）を足した（`openapi.yaml`）。`getHome` に `thinking` を足した。
 - 1.17: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、デザインのリンクの operation（`listDesignLinks`、`postDesignLink`、`deleteDesignLink`、`listDesignLinksForSender`、`markDesignLinksAnalyzed`）を足した（`openapi.yaml`）。
 - 1.18: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、デザインの解析結果の operation（`listDesignEntries`、`getDesignEntry`、`getDesignEntryScreenshot`、`putDesignEntry`）を足し、`DesignLink` に `entryId` を足した（`openapi.yaml`）。
+- 1.19: X-04 CR-045（2026-12-12 RD-01 SH01 の要望。コーディネーター経由。Q-166、Q-167 は AI の案）で、パーツ図鑑の operation（`listDesignParts`、`getDesignPartImage`、`putDesignPart`）を足した（`openapi.yaml`）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -119,6 +120,9 @@ updated: 2026-12-12
 | `getDesignEntry` | GET `/api/app/designs/entries/{entryId}` | 端末に公開（CR-044） | Get | E03、E05、E08、E16 |
 | `getDesignEntryScreenshot` | GET `/api/app/designs/entries/{entryId}/screenshot` | 端末に公開（CR-044） | Get（画像の中身を、保存した種類で返す） | E03、E05、E08、E16 |
 | `putDesignEntry` | PUT `/api/designs/entries/{entryKey}` | 配信元に公開（CR-044。使う連携 IF-022） | 作るか置き換える（件の名前で1件。何度送っても1件） | E01、E02、E03、E05、E08、E16 |
+| `listDesignParts` | GET `/api/app/designs/parts` | 端末に公開（CR-045） | List（並びの順に全部。続きは持たない） | E03、E08、E16 |
+| `getDesignPartImage` | GET `/api/app/designs/parts/{partKey}/examples/{position}/image` | 端末に公開（CR-045） | Get（画像の中身を、保存した種類で返す） | E03、E05、E08、E16 |
+| `putDesignPart` | PUT `/api/designs/parts/{partKey}` | 配信元に公開（CR-045。使う連携 IF-023） | 作るか置き換える（パーツの名前で1つ。実例は全部入れ替える） | E01、E02、E03、E08、E16 |
 | `listNotices` | GET `/api/app/notices` | 端末に公開（CR-033） | List（最後に届いた日時の新しい順に100件まで。続きは持たない） | E03、E08、E16 |
 | `getNotice` | GET `/api/app/notices/{contentId}` | 端末に公開（CR-033） | Get | E03、E05、E08、E16 |
 | `listEssenceSets` | GET `/api/app/essence/sets` | 端末に公開（CR-026） | List | E01、E03、E08、E16 |
@@ -153,6 +157,7 @@ updated: 2026-12-12
 | `postThinkingTopic`、`getThinkingRecordForSender` | 配信元の鍵が sharpen のもの（IF-019、IF-020。CR-038）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `listDesignLinksForSender`、`markDesignLinksAnalyzed` | 配信元の鍵が vogue のもの（IF-021。CR-043）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `putDesignEntry` | 配信元の鍵が vogue のもの（IF-022。CR-044）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
+| `putDesignPart` | 配信元の鍵が vogue のもの（IF-023。CR-045）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `getHealth` | 鍵を求めない（Q-084 の答え、BD-10 2章。CR-011）。返すのは待ちの数と処理中の数と一番古い待ちの日時だけにし、内容と鍵は返さない | - |
 
 - 鍵が無い、正しくない、取り消した、その連携を使えない、を応答で分けない。どれも 401 と MSG-032（配信元）か MSG-020（端末）にする。どの鍵が生きているかを外から分からなくするためである（BD-06 4.2、BD-10 T02）。
@@ -190,6 +195,7 @@ updated: 2026-12-12
 | `deleteDesignLink` | 冪等。2回目も 204（CR-043） |
 | `markDesignLinksAnalyzed` | 冪等。最初に入れた解析した日時と結果を変えない（CR-043） |
 | `putDesignEntry` | 冪等。同じ件の名前は何度送っても1件で、最後に送った中身になる。1回目は 201、2回目からは 200（CR-044） |
+| `putDesignPart` | 冪等。同じパーツの名前は何度送っても1つで、最後に送った中身になる。1回目は 201、2回目からは 200（CR-045） |
 | `openRegistration` | 冪等でない。登録コードは1回だけ使え、2回目は MSG-021 になる（BD-02 FN-023） |
 
 再送してよい応答:
@@ -300,6 +306,9 @@ updated: 2026-12-12
 | `getDesignEntry` | なし（CR-044） | NFR-001 |
 | `getDesignEntryScreenshot` | なし（CR-044） | NFR-001 |
 | `putDesignEntry` | `design_entry`（作るか置き換える）、`design_link`（本人のリンクの分は `analyzed_at`、`detected_kind`、`result_note`。CR-044） | - |
+| `listDesignParts` | なし（CR-045） | NFR-001 |
+| `getDesignPartImage` | なし（CR-045） | NFR-001 |
+| `putDesignPart` | `design_part`（作るか置き換える）、`design_part_example`（そのパーツの行を全部入れ替える。CR-045） | - |
 
 - 端末の鍵が通るたびに `device` の `last_used_at` を変える。この更新は全ての `/api/app/` の操作に共通で、表の各行には書かない（BD-02 1章）。
 - 監査ログは残さない（Q-059 の答え）。AI の実行と受け取りの記録は表の `ai_run` と `delivery` に残す（NFR-020）。

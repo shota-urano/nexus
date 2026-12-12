@@ -47,7 +47,8 @@ export const SENDER_INTERFACES = {
   se: ["IF-015"],
   // 本人のデザイン集。まだ解析していないデザインのリンクを読み、解析済みの印を返す（IF-021。CR-043。Q-156 の AI の案）。
   // 解析結果を1件ずつ送る（IF-022。CR-044。Q-161 の AI の案）。
-  vogue: ["IF-021", "IF-022"],
+  // パーツ図鑑のパーツを1つずつ送る（IF-023。CR-045。Q-166 の AI の案）。
+  vogue: ["IF-021", "IF-022", "IF-023"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Sender = keyof typeof SENDER_INTERFACES;
