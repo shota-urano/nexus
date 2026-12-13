@@ -582,6 +582,34 @@ describe("TC232b 30分を過ぎた AI の発言（CR-046。Codex の点検の指
   });
 });
 
+describe("TC232c 30分をまたいだ AI の発言（CR-046。Codex の点検の指摘）", () => {
+  it("29分に始めた AI の発言ができたのが31分なら、残さずに消す", async () => {
+    await sendTopic(sparringTopic());
+    await open(TODAY);
+    clock.set(at(1));
+    await answer(TODAY, "v1", { text: "やめる", confidence: 70 });
+    await runAi("反論");
+    for (const minute of [9, 18, 27]) {
+      clock.set(at(minute));
+      await timer(TODAY, "activity");
+    }
+    clock.set(at(29));
+    await turn(TODAY, "考え");
+    // AI を呼んでいる間に時計が31分へ進む。
+    const late = runner(() => {
+      clock.set(at(31));
+      return { steps: [{ text: "途中の文" }, { result: "遅い発言" }] };
+    });
+    await late.aiRunner.runOnce();
+    expect(late.fake.calls).toHaveLength(1);
+    expect(
+      thinking()
+        .get(TODAY)
+        .turns.map((t) => t.speaker),
+    ).toEqual(["ai", "self"]);
+  });
+});
+
 describe("TC233 今までのお題の後方互換（CR-046）", () => {
   it("壁打ち役の指示が無いお題は、反論1回と評価のまま進み、新しい欄は空で返す。壁打ちの API は断る", async () => {
     await sendTopic({

@@ -91,7 +91,13 @@ export async function runThinking(
     try {
       inWriteTransaction(db, () => {
         if (step === "sparring") {
-          streamSparringTurn(db, date, prompt.turnSeq ?? 0, snapshot);
+          streamSparringTurn(
+            db,
+            date,
+            prompt.turnSeq ?? 0,
+            snapshot,
+            clock.now(),
+          );
         } else if (step === "adversary" || step === "judge") {
           setThinkingAiText(db, date, step, snapshot);
         }

@@ -720,6 +720,7 @@ export function capAiTurn(text: string): string {
 
 // AI の壁打ちの発言をできたことにする（M25 が書き込みのトランザクションの中で呼ぶ。CR-046）。
 // 250字で切り、16分を過ぎていれば最後に「そろそろ v2 を書いてください。」を添え、時計に AI の発言を知らせる。
+// できた時点で30分を過ぎていたら、発言を残さずに消す（統合設計 3「30分を過ぎたら AI は発言せず」）。
 export function finishSparringTurn(
   db: Database,
   date: string,
@@ -729,7 +730,13 @@ export function finishSparringTurn(
 ): number {
   const record = findThinkingRecord(db, date);
   if (record === null) return 0;
-  const parts = timerParts(record, listThinkingPauses(db, date), at.getTime());
+  const pauses = listThinkingPauses(db, date);
+  // できた時点で30分を過ぎていたら、AI は発言しないので残さない。
+  if (record.v2LockedAt === null && overStop(record, pauses, at)) {
+    deletePendingAiTurns(db, date);
+    return 0;
+  }
+  const parts = timerParts(record, pauses, at.getTime());
   let body = capAiTurn(text);
   if (
     parts.counted >= THINKING_TIMER.nudgeMinutes * MINUTE_MS &&
@@ -758,7 +765,12 @@ export function streamSparringTurn(
   date: string,
   seq: number,
   text: string,
+  at: Date,
 ): void {
+  // 30分を過ぎたら途中の文も見せない（できた時点で消す）。
+  const record = findThinkingRecord(db, date);
+  if (record === null) return;
+  if (overStop(record, listThinkingPauses(db, date), at)) return;
   setPendingAiTurnText(db, date, seq, capAiTurn(text));
 }
 
