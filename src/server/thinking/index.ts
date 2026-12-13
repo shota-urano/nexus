@@ -214,6 +214,18 @@ function timerParts(
   };
 }
 
+// 数えた分が30分を過ぎたか（過ぎたら AI は発言しない）。
+function overStop(
+  record: ThinkingRecordRow,
+  pauses: readonly ThinkingPauseRow[],
+  at: Date,
+): boolean {
+  return (
+    timerParts(record, pauses, at.getTime()).counted >=
+    THINKING_TIMER.stopMinutes * MINUTE_MS
+  );
+}
+
 export function thinkingTimerOf(
   record: ThinkingRecordRow,
   pauses: readonly ThinkingPauseRow[],
@@ -595,6 +607,10 @@ export function createThinking(deps: {
           if (pending === null || record.v2LockedAt !== null) {
             throw stateConflict();
           }
+          // 30分を過ぎたら AI は発言しないので、送り直さない。
+          if (overStop(record, listThinkingPauses(db, date), at)) {
+            throw stateConflict();
+          }
           setPendingAiTurnText(db, date, pending.seq, "");
         } else if (step === "weakness") {
           if (
@@ -726,6 +742,11 @@ export function finishSparringTurn(
   return changed;
 }
 
+// 動かせない AI の発言（v2 の後か30分を過ぎた）を消す（M25 が渡す内容を作れなかったとき）。
+export function dropPendingSparringTurn(db: Database, date: string): void {
+  deletePendingAiTurns(db, date);
+}
+
 // できていない AI の発言の途中の文を空に戻す（送り直しの前）。
 export function clearPendingSparringTurn(db: Database, date: string): void {
   const pending = findPendingAiTurn(db, date);
@@ -808,7 +829,8 @@ export function buildThinkingPrompt(
       if (
         record.v1LockedAt === null ||
         record.v2LockedAt !== null ||
-        pending === null
+        pending === null ||
+        overStop(record, pauses, now)
       ) {
         return null;
       }

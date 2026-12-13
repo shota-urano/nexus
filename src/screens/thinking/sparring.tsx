@@ -39,9 +39,10 @@ export function timerView(
   const passed = Math.max(0, (now - receivedAt) / 1000);
   const idleIn = THINKING_TIMER.idleMinutes * MINUTE - sinceLast;
   if (passed >= idleIn) {
+    // サーバと同じく、最後の入力の時刻で止まったとみなす。
     return {
       state: "idle",
-      counted: Math.max(0, timer.countedSeconds + Math.max(0, idleIn)),
+      counted: Math.max(0, timer.countedSeconds - Math.max(0, sinceLast)),
     };
   }
   return { state: "running", counted: timer.countedSeconds + passed };
@@ -189,6 +190,7 @@ export function SparringTimer({
 
 export function SparringLog({
   detail,
+  receivedAt,
   pending,
   onSend,
   onRetry,
@@ -197,6 +199,7 @@ export function SparringLog({
   writingV2,
 }: {
   detail: ThinkingDetail;
+  receivedAt: number;
   pending: boolean;
   onSend: (text: string) => Promise<boolean>;
   onRetry: () => void;
@@ -212,9 +215,19 @@ export function SparringLog({
     (turn) =>
       turn.speaker === "ai" && turn.at === null && turn.state === "failed",
   );
-  // 30分を過ぎたら入力を閉じる（サーバの数えた秒で決める。サーバも 409 で断る）。
-  const closed =
-    (detail.timer?.countedSeconds ?? 0) >= THINKING_TIMER.stopMinutes * MINUTE;
+  // 30分を過ぎたら入力を閉じる（画面の時計と同じ数え方。サーバも 409 で断る）。
+  const [now, setNow] = useState(() => Date.now());
+  const timerState = detail.timer?.state ?? null;
+  useEffect(() => {
+    if (timerState !== "running") return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [timerState]);
+  const counted =
+    detail.timer === null
+      ? 0
+      : timerView(detail.timer, receivedAt, Math.max(now, receivedAt)).counted;
+  const closed = counted >= THINKING_TIMER.stopMinutes * MINUTE;
   return (
     <section aria-label="壁打ち" className="flex flex-col gap-3">
       <h3 className="font-bold">壁打ち</h3>

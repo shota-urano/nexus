@@ -544,6 +544,44 @@ describe("TC232 壁打ちの失敗と送り直し（CR-046）", () => {
   });
 });
 
+describe("TC232b 30分を過ぎた AI の発言（CR-046。Codex の点検の指摘）", () => {
+  it("29分で失敗した AI の発言は、30分を過ぎたら送り直せず、待っていた発言は動かさずに消す", async () => {
+    await sendTopic(sparringTopic());
+    await open(TODAY);
+    clock.set(at(1));
+    await answer(TODAY, "v1", { text: "やめる", confidence: 70 });
+    await runAi("反論");
+    for (const minute of [9, 18, 27]) {
+      clock.set(at(minute));
+      await timer(TODAY, "activity");
+    }
+    clock.set(at(29));
+    await turn(TODAY, "考え");
+    const failing = runner({ steps: [{ raw: "壊れた行" }] });
+    await failing.aiRunner.runOnce();
+    await failing.aiRunner.runOnce();
+    expect(thinking().get(TODAY).turns.at(-1)).toMatchObject({
+      speaker: "ai",
+      state: "failed",
+    });
+    clock.set(at(31));
+    expect((await retry(TODAY, "sparring")).status).toBe(409);
+
+    // 待ちに入った後で30分を過ぎた発言は、AI を呼ばずに消す。
+    db.prepare(
+      "UPDATE ai_run SET state = 'queued', started_at = NULL, finished_at = NULL, failure_reason = NULL WHERE ai_run_id = (SELECT MAX(ai_run_id) FROM ai_run)",
+    ).run();
+    const late = runner({ steps: [{ result: "遅い発言" }] });
+    await late.aiRunner.runOnce();
+    expect(late.fake.calls).toHaveLength(0);
+    expect(
+      thinking()
+        .get(TODAY)
+        .turns.map((t) => t.speaker),
+    ).toEqual(["ai", "self"]);
+  });
+});
+
 describe("TC233 今までのお題の後方互換（CR-046）", () => {
   it("壁打ち役の指示が無いお題は、反論1回と評価のまま進み、新しい欄は空で返す。壁打ちの API は断る", async () => {
     await sendTopic({

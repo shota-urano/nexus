@@ -241,15 +241,58 @@ describe("TC235 壁打ちの画面（SCR-020。CR-046）", () => {
     expect((box as HTMLInputElement).value).toBe("分母を見ない");
   });
 
-  it("時計の表示は、受け取ってからの秒を足し、最後の入力から10分で止まったとみなす", () => {
+  it("時計の表示は、受け取ってからの秒を足し、最後の入力から10分で止まったとみなす（数えた秒は最後の入力の時刻まで）", () => {
     const base = { ...timer(100), lastActivityAt: AT, serverNow: AT };
     expect(timerView(base, 1000, 61_000)).toEqual({
       state: "running",
       counted: 160,
     });
-    expect(timerView(base, 1000, 1000 + 11 * 60 * 1000)).toEqual({
+    // サーバと同じく最後の入力の時刻で止める（受け取った時点で最後の入力から 60 秒）。
+    const later = { ...base, serverNow: "2026-12-01T09:01:00.000+09:00" };
+    expect(timerView(later, 1000, 1000 + 11 * 60 * 1000)).toEqual({
       state: "idle",
-      counted: 700,
+      counted: 40,
     });
+  });
+
+  it("入力中の知らせの応答が、その後の v1 の確定より遅れて届いても、確定した v1 を戻さない（Codex の点検の指摘）", async () => {
+    const before = detail({
+      status: "not_started",
+      v1: null,
+      turns: [],
+      timer: timer(60),
+    });
+    const after = detail({
+      turns: [{ seq: 1, speaker: "ai", text: "", at: null, state: "queued" }],
+    });
+    let releaseActivity: (response: Response) => void = () => {};
+    const activity = new Promise<Response>((resolve) => {
+      releaseActivity = resolve;
+    });
+    fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/app/thinking") return json(LIST);
+      if (url.endsWith("/opened")) return json(before);
+      if (url.endsWith("/timer")) return activity;
+      if (url.endsWith("/answers/v1")) return json(after);
+      return json(after);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ThinkingScreen />);
+    const v1 = await screen.findByRole("region", { name: "v1" });
+    fireEvent.change(within(v1).getByRole("textbox", { name: "v1 の答え" }), {
+      target: { value: "やめる" },
+    });
+    fireEvent.change(
+      within(v1).getByRole("combobox", { name: "v1 の確信度" }),
+      { target: { value: "70" } },
+    );
+    fireEvent.click(within(v1).getByRole("button", { name: "確定" }));
+    fireEvent.click(screen.getByRole("button", { name: "確定する" }));
+    expect(await screen.findByText("v1（確信度 70%。確定済み）")).toBeTruthy();
+    releaseActivity(json(before));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText("v1（確信度 70%。確定済み）")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "v1 の答え" })).toBeNull();
   });
 });

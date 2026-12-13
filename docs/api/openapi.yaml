@@ -3208,6 +3208,9 @@ components:
     ThinkingTopicPayload:
       type: object
       required: [date, kind, theme, topicMd, answerFormatMd]
+      anyOf:
+        - required: [sparringRoleMd]
+        - required: [adversaryRoleMd, judgeRoleMd]
       description: |
         IF-019 の本文（BD-06 IF-019 3.2。CR-038）。知らない項目は読み捨てる。
         CR-046: sparringRoleMd があれば壁打ちの回（adversaryRoleMd と judgeRoleMd は要らず、送っても使わない）。

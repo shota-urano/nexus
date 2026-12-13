@@ -194,7 +194,10 @@ export function ThinkingScreen() {
   const [detail, setDetailState] = useState<ThinkingDetail | null>(null);
   // 詳細を受け取った端末の時刻（時計の表示に使う）。
   const [receivedAt, setReceivedAt] = useState(0);
+  // 詳細を置き換えた回数。入力中の知らせの応答が、その後の確定などの応答を古い値で戻さないために使う。
+  const detailVersion = useRef(0);
   const setDetail = useCallback((value: ThinkingDetail) => {
+    detailVersion.current += 1;
     setDetailState(value);
     setReceivedAt(Date.now());
   }, []);
@@ -313,9 +316,17 @@ export function ThinkingScreen() {
     if (now - lastActivityPing.current < THINKING_ACTIVITY_MS) return;
     lastActivityPing.current = now;
     const date = detail.date;
+    const version = detailVersion.current;
     void postThinkingTimer(date, "activity").then(
       (result) => {
-        if (result.status === "ok") setDetail(result.value);
+        // 送った後にほかの応答で詳細が変わっていれば、この応答は古いので使わない。
+        if (
+          result.status === "ok" &&
+          result.value.date === date &&
+          detailVersion.current === version
+        ) {
+          setDetail(result.value);
+        }
       },
       () => undefined,
     );
@@ -484,6 +495,7 @@ export function ThinkingScreen() {
               {detail.v2 === null && (
                 <SparringLog
                   detail={detail}
+                  receivedAt={receivedAt}
                   pending={pending}
                   writingV2={writingV2}
                   onTyping={onTyping}

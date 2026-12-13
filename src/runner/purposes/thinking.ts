@@ -15,6 +15,7 @@ import { NexusError } from "../../server/shared/errors";
 import type { Logger } from "../../server/shared/logger";
 import {
   buildThinkingPrompt,
+  dropPendingSparringTurn,
   finishSparringTurn,
   streamSparringTurn,
   weaknessDraftOf,
@@ -67,7 +68,11 @@ export async function runThinking(
   );
   if (prompt === null) {
     // 段がもう終わっているか、記録が無い。二重に動かさない（DD-02 FN-062 手順 1）。
-    inWriteTransaction(db, () => completeRun(db, run.aiRunId, clock.now()));
+    // 壁打ちの発言は、v2 の後か30分を過ぎたら動かさず、待っていた発言を消す（CR-046）。
+    inWriteTransaction(db, () => {
+      if (step === "sparring") dropPendingSparringTurn(db, date);
+      completeRun(db, run.aiRunId, clock.now());
+    });
     logger.log({
       level: "warn",
       target: "FN-062",
