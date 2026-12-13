@@ -16,7 +16,7 @@ import { SPARRING_TEXTS } from "../src/screens/thinking/messages";
 import { timerView } from "../src/screens/thinking/sparring";
 import { ThinkingScreen } from "../src/screens/thinking/thinking-screen";
 
-// CR-046: Thinking の画面の壁打ちの回（時計、発言の記録、「v2 を書く」、今日の本質、弱点1行の案、前の日の採点）。
+// CR-046: Thinking の画面の壁打ちの回（時計、発言の記録、「直した答えを書く」、今日の本質、弱点1行の案、前の日の採点）。
 
 const TODAY = "2026-12-01";
 const AT = "2026-12-01T09:00:00.000+09:00";
@@ -53,7 +53,7 @@ function detail(overrides: Partial<ThinkingDetail> = {}): ThinkingDetail {
     evidenceMd: null,
     essenceMd: null,
     previousScoreMd:
-      "昨日 70%。今日も同じ考え方を別の場面で\n\nA 半分: v1 に無かった",
+      "昨日 70%。今日も同じ考え方を別の場面で\n\nA 半分: 最初の答えに無かった",
     status: "sparring",
     openedAt: AT,
     v1: { text: "やめる", confidence: 70, lockedAt: AT },
@@ -119,7 +119,7 @@ afterEach(() => {
 });
 
 describe("TC235 壁打ちの画面（SCR-020。CR-046）", () => {
-  it("時計は残り時間と「そろそろ v2」、発言の記録を出し、発言を送り、「v2 を書く」で v2 の欄を開く。本質は v2 の前は出さない", async () => {
+  it("時計は残り時間と「そろそろ答えを直す時間」、発言の記録を出し、発言を送り、「直した答えを書く」で v2 の欄を開く。本質は v2 の前は出さない", async () => {
     let current = detail();
     stub((url) => {
       if (url === "/api/app/thinking") return json(LIST);
@@ -145,7 +145,7 @@ describe("TC235 壁打ちの画面（SCR-020。CR-046）", () => {
     expect(within(log).getByText("相談の数の話がありません")).toBeTruthy();
     expect(within(log).getByText("燃えたら減るかも")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "今日の本質" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "v2" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "直した答え" })).toBeNull();
 
     fireEvent.change(
       within(log).getByRole("textbox", { name: "壁打ちの発言" }),
@@ -174,9 +174,11 @@ describe("TC235 壁打ちの画面（SCR-020。CR-046）", () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "v2 を書く" }));
-    const v2 = screen.getByRole("region", { name: "v2" });
-    expect(within(v2).getByRole("textbox", { name: "v2 の答え" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "直した答えを書く" }));
+    const v2 = screen.getByRole("region", { name: "直した答え" });
+    expect(
+      within(v2).getByRole("textbox", { name: "直した答え" }),
+    ).toBeTruthy();
     // 前の日の採点はいちばん下に折りたたんで出す。これまでの Essence の記録へ移れる。
     const previous = screen.getByRole("region", { name: "前の日の採点" });
     expect(previous.querySelector("details")?.open).toBe(false);
@@ -186,6 +188,11 @@ describe("TC235 壁打ちの画面（SCR-020。CR-046）", () => {
         .getByRole("link", { name: "これまでの Essence の記録" })
         .getAttribute("href"),
     ).toBe("/essence");
+    // 本人に通じない「v1」「v2」は、画面の文字にも読み上げの名前にも出さない（2026-12-13 本人の指摘）。
+    expect(document.body.textContent).not.toMatch(/v[12]/i);
+    for (const el of document.querySelectorAll("[aria-label]")) {
+      expect(el.getAttribute("aria-label")).not.toMatch(/v[12]/i);
+    }
   });
 
   it("20分を過ぎたら「+n分」、30分を過ぎたら入力を閉じる。中断中と無入力は止まっていると出し、再開を出す", async () => {
@@ -279,20 +286,22 @@ describe("TC235 壁打ちの画面（SCR-020。CR-046）", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<ThinkingScreen />);
-    const v1 = await screen.findByRole("region", { name: "v1" });
-    fireEvent.change(within(v1).getByRole("textbox", { name: "v1 の答え" }), {
+    const v1 = await screen.findByRole("region", { name: "最初の答え" });
+    fireEvent.change(within(v1).getByRole("textbox", { name: "最初の答え" }), {
       target: { value: "やめる" },
     });
     fireEvent.change(
-      within(v1).getByRole("combobox", { name: "v1 の確信度" }),
+      within(v1).getByRole("combobox", { name: "最初の答えの確信度" }),
       { target: { value: "70" } },
     );
     fireEvent.click(within(v1).getByRole("button", { name: "確定" }));
     fireEvent.click(screen.getByRole("button", { name: "確定する" }));
-    expect(await screen.findByText("v1（確信度 70%。確定済み）")).toBeTruthy();
+    expect(
+      await screen.findByText("最初の答え（確信度 70%。確定済み）"),
+    ).toBeTruthy();
     releaseActivity(json(before));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.getByText("v1（確信度 70%。確定済み）")).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: "v1 の答え" })).toBeNull();
+    expect(screen.getByText("最初の答え（確信度 70%。確定済み）")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "最初の答え" })).toBeNull();
   });
 });

@@ -59,7 +59,8 @@ export const THINKING_TIMER = {
   // 本人の入力も AI の発言も無いまま、この分たったら止まったとみなす
   idleMinutes: 10,
 } as const;
-export const THINKING_NUDGE_TEXT = "そろそろ v2 を書いてください。";
+export const THINKING_NUDGE_TEXT =
+  "そろそろ答えを直す時間です。直した答えを書いてください。";
 export const THINKING_WEAKNESS_MAX_CHARS = 200;
 export const DATE_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 

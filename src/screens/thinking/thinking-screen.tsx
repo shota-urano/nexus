@@ -84,7 +84,7 @@ function AnswerForm({
   return (
     <div className="flex flex-col gap-2">
       <textarea
-        aria-label={`${label} の答え`}
+        aria-label={label}
         value={text}
         rows={5}
         maxLength={4000}
@@ -97,7 +97,7 @@ function AnswerForm({
       <label className="flex items-center gap-2 text-sm">
         確信度
         <select
-          aria-label={`${label} の確信度`}
+          aria-label={`${label}の確信度`}
           value={confidence === null ? "" : String(confidence)}
           onChange={(event) =>
             setConfidence(
@@ -464,11 +464,11 @@ export function ThinkingScreen() {
             </details>
           </header>
 
-          <section aria-label="v1" className="flex flex-col gap-2">
-            <h3 className="font-bold">① 最初の答え（v1）</h3>
+          <section aria-label="最初の答え" className="flex flex-col gap-2">
+            <h3 className="font-bold">① 最初の答え</h3>
             {detail.v1 === null ? (
               <AnswerForm
-                label="v1"
+                label="最初の答え"
                 disabled={pending}
                 onConfirm={(text, confidence) =>
                   setConfirm({ step: "v1", text, confidence })
@@ -476,7 +476,7 @@ export function ThinkingScreen() {
                 onTyping={onTyping}
               />
             ) : (
-              <LockedAnswer label="v1" step={detail.v1} />
+              <LockedAnswer label="最初の答え" step={detail.v1} />
             )}
           </section>
 
@@ -534,11 +534,11 @@ export function ThinkingScreen() {
           {sparring &&
             (writingV2 || detail.v2 !== null) &&
             detail.v1 !== null && (
-              <section aria-label="v2" className="flex flex-col gap-2">
-                <h3 className="font-bold">② 答え直し（v2）</h3>
+              <section aria-label="直した答え" className="flex flex-col gap-2">
+                <h3 className="font-bold">② 直した答え</h3>
                 {detail.v2 === null ? (
                   <AnswerForm
-                    label="v2"
+                    label="直した答え"
                     disabled={pending}
                     onConfirm={(text, confidence) =>
                       setConfirm({ step: "v2", text, confidence })
@@ -546,7 +546,7 @@ export function ThinkingScreen() {
                     onTyping={onTyping}
                   />
                 ) : (
-                  <LockedAnswer label="v2" step={detail.v2} />
+                  <LockedAnswer label="直した答え" step={detail.v2} />
                 )}
               </section>
             )}
@@ -648,18 +648,18 @@ export function ThinkingScreen() {
           )}
 
           {!sparring && detail.adversary.doneAt !== null && (
-            <section aria-label="v2" className="flex flex-col gap-2">
-              <h3 className="font-bold">② 答え直し（v2）</h3>
+            <section aria-label="直した答え" className="flex flex-col gap-2">
+              <h3 className="font-bold">② 直した答え</h3>
               {detail.v2 === null ? (
                 <AnswerForm
-                  label="v2"
+                  label="直した答え"
                   disabled={pending}
                   onConfirm={(text, confidence) =>
                     setConfirm({ step: "v2", text, confidence })
                   }
                 />
               ) : (
-                <LockedAnswer label="v2" step={detail.v2} />
+                <LockedAnswer label="直した答え" step={detail.v2} />
               )}
             </section>
           )}

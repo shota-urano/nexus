@@ -41,7 +41,7 @@ export const THINKING_STATUS_LABELS = {
   not_started: "未着手",
   sparring: "壁打ち中",
   awaiting_adversary: "反論待ち",
-  awaiting_v2: "v2 待ち",
+  awaiting_v2: "直した答え待ち",
   awaiting_evaluation: "評価待ち",
   awaiting_weakness: "弱点の確定待ち",
   done: "完了",
@@ -52,10 +52,11 @@ export const CONFIDENCE_CHOICES = Array.from({ length: 11 }, (_, i) => i * 10);
 
 // 壁打ちの回の言葉（CR-046。統合設計 3「時間の扱い」）。
 export const SPARRING_TEXTS = {
-  nudge: "そろそろ v2",
+  nudge: "そろそろ答えを直す時間",
   over20:
-    "20分たちました。打ち切りはしません。区切りのよい所で v2 を書いてください。",
-  stopped30: "30分を過ぎたので、壁打ちはここまでです。v2 を書いてください。",
+    "20分たちました。打ち切りはしません。区切りのよい所で直した答えを書いてください。",
+  stopped30:
+    "30分を過ぎたので、壁打ちはここまでです。直した答えを書いてください。",
   paused: "中断しています",
   idle: "10分入力が無かったので、最後の入力の時刻で止まっています",
 } as const;

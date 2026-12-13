@@ -158,14 +158,14 @@ describe("TC208 Thinking の画面（SCR-020。FN-061〜FN-063）", () => {
     expect(screen.queryByRole("button", { name: "AI に質問" })).toBeNull();
     expect(screen.queryByText("証拠パック")).toBeNull();
 
-    const v1 = screen.getByRole("region", { name: "v1" });
-    fireEvent.change(within(v1).getByRole("textbox", { name: "v1 の答え" }), {
+    const v1 = screen.getByRole("region", { name: "最初の答え" });
+    fireEvent.change(within(v1).getByRole("textbox", { name: "最初の答え" }), {
       target: { value: "私の答え" },
     });
     const confirm = within(v1).getByRole("button", { name: "確定" });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(
-      within(v1).getByRole("combobox", { name: "v1 の確信度" }),
+      within(v1).getByRole("combobox", { name: "最初の答えの確信度" }),
       {
         target: { value: "70" },
       },
@@ -178,7 +178,9 @@ describe("TC208 Thinking の画面（SCR-020。FN-061〜FN-063）", () => {
     );
     fireEvent.click(confirm);
     fireEvent.click(screen.getByRole("button", { name: "確定する" }));
-    expect(await screen.findByText("v1（確信度 70%。確定済み）")).toBeTruthy();
+    expect(
+      await screen.findByText("最初の答え（確信度 70%。確定済み）"),
+    ).toBeTruthy();
     expect(screen.getByText("証拠パック")).toBeTruthy();
     expect(screen.getByText("反論を作っています")).toBeTruthy();
     expect(

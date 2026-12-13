@@ -313,7 +313,7 @@ export function SparringLog({
           className={`${buttonClass} border-hud-amber`}
           onClick={onWriteV2}
         >
-          v2 を書く
+          直した答えを書く
         </button>
       )}
     </section>

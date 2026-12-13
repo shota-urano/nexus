@@ -805,7 +805,8 @@ function transcriptOf(
 export const SPARRING_RULES = [
   `1回の発言は${THINKING_AI_TURN_MAX_CHARS}字までにしてください。`,
   "発言の中身は、次のどれか1つだけにしてください。1つの発言で2つ聞かないでください。(1) 問い返し: 本人の言葉のあいまいな所を聞く (2) 反例: 本人の理由が当てはまらない場面を1つ出す (3) 別の説明: 本人の結論と違う説明を1つ出す (4) 見分け方を聞く: 「何が分かれば、今の考えを変えますか」 (5) 確信度を聞く: 確信度が動いた、または動かない理由を聞く",
-  "壁打ちの記録にまだ AI の発言が無いときは、最初の1手として、v1 へのいちばん強い反論を出してください。",
+  "壁打ちの記録にまだ AI の発言が無いときは、最初の1手として、本人の最初の答えへのいちばん強い反論を出してください。",
+  "本人には「v1」「v2」という言い方が通じません。発言では「最初の答え」「直した答え」と言ってください。",
   "20分の間に、必ず1回「何が分かれば、今の考えを変えますか」と聞いてください。",
   "自分の結論、お題の答え、原則の名前、研究者、出典、研究の数字は言わないでください。本人の答えをほめたり、「正解に近い」と言ったりしないでください。答えを聞かれても言わず、「あなたはどう考えますか」と返してください。",
   "使ってよい事実は、お題、証拠パック、役の指示に書かれた原則の中身だけです。",
@@ -860,7 +861,7 @@ export function buildThinkingPrompt(
           { kind: "topic", body: topicBody },
           {
             kind: "v1",
-            body: answer("v1", record.v1Text, record.v1Confidence),
+            body: answer("最初の答え", record.v1Text, record.v1Confidence),
           },
           ...(topic.evidenceMd === null
             ? []
@@ -880,16 +881,22 @@ export function buildThinkingPrompt(
     return {
       rules: [
         "あなたは思考トレの記録係です。本人が確定する「弱点1行」の案を作ります。",
-        "v1、壁打ち、v2 の記録から、本人の考え方のつまずき（思考の癖）を1つだけ選び、「弱点: 」で始まる1行（200文字まで）で書いてください。次に同じ場面でどうするかが分かる言い方にしてください。",
+        "最初の答え（kind が v1）、壁打ち、直した答え（kind が v2）の記録から、本人の考え方のつまずき（思考の癖）を1つだけ選び、「弱点: 」で始まる1行（200文字まで）で書いてください。次に同じ場面でどうするかが分かる言い方にしてください。",
         "本人の答えをほめないでください。原則の名前は、今日の本質（kind が essence）に出てくるものだけ使ってかまいません。",
-        "材料は、お題（kind が topic）、v1、ここまでの壁打ち（kind が transcript）、v2、今日の本質（kind が essence。無いこともあります）、弱点ログの直近の分（kind が weakness_log。無いこともあります）です。",
-        "日本語で、「弱点: 」で始まる1行だけを書いてください。",
+        "材料は、お題（kind が topic）、最初の答え（kind が v1）、ここまでの壁打ち（kind が transcript）、直した答え（kind が v2）、今日の本質（kind が essence。無いこともあります）、弱点ログの直近の分（kind が weakness_log。無いこともあります）です。",
+        "日本語で、「弱点: 」で始まる1行だけを書いてください。「v1」「v2」という言い方は使わず、「最初の答え」「直した答え」と書いてください。",
       ],
       materials: [
         { kind: "topic", body: topicBody },
-        { kind: "v1", body: answer("v1", record.v1Text, record.v1Confidence) },
+        {
+          kind: "v1",
+          body: answer("最初の答え", record.v1Text, record.v1Confidence),
+        },
         { kind: "transcript", body: transcript },
-        { kind: "v2", body: answer("v2", record.v2Text, record.v2Confidence) },
+        {
+          kind: "v2",
+          body: answer("直した答え", record.v2Text, record.v2Confidence),
+        },
         ...(topic.essenceMd === null
           ? []
           : [{ kind: "essence", body: topic.essenceMd }]),
