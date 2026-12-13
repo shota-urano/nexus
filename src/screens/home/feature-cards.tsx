@@ -57,18 +57,9 @@ function summaryOf(key: FeatureKey, home: Home | null): ReactNode {
         ? `${home.learning.learningTheme}（完了）${due}`
         : `${home.learning.learningTheme}${due}`;
     }
-    case "essence":
-      // 本質の続き（SCR-001-O11。`getHome` の `essence`。CR-026）。
-      if (home === null || home.essence == null) return "Essence の続き";
-      return `${home.essence.unitTitle}（${
-        !home.essence.isCompleted
-          ? "未完了"
-          : home.essence.isGraded
-            ? "採点済み"
-            : "採点待ち"
-      }）`;
-    case "thinking": {
+    case "essence": {
       // 思考トレ（SCR-001-O16。`getHome` の `thinking`。CR-038。Q-151、Q-154 の答え）。
+      // CR-046: Essence のボタンにまとめた。前の日の採点の1行目があれば、その行を出す。
       const thinking = home?.thinking;
       if (thinking === undefined) return "今日のお題";
       const carry =
@@ -76,13 +67,22 @@ function summaryOf(key: FeatureKey, home: Home | null): ReactNode {
           ? `持ち越し ${thinking.carryoverCount}件`
           : "";
       if (thinking.today === null) {
-        if (thinking.isRestDay) return carry === "" ? "今日はお休み" : carry;
         return carry === "" ? "今日のお題" : carry;
       }
       const today = `${THINKING_KIND_LABELS[thinking.today.kind]}・${
         THINKING_STATUS_LABELS[thinking.today.status]
       }`;
-      return carry === "" ? today : `${today}・${carry}`;
+      const line = carry === "" ? today : `${today}・${carry}`;
+      const score = thinking.today.previousScoreLine ?? null;
+      if (score === null) return line;
+      return (
+        <>
+          {line}
+          <span className="block truncate" data-testid="previous-score">
+            {score}
+          </span>
+        </>
+      );
     }
     case "research":
       // 未読の週報の数（SCR-001-O10。`getHome` の `research.unreadCount`）。

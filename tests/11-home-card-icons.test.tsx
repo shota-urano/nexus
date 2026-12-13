@@ -77,9 +77,9 @@ describe("ホームのカードの機能のアイコン（BD-13 P01 の試作と
     }
   });
 
-  it("ホームの機能は試作の7つに本質（CR-026）と Thinking（CR-038。どちらも試作に無い）を足した9つである", () => {
+  it("ホームの機能は試作の7つに本質（CR-026。試作に無い）を足した8つである（CR-038 の Thinking は CR-046 で Essence にまとめた）", () => {
     expect(FEATURES.map((f) => f.key).sort()).toEqual(
-      [...Object.keys(PROTOTYPE_KEY), "essence", "thinking"].sort(),
+      [...Object.keys(PROTOTYPE_KEY), "essence"].sort(),
     );
   });
 

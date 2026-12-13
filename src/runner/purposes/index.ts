@@ -27,6 +27,7 @@ import { runRelate } from "./relate";
 import { enqueueSummarizeIfNeeded, runSummarize } from "./summarize";
 import { runThinking } from "./thinking";
 import { setThinkingAiText } from "../../server/repositories/thinking";
+import { clearPendingSparringTurn } from "../../server/thinking";
 
 export type { ExecuteContext } from "./context";
 
@@ -71,8 +72,13 @@ export function createPurposes(deps: PurposesDeps): Purposes {
           await runRelate(deps, run, context);
         } else if (run.purpose === "answer") {
           if (await runAnswer(deps, run, context)) afterAnswer(run);
-        } else if (run.purpose === "adversary" || run.purpose === "judge") {
-          // 思考トレの反論と評価（FN-062。CR-038）。
+        } else if (
+          run.purpose === "adversary" ||
+          run.purpose === "judge" ||
+          run.purpose === "sparring" ||
+          run.purpose === "weakness"
+        ) {
+          // 思考トレの反論と評価（FN-062。CR-038）、壁打ちの発言と弱点1行の案（CR-046）。
           await runThinking(deps, run, context);
         } else {
           await runSummarize(deps, run, context);
@@ -167,14 +173,21 @@ export function createPurposes(deps: PurposesDeps): Purposes {
         markReplyFailed(db, run.replyMessageId);
       }
       // 思考トレの反論と評価は、1回目の E09〜E11 なら途中の文を空に戻して attempt 2 を待ちに入れる
-      // （RD-03 R58。DD-02 FN-062 手順 4。CR-038）。
+      // （RD-03 R58。DD-02 FN-062 手順 4。CR-038）。壁打ちの発言と弱点1行の案も同じ（CR-046）。
       if (
-        (run.purpose === "adversary" || run.purpose === "judge") &&
+        (run.purpose === "adversary" ||
+          run.purpose === "judge" ||
+          run.purpose === "sparring" ||
+          run.purpose === "weakness") &&
         run.thinkingDate !== null &&
         run.attempt === 1 &&
         RETRYABLE_CODES.includes(nexus.code)
       ) {
-        setThinkingAiText(db, run.thinkingDate, run.purpose, "");
+        if (run.purpose === "sparring") {
+          clearPendingSparringTurn(db, run.thinkingDate);
+        } else if (run.purpose !== "weakness") {
+          setThinkingAiText(db, run.thinkingDate, run.purpose, "");
+        }
         enqueueThinking(
           db,
           run.purpose,

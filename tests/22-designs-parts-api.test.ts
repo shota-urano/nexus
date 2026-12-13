@@ -402,7 +402,13 @@ describe("TC223 0014-design-part.sql（DD-03 5章）", () => {
       all.filter((m) => m.version <= 13),
       clock,
     );
-    expect(applyMigrations(other, all, clock)).toEqual([14]);
+    expect(
+      applyMigrations(
+        other,
+        all.filter((m) => m.version <= 14),
+        clock,
+      ),
+    ).toEqual([14]);
     expect(
       other
         .prepare(

@@ -3,9 +3,11 @@ import type { Database } from "../db/connection";
 // ENT-009 AI の実行（DD-03 `ai_run`）の読み書き（DD-01 M22）。
 // 状態の遷移は全て、遷移の前の状態を条件にした更新で行う（DD-02 2章 状態の実装、DD-05 3章）。
 
-// adversary（反論）と judge（評価）は思考トレ（CR-038）。
+// adversary（反論）と judge（評価）は思考トレ（CR-038）。sparring（壁打ちの発言）と weakness（弱点1行の案）は CR-046。
 export type AiRunPurpose =
-  "answer" | "relate" | "summarize" | "adversary" | "judge";
+  "answer" | "relate" | "summarize" | ThinkingRunPurpose;
+export type ThinkingRunPurpose =
+  "adversary" | "judge" | "sparring" | "weakness";
 export type AiRunState = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export interface AiRunRow {
@@ -64,7 +66,7 @@ export function insertQueuedRelateRun(
 }
 
 // 次の待ちの実行を1つ選び、`state` が queued のときだけ running にする（DD-02 3章 P06 手順 2）。
-// 選ぶ順: 目的の順（answer と思考トレの adversary・judge（本人が待っている。CR-038）、relate、summarize）、同じ目的なら `created_at` の古い順。
+// 選ぶ順: 目的の順（answer と思考トレの adversary・judge・sparring・weakness（本人が待っている。CR-038、CR-046）、relate、summarize）、同じ目的なら `created_at` の古い順。
 // answer は、同じ会話の answer が running でないものだけを選ぶ。
 // 拾えなければ null。書き込みの権利を持つトランザクションの中で呼ぶ（M20）。
 export function claimNextQueuedRun(
@@ -91,6 +93,7 @@ export function claimNextQueuedRun(
          ORDER BY
            CASE r.purpose
              WHEN 'answer' THEN 0 WHEN 'adversary' THEN 0 WHEN 'judge' THEN 0
+             WHEN 'sparring' THEN 0 WHEN 'weakness' THEN 0
              WHEN 'relate' THEN 1 ELSE 2
            END,
            r.created_at,
@@ -322,7 +325,7 @@ export function isRunStopRequested(db: Database, aiRunId: number): boolean {
 // 思考トレの反論か評価の実行を待ちに入れる（CR-038。DD-02 FN-061 手順 6、FN-062 手順 4・5）。作った実行ID を返す。
 export function insertQueuedThinkingRun(
   db: Database,
-  purpose: "adversary" | "judge",
+  purpose: ThinkingRunPurpose,
   thinkingDate: string,
   attempt: number,
   createdAt: string,
@@ -339,7 +342,7 @@ export function insertQueuedThinkingRun(
 export function findLatestThinkingRun(
   db: Database,
   thinkingDate: string,
-  purpose: "adversary" | "judge",
+  purpose: ThinkingRunPurpose,
 ): AiRunRow | null {
   const row = db
     .prepare(

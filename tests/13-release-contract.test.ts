@@ -258,6 +258,10 @@ async function loadRoutes() {
       await import("../src/app/api/app/thinking/[date]/weakness/route"),
     thinkingRetry:
       await import("../src/app/api/app/thinking/[date]/retry/route"),
+    thinkingTurns:
+      await import("../src/app/api/app/thinking/[date]/turns/route"),
+    thinkingTimer:
+      await import("../src/app/api/app/thinking/[date]/timer/route"),
     // Books（CR-036）。
     booksForSender: await import("../src/app/api/books/route"),
     booksSelections:
@@ -674,6 +678,19 @@ function seedD1(db: Database, logDir: string): Seed {
   db.prepare(
     "INSERT INTO ai_run (purpose, state, thinking_date, attempt, created_at, started_at, finished_at, failure_reason) VALUES ('adversary', 'failed', '2026-11-25', 2, ?, ?, ?, 'AI_TIMEOUT: 時間の上限')",
   ).run(AT, AT, AT);
+  // 壁打ちの回（CR-046）: 11-26 は v1 の後で AI の発言が1つ、中断が1つ。
+  db.prepare(
+    "INSERT INTO thinking_topic (thinking_date, kind, theme, topic_md, answer_format_md, sparring_role_md, essence_md, previous_score_md, received_at) VALUES ('2026-11-26', 'purpose', 'テーマ', 'お題', '型', '壁打ち役', '本質', '昨日 70%', ?)",
+  ).run(AT);
+  db.prepare(
+    "INSERT INTO thinking_record (thinking_date, opened_at, v1_text, v1_confidence, v1_locked_at, last_activity_at) VALUES ('2026-11-26', ?, 'v1', 50, ?, ?)",
+  ).run(AT, AT, AT);
+  db.prepare(
+    "INSERT INTO thinking_turn (thinking_date, seq, speaker, body, created_at, done_at) VALUES ('2026-11-26', 1, 'ai', '反論', ?, ?)",
+  ).run(AT, AT);
+  db.prepare(
+    "INSERT INTO thinking_pause (thinking_date, seq, reason, paused_at, resumed_at) VALUES ('2026-11-26', 1, 'idle', ?, ?)",
+  ).run(AT, AT);
 
   // Books（CR-036）: 2026-11 の一覧に候補1件（b1）。
   const B1 = run(
@@ -2217,6 +2234,11 @@ const CASES: Record<string, OperationCases> = {
       const KS = (s: Server) => s.seed.KS;
       return [
         { status: 200, label: "11-21", call: get("2026-11-21", KS) },
+        {
+          status: 200,
+          label: "11-26（壁打ちの回）",
+          call: get("2026-11-26", KS),
+        },
         { status: 400, label: "形の違う日付", call: get("2026-1", KS) },
         {
           status: 401,
@@ -2258,6 +2280,7 @@ const CASES: Record<string, OperationCases> = {
           );
       return [
         { status: 200, label: "11-21", call: get("2026-11-21") },
+        { status: 200, label: "11-26（壁打ちの回）", call: get("2026-11-26") },
         { status: 401, label: "鍵なし", call: get("2026-11-21", NO_COOKIE) },
         { status: 404, label: "無い日付", call: get("2026-10-01") },
       ];
@@ -2400,6 +2423,82 @@ const CASES: Record<string, OperationCases> = {
         {
           status: 409,
           label: "失敗していない",
+          call: post("2026-11-21", body),
+        },
+      ];
+    })(),
+  },
+  postThinkingTurn: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (date: string, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.thinkingTurns.POST(
+            request(s, "POST", `/api/app/thinking/${date}/turns`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ date }),
+          );
+      const body = { text: "私の考え" };
+      return [
+        { status: 200, label: "11-26 の発言", call: post("2026-11-26", body) },
+        { status: 400, label: "空", call: post("2026-11-26", { text: "" }) },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: post("2026-11-26", body, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post("2026-11-26", body, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い日付", call: post("2026-10-01", body) },
+        {
+          status: 409,
+          label: "今までの回",
+          call: post("2026-11-21", body),
+        },
+      ];
+    })(),
+  },
+  postThinkingTimer: {
+    failure: "afterDeviceKey",
+    cases: (() => {
+      const post =
+        (date: string, body: unknown, call: Call = {}) =>
+        (s: Server) =>
+          s.routes.thinkingTimer.POST(
+            request(s, "POST", `/api/app/thinking/${date}/timer`, {
+              ...call,
+              body: json(body),
+            }),
+            params({ date }),
+          );
+      const body = { action: "pause" };
+      return [
+        { status: 200, label: "11-26 の中断", call: post("2026-11-26", body) },
+        {
+          status: 400,
+          label: "無い操作",
+          call: post("2026-11-26", { action: "stop" }),
+        },
+        {
+          status: 401,
+          label: "鍵なし",
+          call: post("2026-11-26", body, NO_COOKIE),
+        },
+        {
+          status: 403,
+          label: "オリジンが違う",
+          call: post("2026-11-26", body, OTHER_ORIGIN),
+        },
+        { status: 404, label: "無い日付", call: post("2026-10-01", body) },
+        {
+          status: 409,
+          label: "今までの回",
           call: post("2026-11-21", body),
         },
       ];
@@ -3492,7 +3591,8 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // CR-044 でデザインの解析結果の4つ（listDesignEntries、getDesignEntry、getDesignEntryScreenshot、
     // putDesignEntry）を足した。
     // CR-045 でパーツ図鑑の3つ（listDesignParts、getDesignPartImage、putDesignPart）を足した。
-    expect(OPERATIONS.size).toBe(82);
+    // CR-046 で思考トレの壁打ちの2つ（postThinkingTurn、postThinkingTimer）を足した。
+    expect(OPERATIONS.size).toBe(84);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

@@ -1288,7 +1288,7 @@ paths:
     put:
       operationId: putThinkingAnswer
       tags: [app]
-      summary: v1 か v2 を確定し、反論か評価を待ちに入れる（FN-061、FN-062。CR-038）
+      summary: v1 か v2 を確定し、反論か評価を待ちに入れる。壁打ちの回は v1 で AI の最初の発言、v2 で弱点1行の案を待ちに入れ、v2 で壁打ちを閉じる（FN-061、FN-062。CR-038、CR-046）
       security: [{ deviceKey: [] }]
       parameters:
         - name: date
@@ -1329,7 +1329,7 @@ paths:
     put:
       operationId: putThinkingWeakness
       tags: [app]
-      summary: 弱点1行を確定して完了にする（FN-063。CR-038）
+      summary: 弱点1行を確定して完了にする。今までの回は評価の後、壁打ちの回は v2 の後（FN-063。CR-038、CR-046）
       security: [{ deviceKey: [] }]
       parameters:
         - name: date
@@ -1365,7 +1365,7 @@ paths:
     post:
       operationId: retryThinkingRun
       tags: [app]
-      summary: 失敗した反論か評価を待ちに入れ直す（FN-062。CR-038）
+      summary: 失敗した反論か評価（壁打ちの回は AI の発言か弱点1行の案）を待ちに入れ直す（FN-062。CR-038、CR-046）
       security: [{ deviceKey: [] }]
       parameters:
         - name: date
@@ -1380,7 +1380,7 @@ paths:
               type: object
               required: [step]
               properties:
-                step: { type: string, enum: [adversary, judge] }
+                step: { $ref: '#/components/schemas/ThinkingAiStep' }
       responses:
         '200':
           description: お題と記録
@@ -1398,6 +1398,82 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /api/app/thinking/{date}/turns:
+    post:
+      operationId: postThinkingTurn
+      tags: [app]
+      summary: 壁打ちの本人の発言を足し、AI の次の発言を待ちに入れる。壁打ちの回の v1 の後、v2 の前だけ（FN-061。CR-046）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Date' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200':
+          description: お題と記録
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 壁打ちの回でない、段が違う、AI の発言を待っている、30分を過ぎた（MSG-076）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/thinking/{date}/timer:
+    post:
+      operationId: postThinkingTimer
+      tags: [app]
+      summary: 壁打ちの回の時計を中断する、再開する、入力中であることを知らせる（FN-061。CR-046）
+      description: |
+        pause は再開していない中断を足す（10分の無入力で止まっていれば、最後の入力の時刻から中断したことにする）。
+        resume と activity は本人の入力として扱い、中断を閉じる。最後の入力から10分以上たっていれば、
+        その間を無入力の中断（idle）として残す。v2 を確定した後は 409。
+      security: [{ deviceKey: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Date' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [pause, resume, activity] }
+      responses:
+        '200':
+          description: お題と記録
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThinkingDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 壁打ちの回でないか、開いていないか、v2 を確定した後（MSG-076）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
   /api/captures:
     get:
       operationId: listCapturesForSender
@@ -2385,20 +2461,21 @@ components:
                 month: { $ref: '#/components/schemas/BooksMonth' }
                 undecidedCount: { type: integer, minimum: 0 }
         thinking:
-          description: Thinking のカード（CR-038。Q-151、Q-154 の答え）
+          description: Thinking のカード（CR-038。Q-151、Q-154 の答え）。CR-046 から Essence のカードに出す
           type: object
           required: [isRestDay, today, carryoverCount]
           properties:
-            isRestDay: { type: boolean }
+            isRestDay: { type: boolean, description: CR-046 から土日もお題があるので、いつも false }
             today:
               oneOf:
                 - type: 'null'
                 - type: object
-                  required: [date, kind, status]
+                  required: [date, kind, status, previousScoreLine]
                   properties:
                     date: { $ref: '#/components/schemas/Date' }
                     kind: { $ref: '#/components/schemas/ThinkingKind' }
                     status: { $ref: '#/components/schemas/ThinkingStatus' }
+                    previousScoreLine: { oneOf: [{ type: string }, { type: 'null' }], description: 今日のお題の previousScoreMd の1行目（行頭の Markdown の印を外す）。無ければ null（CR-046） }
             carryoverCount: { type: integer, minimum: 0 }
         essence:
           description: Essence のカードに出す値。対象日が一番新しい本質の教材。無ければ null（FN-020。CR-026）
@@ -3123,13 +3200,21 @@ components:
         selection: { $ref: '#/components/schemas/BookSelection' }
         selectedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
 
-    ThinkingKind: { type: string, enum: [question, judgment, taste, refutation, connection], description: 思考トレの種目（BD-07 4.2。CR-038） }
-    ThinkingStatus: { type: string, enum: [not_started, awaiting_adversary, awaiting_v2, awaiting_evaluation, awaiting_weakness, done], description: 思考トレの進み具合（BD-07 4.2。CR-038） }
+    ThinkingKind: { type: string, enum: [question, judgment, taste, refutation, connection, purpose, linkage, mechanism], description: 思考トレの種目（BD-07 4.2。CR-038）。purpose（目的トレ）、linkage（つながりトレ）、mechanism（仕組みトレ）は CR-046。taste は今までのお題のために残す（新しいお題は mechanism） }
+    ThinkingStatus: { type: string, enum: [not_started, sparring, awaiting_adversary, awaiting_v2, awaiting_evaluation, awaiting_weakness, done], description: 思考トレの進み具合（BD-07 4.2。CR-038）。壁打ちの回は not_started → sparring → awaiting_weakness → done（CR-046） }
+    ThinkingMode: { type: string, enum: [sparring, classic], description: sparring は壁打ちの回（お題に sparringRoleMd がある）、classic は今までの回（反論1回と評価）。CR-046 }
+    ThinkingAiStep: { type: string, enum: [adversary, judge, sparring, weakness], description: AI の段。adversary・judge は今までの回、sparring（壁打ちの AI の発言）・weakness（弱点1行の案）は壁打ちの回（CR-046） }
     ThinkingRunState: { oneOf: [{ type: string, enum: [queued, running, done, failed, cancelled] }, { type: 'null' }], description: 反論か評価の一番新しい実行の状態。まだ無ければ null }
     ThinkingTopicPayload:
       type: object
-      required: [date, kind, theme, topicMd, answerFormatMd, adversaryRoleMd, judgeRoleMd]
-      description: IF-019 の本文（BD-06 IF-019 3.2。CR-038）。知らない項目は読み捨てる
+      required: [date, kind, theme, topicMd, answerFormatMd]
+      anyOf:
+        - required: [sparringRoleMd]
+        - required: [adversaryRoleMd, judgeRoleMd]
+      description: |
+        IF-019 の本文（BD-06 IF-019 3.2。CR-038）。知らない項目は読み捨てる。
+        CR-046: sparringRoleMd があれば壁打ちの回（adversaryRoleMd と judgeRoleMd は要らず、送っても使わない）。
+        無ければ今までの回で、adversaryRoleMd と judgeRoleMd の両方が要る（無ければ 400 と MSG-033）。
       properties:
         date: { $ref: '#/components/schemas/Date' }
         kind: { $ref: '#/components/schemas/ThinkingKind' }
@@ -3137,8 +3222,11 @@ components:
         topicMd: { type: string, minLength: 1, maxLength: 8000 }
         answerFormatMd: { type: string, minLength: 1, maxLength: 4000 }
         evidenceMd: { type: string, maxLength: 60000 }
-        adversaryRoleMd: { type: string, minLength: 1, maxLength: 40000 }
-        judgeRoleMd: { type: string, minLength: 1, maxLength: 40000 }
+        adversaryRoleMd: { type: string, minLength: 1, maxLength: 40000, description: 今までの回の反論役の指示 }
+        judgeRoleMd: { type: string, minLength: 1, maxLength: 40000, description: 今までの回の評価役の指示 }
+        sparringRoleMd: { type: string, minLength: 1, maxLength: 40000, description: 壁打ち役の指示（主の原則・補助の原則の中身を含む）。AI に渡し、本人には見せない（CR-046） }
+        essenceMd: { type: string, maxLength: 20000, description: 今日の本質。v2 の確定の前は端末に返さない。空なら無いものとする（CR-046） }
+        previousScoreMd: { type: string, maxLength: 8000, description: 前の日の採点。1行目はホームのカードに出すので短く（例「昨日 70%。今日も同じ考え方を別の場面で」）、2行目からが理由。ページのいちばん下に折りたたんで出す。空なら無いものとする（CR-046） }
         weaknessLogMd: { type: string, maxLength: 20000 }
     ThinkingSummary:
       type: object
@@ -3154,7 +3242,7 @@ components:
       required: [today, isRestDay, items]
       properties:
         today: { $ref: '#/components/schemas/Date' }
-        isRestDay: { type: boolean, description: 日本時間の今日が土曜か日曜 }
+        isRestDay: { type: boolean, description: CR-046 から土日もお題があるので、いつも false（互換のために残す） }
         items: { type: array, items: { $ref: '#/components/schemas/ThinkingSummary' } }
     ThinkingStep:
       type: object
@@ -3170,30 +3258,62 @@ components:
         state: { $ref: '#/components/schemas/ThinkingRunState' }
         text: { type: string, description: 届いた分の文 }
         doneAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    ThinkingTurn:
+      type: object
+      required: [seq, speaker, text, at, state]
+      description: 壁打ちの発言（CR-046）
+      properties:
+        seq: { type: integer, minimum: 1 }
+        speaker: { type: string, enum: [self, ai] }
+        text: { type: string, description: AI の発言ができていなければ届いた分 }
+        at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: 本人は書いた時刻、AI はできた時刻。AI ができていなければ null }
+        state: { $ref: '#/components/schemas/ThinkingRunState' }
+    ThinkingTimer:
+      type: object
+      required: [state, countedSeconds, sparringSeconds, lastActivityAt, serverNow]
+      description: 壁打ちの回の時計（CR-046）。お題を開いた時刻から数え、中断と無入力の間を除く
+      properties:
+        state: { type: string, enum: [running, paused, idle, stopped], description: running 数えている、paused 中断している、idle 最後の入力から10分たったので止まったとみなした、stopped v2 を確定した }
+        countedSeconds: { type: integer, minimum: 0, description: serverNow の時点で数えた秒 }
+        sparringSeconds: { type: integer, minimum: 0, description: そのうち v1 の確定の後（壁打ち）の秒 }
+        lastActivityAt: { $ref: '#/components/schemas/DateTime' }
+        serverNow: { $ref: '#/components/schemas/DateTime' }
     ThinkingDetail:
       type: object
-      required: [date, kind, theme, topicMd, answerFormatMd, evidenceMd, status, openedAt, v1, adversary, v2, evaluation, weaknessDraft, weakness, completedAt, durationMinutes]
+      required: [date, kind, theme, mode, topicMd, answerFormatMd, evidenceMd, essenceMd, previousScoreMd, status, openedAt, v1, adversary, v2, evaluation, turns, timer, weaknessAi, weaknessDraft, weakness, completedAt, durationMinutes]
       properties:
         date: { $ref: '#/components/schemas/Date' }
         kind: { $ref: '#/components/schemas/ThinkingKind' }
         theme: { type: string }
+        mode: { $ref: '#/components/schemas/ThinkingMode' }
         topicMd: { type: string }
         answerFormatMd: { type: string }
         evidenceMd: { oneOf: [{ type: string }, { type: 'null' }], description: v1 を確定する前は null }
+        essenceMd: { oneOf: [{ type: string }, { type: 'null' }], description: 今日の本質。v2 を確定する前は null（CR-046） }
+        previousScoreMd: { oneOf: [{ type: string }, { type: 'null' }], description: 前の日の採点（CR-046） }
         status: { $ref: '#/components/schemas/ThinkingStatus' }
         openedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         v1: { oneOf: [{ $ref: '#/components/schemas/ThinkingStep' }, { type: 'null' }] }
         adversary: { $ref: '#/components/schemas/ThinkingAi' }
         v2: { oneOf: [{ $ref: '#/components/schemas/ThinkingStep' }, { type: 'null' }] }
         evaluation: { $ref: '#/components/schemas/ThinkingAi' }
+        turns: { type: array, items: { $ref: '#/components/schemas/ThinkingTurn' }, description: 壁打ちの発言。今までの回は空 }
+        timer: { oneOf: [{ $ref: '#/components/schemas/ThinkingTimer' }, { type: 'null' }], description: 壁打ちの回で開いた後だけ。今までの回は null }
+        weaknessAi:
+          type: object
+          required: [state, doneAt]
+          description: 壁打ちの回の弱点1行の案の実行（CR-046）
+          properties:
+            state: { $ref: '#/components/schemas/ThinkingRunState' }
+            doneAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         weaknessDraft: { type: string }
         weakness: { oneOf: [{ type: string }, { type: 'null' }] }
         completedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         durationMinutes: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }] }
     ThinkingRecordForSender:
       type: object
-      required: [date, kind, theme, topicMd, status, v1, v1Confidence, v1LockedAt, adversaryMd, v2, v2Confidence, v2LockedAt, evaluationMd, weakness, openedAt, completedAt, durationMinutes]
-      description: IF-020 の応答（BD-06 IF-020 3.2。CR-038）。まだ無い段は null
+      required: [date, kind, theme, topicMd, status, v1, v1Confidence, v1LockedAt, adversaryMd, v2, v2Confidence, v2LockedAt, evaluationMd, weakness, openedAt, completedAt, durationMinutes, mode, turns, pauses, countedSeconds, sparringSeconds]
+      description: IF-020 の応答（BD-06 IF-020 3.2。CR-038）。まだ無い段は null。mode から後は CR-046
       properties:
         date: { $ref: '#/components/schemas/Date' }
         kind: { $ref: '#/components/schemas/ThinkingKind' }
@@ -3211,7 +3331,31 @@ components:
         weakness: { oneOf: [{ type: string }, { type: 'null' }] }
         openedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         completedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
-        durationMinutes: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }] }
+        durationMinutes: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }], description: 初めて開いた時刻から弱点1行の確定までの分（中断を含む） }
+        mode: { $ref: '#/components/schemas/ThinkingMode' }
+        turns:
+          type: array
+          description: 壁打ちのできた発言を古い順に全部（今までの回は空）
+          items:
+            type: object
+            required: [seq, speaker, text, at]
+            properties:
+              seq: { type: integer, minimum: 1 }
+              speaker: { type: string, enum: [self, ai] }
+              text: { type: string }
+              at: { $ref: '#/components/schemas/DateTime', description: 本人は書いた時刻、AI はできた時刻 }
+        pauses:
+          type: array
+          description: 時計の中断を古い順に全部。manual は本人の中断、idle は10分の無入力で止まったとみなした間
+          items:
+            type: object
+            required: [reason, pausedAt, resumedAt]
+            properties:
+              reason: { type: string, enum: [manual, idle] }
+              pausedAt: { $ref: '#/components/schemas/DateTime' }
+              resumedAt: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        countedSeconds: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }], description: お題を開いてから v2 の確定まで（v2 の前は今まで）の、中断と無入力の間を除いた秒。今までの回は null }
+        sparringSeconds: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }], description: そのうち v1 の確定の後（壁打ち）の秒。今までの回は null }
 
     CaptureKind: { type: string, enum: [memo, try, neta], description: 書き残しの種類（BD-07 4.2。CR-031） }
     PostCaptureBody:

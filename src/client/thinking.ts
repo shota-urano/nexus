@@ -1,4 +1,5 @@
 import {
+  type ThinkingAiStep,
   type ThinkingDetail,
   type ThinkingList,
   thinkingDetailSchema,
@@ -7,7 +8,7 @@ import {
 import { deviceFetch } from "./device-api";
 
 // 通信層 M09（DD-01 1.1）。思考トレの端末の API（DD-04 `listThinking`、`getThinking`、`openThinking`、
-// `putThinkingAnswer`、`putThinkingWeakness`、`retryThinkingRun`。CR-038）。
+// `putThinkingAnswer`、`putThinkingWeakness`、`retryThinkingRun`。CR-038。`postThinkingTurn`、`postThinkingTimer` は CR-046）。
 // - conflict: 409（MSG-076。段が違う）
 // - unauthorized: 401（MSG-020）。全面の知らせは M01 の枠が出す
 // - notFound: 404（MSG-019）
@@ -109,11 +110,33 @@ export function putThinkingWeakness(
 
 export function retryThinkingRun(
   date: string,
-  step: "adversary" | "judge",
+  step: ThinkingAiStep,
 ): Promise<ThinkingResult<ThinkingDetail>> {
   return call(
     `/api/app/thinking/${date}/retry`,
     json("POST", { step }),
+    thinkingDetailSchema,
+  );
+}
+
+export function postThinkingTurn(
+  date: string,
+  text: string,
+): Promise<ThinkingResult<ThinkingDetail>> {
+  return call(
+    `/api/app/thinking/${date}/turns`,
+    json("POST", { text }),
+    thinkingDetailSchema,
+  );
+}
+
+export function postThinkingTimer(
+  date: string,
+  action: "pause" | "resume" | "activity",
+): Promise<ThinkingResult<ThinkingDetail>> {
+  return call(
+    `/api/app/thinking/${date}/timer`,
+    json("POST", { action }),
     thinkingDetailSchema,
   );
 }
