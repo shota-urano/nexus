@@ -64,15 +64,21 @@ function detail(overrides: Partial<ThinkingDetail> = {}): ThinkingDetail {
     date: TODAY,
     kind: "judgment",
     theme: "限定合理性",
+    mode: "classic",
     topicMd: "いちばんよいものを選ぶべきか",
     answerFormatMd: "結論、根拠、反対の意見",
     evidenceMd: null,
+    essenceMd: null,
+    previousScoreMd: null,
     status: "not_started",
     openedAt: AT,
     v1: null,
     adversary: ai(null),
     v2: null,
     evaluation: ai(null),
+    turns: [],
+    timer: null,
+    weaknessAi: { state: null, doneAt: null },
     weaknessDraft: "",
     weakness: null,
     completedAt: null,
@@ -277,7 +283,8 @@ const HOME: HomeWithResearch & {
     today: {
       date: string;
       kind: "judgment";
-      status: "awaiting_adversary";
+      status: "awaiting_adversary" | "sparring";
+      previousScoreLine: string | null;
     } | null;
     carryoverCount: number;
   };
@@ -291,17 +298,22 @@ const HOME: HomeWithResearch & {
   research: { unreadCount: 0 },
   thinking: {
     isRestDay: false,
-    today: { date: TODAY, kind: "judgment", status: "awaiting_adversary" },
+    today: {
+      date: TODAY,
+      kind: "judgment",
+      status: "awaiting_adversary",
+      previousScoreLine: null,
+    },
     carryoverCount: 1,
   },
 };
 
-describe("TC209 ホームの HUD の Thinking とカード（SCR-001-O01、O16。Q-146、Q-151、Q-154 の答え）", () => {
+describe("TC209 ホームの HUD の Essence（Thinking をまとめた）とカード（SCR-001-O01、O16。CR-046）", () => {
   function card(home: typeof HOME) {
     render(
       <FeatureCards
         features={FEATURES}
-        selected={3}
+        selected={2}
         home={home}
         narrow={false}
         reduceMotion={true}
@@ -310,32 +322,56 @@ describe("TC209 ホームの HUD の Thinking とカード（SCR-001-O01、O16�
         onOpen={() => {}}
       />,
     );
-    return screen.getByTestId("card-thinking");
+    return screen.getByTestId("card-essence");
   }
 
-  it("HUD は9つで Thinking は Essence の次。カードは種目・進み具合・持ち越し、土日は「今日はお休み」か持ち越しだけ", async () => {
-    expect(FEATURES).toHaveLength(9);
+  it("HUD は8つで、Essence の1つが `/thinking` に入る。English は別のまま。カードは種目・進み具合・持ち越しと前の日の採点の1行目", async () => {
+    expect(FEATURES).toHaveLength(8);
+    expect(FEATURES.map((f) => f.key)).not.toContain("thinking");
     expect(FEATURES.map((f) => f.key).slice(0, 4)).toEqual([
       "news",
       "english",
       "essence",
-      "thinking",
+      "research",
     ]);
-    expect(FEATURES[3]).toMatchObject({ name: "Thinking", href: "/thinking" });
+    expect(FEATURES[1]).toMatchObject({ name: "English", href: "/english" });
+    expect(FEATURES[2]).toMatchObject({
+      name: "Essence",
+      href: "/thinking",
+      notice: null,
+    });
     expect(card(HOME).textContent).toContain("判断・反論待ち・持ち越し 1件");
+    cleanup();
+    const scored = card({
+      ...HOME,
+      thinking: {
+        isRestDay: false,
+        today: {
+          date: TODAY,
+          kind: "judgment",
+          status: "sparring",
+          previousScoreLine: "昨日 70%。今日も同じ考え方を別の場面で",
+        },
+        carryoverCount: 0,
+      },
+    });
+    expect(scored.textContent).toContain("判断・壁打ち中");
+    expect(within(scored).getByTestId("previous-score").textContent).toBe(
+      "昨日 70%。今日も同じ考え方を別の場面で",
+    );
     cleanup();
     expect(
       card({
         ...HOME,
-        thinking: { isRestDay: true, today: null, carryoverCount: 0 },
+        thinking: { isRestDay: false, today: null, carryoverCount: 0 },
       }).textContent,
-    ).toContain("今日はお休み");
+    ).toContain("今日のお題");
     cleanup();
-    const weekend = card({
+    const carry = card({
       ...HOME,
-      thinking: { isRestDay: true, today: null, carryoverCount: 2 },
+      thinking: { isRestDay: false, today: null, carryoverCount: 2 },
     }).textContent;
-    expect(weekend).toContain("持ち越し 2件");
-    expect(weekend).not.toContain("今日はお休み");
+    expect(carry).toContain("持ち越し 2件");
+    expect(carry).not.toContain("今日はお休み");
   });
 });

@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchThinking,
   fetchThinkingList,
   openThinking,
+  postThinkingTimer,
+  postThinkingTurn,
   putThinkingAnswer,
   putThinkingWeakness,
   retryThinkingRun,
@@ -29,6 +32,7 @@ import {
   aiFailedText,
   failedText,
 } from "./messages";
+import { EssenceSection, SparringLog, SparringTimer } from "./sparring";
 
 // SCR-020 Thinking（DD-01 M46。BD-03 SCR-020、BD-02 FN-061〜FN-063。CR-038）。
 // - 開いたら一覧（`listThinking`）を読み、今日のお題、持ち越し（今日より前で完了していない）、過去（完了した）に分ける。
@@ -37,8 +41,18 @@ import {
 //   先の段は前の段が終わるまで出さない（RD-03 R54）。確定の前に MSG-073 で確かめる（Q-149 の答え）。
 // - 反論か評価の実行が待ちか処理中なら、2秒ごとに読み直して届いた分を出す。失敗は MSG-074 と「送り直す」（A06）。
 // - 409 は MSG-076 を出して読み直す。ほかの失敗は MSG-003。チャットの入口は置かない（Q-145 の答え）。
+// 壁打ちの回（CR-046。お題に壁打ち役の指示があるとき）:
+//   v1 → 時計と壁打ち（何往復でも）→「v2 を書く」→ v2 → 今日の本質 → 弱点1行（AI の案）。評価の段は無い。
+//   入力中は1分に1回まで時計に知らせ、無入力の10分の判定を延ばす。
+// 前の日の採点はページのいちばん下に折りたたんで置く（CR-046）。これまでの Essence の記録へ移る道も置く。
 
 export const THINKING_POLL_MS = 2000;
+
+function timeMinutes(seconds: number | undefined): number {
+  return Math.floor((seconds ?? 0) / 60);
+}
+// 入力中の知らせの間隔（ミリ秒）。
+export const THINKING_ACTIVITY_MS = 60 * 1000;
 
 const buttonClass =
   "min-h-11 rounded-full border border-hud-line px-4 text-sm disabled:opacity-50";
@@ -57,10 +71,12 @@ function AnswerForm({
   label,
   disabled,
   onConfirm,
+  onTyping,
 }: {
   label: string;
   disabled: boolean;
   onConfirm: (text: string, confidence: number) => void;
+  onTyping?: () => void;
 }) {
   const [text, setText] = useState("");
   const [confidence, setConfidence] = useState<number | null>(null);
@@ -72,7 +88,10 @@ function AnswerForm({
         value={text}
         rows={5}
         maxLength={4000}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          onTyping?.();
+        }}
         className="w-full rounded border border-hud-line bg-hud-field px-3 py-2 text-base"
       />
       <label className="flex items-center gap-2 text-sm">
@@ -172,7 +191,15 @@ export function ThinkingScreen() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [list, setList] = useState<ThinkingList | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<ThinkingDetail | null>(null);
+  const [detail, setDetailState] = useState<ThinkingDetail | null>(null);
+  // 詳細を受け取った端末の時刻（時計の表示に使う）。
+  const [receivedAt, setReceivedAt] = useState(0);
+  const setDetail = useCallback((value: ThinkingDetail) => {
+    setDetailState(value);
+    setReceivedAt(Date.now());
+  }, []);
+  const [writingV2, setWritingV2] = useState(false);
+  const lastActivityPing = useRef(0);
   const [confirm, setConfirm] = useState<{
     step: "v1" | "v2";
     text: string;
@@ -232,6 +259,7 @@ export function ThinkingScreen() {
         if (result.status === "ok") {
           setDetail(result.value);
           setWeakness(null);
+          setWritingV2(false);
         } else if (result.status !== "unauthorized") {
           showError(THINKING_MESSAGES["MSG-019"]);
         }
@@ -243,15 +271,20 @@ export function ThinkingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [selected, setDetail]);
 
-  // 反論か評価が待ちか処理中なら、2秒ごとに読み直す。
+  // 反論か評価か壁打ちの AI の発言か弱点1行の案が待ちか処理中なら、2秒ごとに読み直す。
+  const active = (state: string | null) =>
+    state === "queued" || state === "running";
   const running =
     detail !== null &&
-    [detail.adversary, detail.evaluation].some(
-      (ai) =>
-        ai.doneAt === null && (ai.state === "queued" || ai.state === "running"),
-    );
+    ([detail.adversary, detail.evaluation, detail.weaknessAi].some(
+      (ai) => ai.doneAt === null && active(ai.state),
+    ) ||
+      detail.turns.some(
+        (turn) =>
+          turn.speaker === "ai" && turn.at === null && active(turn.state),
+      ));
   useEffect(() => {
     if (!running || detail === null) return;
     const date = detail.date;
@@ -264,13 +297,35 @@ export function ThinkingScreen() {
       );
     }, THINKING_POLL_MS);
     return () => clearInterval(timer);
-  }, [running, detail]);
+  }, [running, detail, setDetail]);
+
+  // 入力中の知らせ（壁打ちの回の v2 の前。1分に1回まで。失敗しても知らせない）。
+  const onTyping = () => {
+    if (
+      detail === null ||
+      detail.mode !== "sparring" ||
+      detail.v2 !== null ||
+      detail.timer === null
+    ) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastActivityPing.current < THINKING_ACTIVITY_MS) return;
+    lastActivityPing.current = now;
+    const date = detail.date;
+    void postThinkingTimer(date, "activity").then(
+      (result) => {
+        if (result.status === "ok") setDetail(result.value);
+      },
+      () => undefined,
+    );
+  };
 
   async function apply(
     action: () => Promise<ThinkingResult<ThinkingDetail>>,
-    operation: "確定" | "送り直す",
-  ) {
-    if (pendingRef.current) return;
+    operation: "確定" | "送り直す" | "送信" | "操作",
+  ): Promise<boolean> {
+    if (pendingRef.current) return false;
     pendingRef.current = true;
     setPending(true);
     let result: ThinkingResult<ThinkingDetail>;
@@ -285,6 +340,7 @@ export function ThinkingScreen() {
       setDetail(result.value);
       setNotices([]);
       void loadList().catch(() => undefined);
+      return true;
     } else if (result.status === "conflict") {
       showError(THINKING_MESSAGES["MSG-076"]);
       if (detail !== null) {
@@ -294,6 +350,7 @@ export function ThinkingScreen() {
     } else if (result.status !== "unauthorized") {
       showError(failedText(operation));
     }
+    return false;
   }
 
   if (phase === "unauthorized") return null;
@@ -317,6 +374,7 @@ export function ThinkingScreen() {
   const summaryLine = (item: ThinkingSummary) =>
     `${THINKING_KIND_LABELS[item.kind]}・${THINKING_STATUS_LABELS[item.status]}`;
   const weaknessValue = weakness ?? detail?.weaknessDraft ?? "";
+  const sparring = detail?.mode === "sparring";
 
   return (
     <div className="mx-auto flex max-w-[720px] flex-col gap-5 px-4 pt-2 pb-12">
@@ -361,6 +419,26 @@ export function ThinkingScreen() {
           aria-label={`${detail.date} の思考トレ`}
           className="flex flex-col gap-4 rounded-hud border border-hud-line bg-hud-panel px-4 py-4"
         >
+          {sparring && detail.timer !== null && detail.v2 === null && (
+            <SparringTimer
+              date={detail.date}
+              timer={detail.timer}
+              receivedAt={receivedAt}
+              pending={pending}
+              onPause={() =>
+                void apply(
+                  () => postThinkingTimer(detail.date, "pause"),
+                  "操作",
+                )
+              }
+              onResume={() =>
+                void apply(
+                  () => postThinkingTimer(detail.date, "resume"),
+                  "操作",
+                )
+              }
+            />
+          )}
           <header>
             <p className="text-xs text-hud-muted">
               {dateLabel(detail.date)}・{THINKING_KIND_LABELS[detail.kind]}・
@@ -384,13 +462,153 @@ export function ThinkingScreen() {
                 onConfirm={(text, confidence) =>
                   setConfirm({ step: "v1", text, confidence })
                 }
+                onTyping={onTyping}
               />
             ) : (
               <LockedAnswer label="v1" step={detail.v1} />
             )}
           </section>
 
-          {detail.v1 !== null && (
+          {sparring && detail.v1 !== null && (
+            <>
+              {detail.evidenceMd !== null && (
+                <section aria-label="証拠パック">
+                  <details>
+                    <summary className="cursor-pointer py-3 text-sm leading-5">
+                      証拠パック
+                    </summary>
+                    <ReceivedText markdown={detail.evidenceMd} />
+                  </details>
+                </section>
+              )}
+              {detail.v2 === null && (
+                <SparringLog
+                  detail={detail}
+                  pending={pending}
+                  writingV2={writingV2}
+                  onTyping={onTyping}
+                  onWriteV2={() => setWritingV2(true)}
+                  onSend={(text) =>
+                    apply(() => postThinkingTurn(detail.date, text), "送信")
+                  }
+                  onRetry={() =>
+                    void apply(
+                      () => retryThinkingRun(detail.date, "sparring"),
+                      "送り直す",
+                    )
+                  }
+                />
+              )}
+              {detail.v2 !== null && detail.turns.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer py-3 text-sm leading-5">
+                    壁打ちの記録（{detail.turns.length}件）
+                  </summary>
+                  <ol className="flex flex-col gap-2">
+                    {detail.turns.map((turn) => (
+                      <li key={turn.seq} className="text-sm">
+                        <span className="text-hud-muted">
+                          {turn.speaker === "ai" ? "AI" : "あなた"}:{" "}
+                        </span>
+                        <span className="whitespace-pre-wrap">{turn.text}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
+            </>
+          )}
+
+          {sparring &&
+            (writingV2 || detail.v2 !== null) &&
+            detail.v1 !== null && (
+              <section aria-label="v2" className="flex flex-col gap-2">
+                <h3 className="font-bold">② 答え直し（v2）</h3>
+                {detail.v2 === null ? (
+                  <AnswerForm
+                    label="v2"
+                    disabled={pending}
+                    onConfirm={(text, confidence) =>
+                      setConfirm({ step: "v2", text, confidence })
+                    }
+                    onTyping={onTyping}
+                  />
+                ) : (
+                  <LockedAnswer label="v2" step={detail.v2} />
+                )}
+              </section>
+            )}
+
+          {sparring && detail.v2 !== null && detail.essenceMd !== null && (
+            <EssenceSection markdown={detail.essenceMd} />
+          )}
+
+          {sparring && detail.v2 !== null && (
+            <section aria-label="弱点1行" className="flex flex-col gap-2">
+              <h3 className="font-bold">③ 弱点1行</h3>
+              {detail.weakness === null ? (
+                <>
+                  {detail.weaknessAi.doneAt === null &&
+                    (detail.weaknessAi.state === "failed" ? (
+                      <div className="flex flex-col gap-2">
+                        <p role="alert" className="text-sm text-hud-warn">
+                          {aiFailedText("弱点1行の案")}
+                        </p>
+                        <button
+                          type="button"
+                          className={buttonClass}
+                          disabled={pending}
+                          onClick={() =>
+                            void apply(
+                              () => retryThinkingRun(detail.date, "weakness"),
+                              "送り直す",
+                            )
+                          }
+                        >
+                          送り直す
+                        </button>
+                      </div>
+                    ) : (
+                      <p role="status" className="text-sm text-hud-muted">
+                        壁打ちの記録から案を作っています
+                      </p>
+                    ))}
+                  <input
+                    aria-label="弱点1行"
+                    value={weaknessValue}
+                    maxLength={THINKING_WEAKNESS_MAX_CHARS}
+                    onChange={(event) =>
+                      setWeakness(event.target.value.replace(/[\r\n]/g, ""))
+                    }
+                    className="min-h-11 w-full rounded border border-hud-line bg-hud-field px-3"
+                  />
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={pending || weaknessValue.trim() === ""}
+                    onClick={() =>
+                      void apply(
+                        () => putThinkingWeakness(detail.date, weaknessValue),
+                        "確定",
+                      )
+                    }
+                  >
+                    確定
+                  </button>
+                </>
+              ) : (
+                <p role="status">
+                  <b>{detail.weakness}</b>
+                  <span className="ml-2 text-sm text-hud-muted">
+                    完了（考えた時間 {timeMinutes(detail.timer?.countedSeconds)}
+                    分・壁打ち {timeMinutes(detail.timer?.sparringSeconds)}分）
+                  </span>
+                </p>
+              )}
+            </section>
+          )}
+
+          {!sparring && detail.v1 !== null && (
             <>
               {detail.evidenceMd !== null && (
                 <section aria-label="証拠パック">
@@ -417,7 +635,7 @@ export function ThinkingScreen() {
             </>
           )}
 
-          {detail.adversary.doneAt !== null && (
+          {!sparring && detail.adversary.doneAt !== null && (
             <section aria-label="v2" className="flex flex-col gap-2">
               <h3 className="font-bold">② 答え直し（v2）</h3>
               {detail.v2 === null ? (
@@ -434,7 +652,7 @@ export function ThinkingScreen() {
             </section>
           )}
 
-          {detail.v2 !== null && (
+          {!sparring && detail.v2 !== null && (
             <AiStep
               title="評価"
               ai={detail.evaluation}
@@ -449,7 +667,7 @@ export function ThinkingScreen() {
             />
           )}
 
-          {detail.evaluation.doneAt !== null && (
+          {!sparring && detail.evaluation.doneAt !== null && (
             <section aria-label="弱点1行" className="flex flex-col gap-2">
               <h3 className="font-bold">③ 弱点1行</h3>
               {detail.weakness === null ? (
@@ -490,6 +708,17 @@ export function ThinkingScreen() {
         </article>
       )}
 
+      {detail !== null && detail.previousScoreMd !== null && (
+        <section aria-label="前の日の採点">
+          <details>
+            <summary className="cursor-pointer py-3 text-sm leading-5 text-hud-muted">
+              前の日の採点
+            </summary>
+            <ReceivedText markdown={detail.previousScoreMd} />
+          </details>
+        </section>
+      )}
+
       {past.length > 0 && (
         <section aria-label="過去の記録" className="flex flex-col gap-1">
           <h2 className="text-sm text-hud-muted">過去の記録</h2>
@@ -514,6 +743,13 @@ export function ThinkingScreen() {
           </ol>
         </section>
       )}
+
+      <Link
+        href="/essence"
+        className="flex min-h-11 items-center text-sm text-hud-muted underline"
+      >
+        これまでの Essence の記録
+      </Link>
 
       <ConfirmPanel
         open={confirm !== null}

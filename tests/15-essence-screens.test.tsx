@@ -261,8 +261,8 @@ describe("TC165 ホームの本質（SCR-001-O01、O09、O11。CR-026）", () =>
     },
   };
 
-  it("HUD の機能は9つ（CR-038 で Thinking を足した）で、本質は English の次。本質のカードは /essence へ移り、単元の名前と採点待ちと未着を出す", () => {
-    expect(FEATURES).toHaveLength(9);
+  it("HUD の機能は8つで、本質は English の次。CR-046 から Essence のボタンは壁打ちの回（/thinking）に入り、朝の教材の知らせを出さない", () => {
+    expect(FEATURES).toHaveLength(8);
     expect(FEATURES.map((feature) => feature.key).slice(0, 3)).toEqual([
       "news",
       "english",
@@ -270,7 +270,7 @@ describe("TC165 ホームの本質（SCR-001-O01、O09、O11。CR-026）", () =>
     ]);
     const essence = FEATURES[2];
     expect(essence.name).toBe("Essence");
-    expect(essence.href).toBe("/essence");
+    expect(essence.href).toBe("/thinking");
     render(
       <FeatureCards
         features={FEATURES}
@@ -284,11 +284,6 @@ describe("TC165 ホームの本質（SCR-001-O01、O09、O11。CR-026）", () =>
       />,
     );
     const card = screen.getByTestId("card-essence");
-    expect(
-      within(card).getByText(
-        "教養 W04_D01: 合理的選択モデルと限定合理性（採点待ち）",
-      ),
-    ).toBeDefined();
-    expect(within(card).getByText(HOME_MESSAGES["MSG-052"])).toBeDefined();
+    expect(within(card).queryByText(HOME_MESSAGES["MSG-052"])).toBeNull();
   });
 });

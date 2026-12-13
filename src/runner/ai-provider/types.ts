@@ -1,9 +1,15 @@
 // AI の呼び出し（DD-01 M26）の型。M25 はこの型だけで AI を呼ぶ。
 
 // 目的（DD-01 M25、DD-09 2.5）。
-// adversary（反論）と judge（評価）は思考トレ（CR-038）。
+// adversary（反論）と judge（評価）は思考トレ（CR-038）。sparring（壁打ち）と weakness（弱点1行の案）は CR-046。
 export type AiPurpose =
-  "answer" | "relate" | "summarize" | "adversary" | "judge";
+  | "answer"
+  | "relate"
+  | "summarize"
+  | "adversary"
+  | "judge"
+  | "sparring"
+  | "weakness";
 
 // 呼ぶときに渡すもの（DD-01 M26「目的、渡す内容、止める合図」）。
 export interface AiRequest {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { HomeNotice } from "../../contracts/home";
 
-// ホームの8つの機能（BD-03 SCR-001-O01、BD-09 4章）。名前は依頼 2章の英語の名前をそのまま出す
+// ホームの8つの機能（BD-03 SCR-001-O01、BD-09 4章。CR-038 で Thinking を足し、CR-046 で Essence にまとめた）。名前は依頼 2章の英語の名前をそのまま出す
 // （本質は、ほかの機能にそろえて英語の Essence。2026-11-29 本人。CR-026）。
 // 並びは HUD のセグメントの並び（時計回り）で、試作 `prototype/app/page.tsx` の MODULES に、
 // Research（CR-020）と本質（CR-026。English の次。Q-104 の答え）を足したもの。
@@ -13,7 +13,6 @@ export type FeatureKey =
   | "news"
   | "english"
   | "essence"
-  | "thinking"
   | "research"
   | "inbox"
   | "explore"
@@ -74,33 +73,19 @@ export const FEATURES: readonly Feature[] = [
   {
     // 本質（CR-026）。アイコンは、外の輪郭（ものごと）の中に芯（本質）を置いた結晶の形。
     // 色とアイコンは撮った画像を本人が見て決める（BD-03 SCR-001 3.2）。
+    // CR-046: Essence と Thinking のボタンを1つにまとめ、押すと壁打ちの回（`/thinking`）に入る
+    // （2026-12-13 本人「2つあるくるくる内のボタンも1つにまとめようか、エッセンスで」）。
+    // これまでの Essence の教材は `/thinking` の下の道から開く。朝の教材の知らせ（MSG-052）は出さない。
     key: "essence",
     name: "Essence",
-    href: "/essence",
-    notice: "MSG-052",
+    href: "/thinking",
+    notice: null,
     color: "#f2a7c3",
     icon: (
       <>
         <path d="M16 3 27 11 22.5 27h-13L5 11Z" />
         <path d="m16 10 5 4-2 6h-6l-2-6Z" />
         <path d="M16 3v7M27 11l-6 3M22.5 27 19 20M9.5 27 13 20M5 11l6 3" />
-      </>
-    ),
-  },
-  {
-    // 思考トレ（CR-038。Q-146 の答え: Essence の次）。アイコンは、問い（?）から考えの枝が分かれる形。
-    // 色とアイコンは撮った画像を本人が見て決める（BD-03 SCR-020 3.1）。
-    key: "thinking",
-    name: "Thinking",
-    href: "/thinking",
-    notice: null,
-    color: "#f6d36b",
-    icon: (
-      <>
-        <circle cx="16" cy="16" r="12" />
-        <path d="M12.5 12.5a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3v.8" />
-        <circle cx="16" cy="22.5" r="1" />
-        <path d="M4 16h3M25 16h3M16 2v2" />
       </>
     ),
   },

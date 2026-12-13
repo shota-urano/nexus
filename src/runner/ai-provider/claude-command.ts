@@ -56,7 +56,13 @@ export function buildClaudeArgs(
     args.push("--tools", "", "--disallowedTools", "mcp__*");
   }
   // 思考トレの反論と評価は opus で動かす（今の sharpen の adversary・judge と同じ。X-02 ADR-023。CR-038）。
-  if (purpose === "adversary" || purpose === "judge") {
+  // 壁打ちと弱点1行の案も同じ（CR-046）。
+  if (
+    purpose === "adversary" ||
+    purpose === "judge" ||
+    purpose === "sparring" ||
+    purpose === "weakness"
+  ) {
     args.push("--model", "opus");
   }
   args.push(

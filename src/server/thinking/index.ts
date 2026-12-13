@@ -1,13 +1,19 @@
-import type {
-  HomeThinking,
-  ThinkingAnswerBody,
-  ThinkingDetail,
-  ThinkingKind,
-  ThinkingList,
-  ThinkingRecordForSender,
-  ThinkingRunState,
-  ThinkingStatus,
-  ThinkingTopicPayload,
+import {
+  type HomeThinking,
+  THINKING_AI_TURN_MAX_CHARS,
+  THINKING_NUDGE_TEXT,
+  THINKING_TIMER,
+  type ThinkingAiStep,
+  type ThinkingAnswerBody,
+  type ThinkingDetail,
+  type ThinkingKind,
+  type ThinkingList,
+  type ThinkingMode,
+  type ThinkingRecordForSender,
+  type ThinkingRunState,
+  type ThinkingStatus,
+  type ThinkingTimer,
+  type ThinkingTopicPayload,
 } from "../../contracts/thinking";
 import { enqueueThinking } from "../ai-jobs";
 import type { Database } from "../db/connection";
@@ -15,14 +21,26 @@ import { toDbError } from "../db/errors";
 import { inReadTransaction, inWriteTransaction } from "../db/transaction";
 import { findLatestThinkingRun } from "../repositories/ai-run";
 import {
+  type ThinkingPauseRow,
   type ThinkingRecordRow,
   type ThinkingTopicRow,
+  type ThinkingTurnRow,
+  closeOpenThinkingPause,
+  completeAiTurn,
   completeThinking,
+  deletePendingAiTurns,
   ensureThinkingRecord,
+  findPendingAiTurn,
   findThinkingRecord,
   findThinkingTopic,
+  insertThinkingPause,
+  insertThinkingTurn,
+  listThinkingPauses,
   listThinkingRows,
+  listThinkingTurns,
   lockThinkingAnswer,
+  setLastActivity,
+  setPendingAiTurnText,
   setThinkingAiText,
   upsertThinkingTopic,
 } from "../repositories/thinking";
@@ -35,9 +53,16 @@ import { NexusError } from "../shared/errors";
 // - v1、v2 は確定したら直せない（R53）。v1 の前は証拠パックを返さない（R54）。
 // - 反論と評価の AI の実行は M20 の待ち行列に入れ、M25 が動かす（FN-062）。渡す内容もここで組み立てる（R55）。
 // - 終えていないお題は持ち越す（R57）。所要時間は初めて開いた日時から完了まで（Q-152、Q-155 の答え）。
+// CR-046（教養×Thinking 統合設計 3・9 節）: 壁打ち役の指示 `sparringRoleMd` のあるお題は壁打ちの回。
+// - v1 の後、本人と AI が何往復でも発言する（AI の最初の1手は v1 へのいちばん強い反論）。v2 を確定したら閉じる。
+// - 時計: お題を開いた時刻から数え、中断と、10分の無入力（最後の入力の時刻で止まったとみなす）の間を除く。
+//   30分を過ぎたら AI は発言しない。16分を過ぎた AI の発言の最後に「そろそろ v2 を書いてください。」を添える。
+// - 今日の本質は v2 の確定の後だけ返す。その場の評価はせず、弱点1行の案を AI が壁打ちの記録から出す。
+// - 土日もお題を受け取り、お休みの日は無い（`isRestDay` は互換のために残し、いつも偽）。
 
 export type ThinkingStep = "v1" | "v2";
-export type ThinkingAiStep = "adversary" | "judge";
+export type { ThinkingAiStep };
+export type ThinkingTimerAction = "pause" | "resume" | "activity";
 
 export interface ThinkingService {
   receiveTopic(payload: ThinkingTopicPayload): {
@@ -54,14 +79,26 @@ export interface ThinkingService {
   ): ThinkingDetail;
   confirmWeakness(date: string, text: string): ThinkingDetail;
   retry(date: string, step: ThinkingAiStep): ThinkingDetail;
+  postTurn(date: string, text: string): ThinkingDetail;
+  timer(date: string, action: ThinkingTimerAction): ThinkingDetail;
   recordForSender(date: string): ThinkingRecordForSender | null;
 }
 
-// 進み具合（DD-02 FN-061 手順 3）。
+export function modeOf(topic: { sparringRoleMd: string | null }): ThinkingMode {
+  return topic.sparringRoleMd !== null ? "sparring" : "classic";
+}
+
+// 進み具合（DD-02 FN-061 手順 3。壁打ちの回は CR-046）。
 export function thinkingStatus(
   record: ThinkingRecordRow | null,
+  mode: ThinkingMode = "classic",
 ): ThinkingStatus {
   if (record === null || record.v1LockedAt === null) return "not_started";
+  if (mode === "sparring") {
+    if (record.v2LockedAt === null) return "sparring";
+    if (record.completedAt === null) return "awaiting_weakness";
+    return "done";
+  }
   if (record.adversaryDoneAt === null) return "awaiting_adversary";
   if (record.v2LockedAt === null) return "awaiting_v2";
   if (record.evaluationDoneAt === null) return "awaiting_evaluation";
@@ -85,11 +122,148 @@ export function weaknessDraftOf(evaluation: string): string {
   return last === undefined ? "" : [...last[1]].slice(0, 200).join("");
 }
 
-// 日本時間の今日が土曜か日曜か。
-function isRestDay(now: Date): boolean {
-  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const day = jst.getUTCDay();
-  return day === 0 || day === 6;
+// お休みの日は無い（土日もお題を受け取る。CR-046。Q-144 の答えを置き換えた）。互換のために値だけ残す。
+function isRestDay(): boolean {
+  return false;
+}
+
+// 弱点1行の案（壁打ちの回。CR-046）。「弱点: …」の行が無ければ、最初の空でない行。
+export function weaknessSuggestionOf(text: string): string {
+  const draft = weaknessDraftOf(text);
+  if (draft !== "") return draft;
+  const line = text
+    .split(/\r?\n/)
+    .map((part) => part.trim())
+    .find((part) => part !== "");
+  return line === undefined ? "" : [...line].slice(0, 200).join("");
+}
+
+// 前の日の採点の1行目（ホームのカード。CR-046）。Markdown の行頭の印と強調の印を外す。
+export function previousScoreLineOf(markdown: string | null): string | null {
+  if (markdown === null) return null;
+  const line = markdown
+    .split(/\r?\n/)
+    .map((part) =>
+      part
+        .replace(/^\s*(?:#{1,6}\s+|[-*+>]\s+|\d+\.\s+)*/, "")
+        .replace(/[*_`]/g, "")
+        .trim(),
+    )
+    .find((part) => part !== "");
+  return line === undefined ? null : line;
+}
+
+// ---- 時計（CR-046。統合設計 3「時間の扱い」） ----
+
+const MINUTE_MS = 60 * 1000;
+const IDLE_MS = THINKING_TIMER.idleMinutes * MINUTE_MS;
+
+// [from, to) のうち、中断の間を除いた長さ（ミリ秒）。再開していない中断は `to` まで続くとみなす。
+function countedMs(
+  from: number,
+  to: number,
+  pauses: readonly ThinkingPauseRow[],
+): number {
+  if (to <= from) return 0;
+  let total = to - from;
+  for (const pause of pauses) {
+    const start = Math.max(from, Date.parse(pause.pausedAt));
+    const end = Math.min(
+      to,
+      pause.resumedAt === null ? to : Date.parse(pause.resumedAt),
+    );
+    if (end > start) total -= end - start;
+  }
+  return Math.max(0, total);
+}
+
+interface TimerParts {
+  state: ThinkingTimer["state"];
+  // 数え終わり（idle は最後の入力の時刻、stopped は v2 の確定の時刻）
+  end: number;
+  counted: number;
+  sparring: number;
+}
+
+function timerParts(
+  record: ThinkingRecordRow,
+  pauses: readonly ThinkingPauseRow[],
+  now: number,
+): TimerParts {
+  const opened = Date.parse(record.openedAt);
+  const last = Date.parse(record.lastActivityAt ?? record.openedAt);
+  let state: ThinkingTimer["state"];
+  let end = now;
+  if (record.v2LockedAt !== null) {
+    state = "stopped";
+    end = Date.parse(record.v2LockedAt);
+  } else if (pauses.some((pause) => pause.resumedAt === null)) {
+    state = "paused";
+  } else if (now - last >= IDLE_MS) {
+    state = "idle";
+    end = last;
+  } else {
+    state = "running";
+  }
+  const v1 = record.v1LockedAt === null ? null : Date.parse(record.v1LockedAt);
+  return {
+    state,
+    end,
+    counted: countedMs(opened, end, pauses),
+    sparring: v1 === null ? 0 : countedMs(Math.max(v1, opened), end, pauses),
+  };
+}
+
+export function thinkingTimerOf(
+  record: ThinkingRecordRow,
+  pauses: readonly ThinkingPauseRow[],
+  now: Date,
+): ThinkingTimer {
+  const parts = timerParts(record, pauses, now.getTime());
+  return {
+    state: parts.state,
+    countedSeconds: Math.floor(parts.counted / 1000),
+    sparringSeconds: Math.floor(parts.sparring / 1000),
+    lastActivityAt: record.lastActivityAt ?? record.openedAt,
+    serverNow: formatDateTime(now),
+  };
+}
+
+// 時刻 `at` までに数えた分（壁打ちの記録の「何分」に使う）。`at` より後に始まった中断は数えに入らない。
+function countedMinutesAt(
+  record: ThinkingRecordRow,
+  pauses: readonly ThinkingPauseRow[],
+  at: string,
+): number {
+  const opened = Date.parse(record.openedAt);
+  return Math.floor(countedMs(opened, Date.parse(at), pauses) / MINUTE_MS);
+}
+
+// 本人の入力か AI の発言があったことを時計に知らせる（v2 の確定の前だけ）。
+// - 本人の入力（self）は、中断していれば再開する。10分以上入力が無かったら、最後の入力から今までを
+//   無入力の中断として残す（最後の入力の時刻で止まったとみなす）。
+// - AI の発言（ai）は、中断を閉じない。
+export function touchThinkingTimer(
+  db: Database,
+  date: string,
+  at: Date,
+  by: "self" | "ai",
+): void {
+  const record = findThinkingRecord(db, date);
+  if (record === null || record.v2LockedAt !== null) return;
+  const now = formatDateTime(at);
+  const pauses = listThinkingPauses(db, date);
+  const open = pauses.some((pause) => pause.resumedAt === null);
+  if (open) {
+    if (by === "ai") return;
+    closeOpenThinkingPause(db, date, now);
+  } else {
+    const last = record.lastActivityAt ?? record.openedAt;
+    if (at.getTime() - Date.parse(last) >= IDLE_MS) {
+      insertThinkingPause(db, date, "idle", last, now);
+    }
+  }
+  setLastActivity(db, date, now);
 }
 
 function aiOf(
@@ -107,20 +281,50 @@ function aiOf(
   };
 }
 
+function turnsOf(
+  db: Database,
+  date: string,
+  turns: readonly ThinkingTurnRow[],
+): ThinkingDetail["turns"] {
+  const pending = turns.some(
+    (turn) => turn.speaker === "ai" && turn.doneAt === null,
+  );
+  const run = pending ? findLatestThinkingRun(db, date, "sparring") : null;
+  return turns.map((turn) => ({
+    seq: turn.seq,
+    speaker: turn.speaker,
+    text: turn.body,
+    at: turn.doneAt,
+    state:
+      turn.speaker === "self"
+        ? null
+        : turn.doneAt !== null
+          ? "done"
+          : ((run?.state ?? null) as ThinkingRunState | null),
+  }));
+}
+
 function toDetail(
   db: Database,
   topic: ThinkingTopicRow,
   record: ThinkingRecordRow | null,
+  now: Date,
 ): ThinkingDetail {
   const locked = record !== null && record.v1LockedAt !== null;
+  const mode = modeOf(topic);
+  const sparring = mode === "sparring";
+  const v2Locked = record !== null && record.v2LockedAt !== null;
   return {
     date: topic.date,
     kind: topic.kind as ThinkingKind,
     theme: topic.theme,
+    mode,
     topicMd: topic.topicMd,
     answerFormatMd: topic.answerFormatMd,
     evidenceMd: locked ? topic.evidenceMd : null,
-    status: thinkingStatus(record),
+    essenceMd: v2Locked ? topic.essenceMd : null,
+    previousScoreMd: topic.previousScoreMd,
+    status: thinkingStatus(record, mode),
     openedAt: record?.openedAt ?? null,
     v1:
       record === null || record.v1LockedAt === null
@@ -152,6 +356,20 @@ function toDetail(
       record?.evaluationMd ?? "",
       record?.evaluationDoneAt ?? null,
     ),
+    turns: sparring
+      ? turnsOf(db, topic.date, listThinkingTurns(db, topic.date))
+      : [],
+    timer:
+      sparring && record !== null
+        ? thinkingTimerOf(record, listThinkingPauses(db, topic.date), now)
+        : null,
+    weaknessAi: {
+      state: sparring
+        ? ((findLatestThinkingRun(db, topic.date, "weakness")?.state ??
+            null) as ThinkingRunState | null)
+        : null,
+      doneAt: record?.weaknessDraftDoneAt ?? null,
+    },
     weaknessDraft: record?.weaknessDraft ?? "",
     weakness: record?.weakness ?? null,
     completedAt: record?.completedAt ?? null,
@@ -192,7 +410,9 @@ export function createThinking(deps: {
     return topic;
   };
   const detail = (date: string) =>
-    toDetail(db, topicOrThrow(date), findThinkingRecord(db, date));
+    toDetail(db, topicOrThrow(date), findThinkingRecord(db, date), clock.now());
+  const optional = (value: string | undefined) =>
+    value === undefined || value.trim() === "" ? null : value;
 
   return {
     receiveTopic(payload) {
@@ -211,8 +431,11 @@ export function createThinking(deps: {
           topicMd: payload.topicMd,
           answerFormatMd: payload.answerFormatMd,
           evidenceMd: payload.evidenceMd ?? null,
-          adversaryRoleMd: payload.adversaryRoleMd,
-          judgeRoleMd: payload.judgeRoleMd,
+          adversaryRoleMd: payload.adversaryRoleMd ?? null,
+          judgeRoleMd: payload.judgeRoleMd ?? null,
+          sparringRoleMd: payload.sparringRoleMd ?? null,
+          essenceMd: optional(payload.essenceMd),
+          previousScoreMd: optional(payload.previousScoreMd),
           weaknessLogMd: payload.weaknessLogMd ?? null,
           receivedAt: now,
         });
@@ -224,12 +447,12 @@ export function createThinking(deps: {
       const now = clock.now();
       return read(() => ({
         today: formatDate(now),
-        isRestDay: isRestDay(now),
+        isRestDay: isRestDay(),
         items: listThinkingRows(db).map((row) => ({
           date: row.date,
           kind: row.kind as ThinkingKind,
           theme: row.theme,
-          status: thinkingStatus(row.record),
+          status: thinkingStatus(row.record, row.mode),
           weakness: row.record?.weakness ?? null,
         })),
       }));
@@ -252,8 +475,10 @@ export function createThinking(deps: {
       const at = clock.now();
       const now = formatDateTime(at);
       return write(() => {
-        topicOrThrow(date);
+        const sparring = modeOf(topicOrThrow(date)) === "sparring";
         ensureThinkingRecord(db, date, now);
+        // 確定は本人の入力なので、先に時計に知らせる（v2 の後は時計が止まるため）。
+        if (sparring) touchThinkingTimer(db, date, at, "self");
         const changed = lockThinkingAnswer(
           db,
           date,
@@ -261,9 +486,83 @@ export function createThinking(deps: {
           body.text.trim(),
           body.confidence,
           now,
+          sparring,
         );
         if (changed !== 1) throw stateConflict();
-        enqueueThinking(db, step === "v1" ? "adversary" : "judge", date, 1, at);
+        if (!sparring) {
+          enqueueThinking(
+            db,
+            step === "v1" ? "adversary" : "judge",
+            date,
+            1,
+            at,
+          );
+        } else if (step === "v1") {
+          // AI の最初の1手（v1 へのいちばん強い反論）。
+          insertThinkingTurn(db, date, "ai", "", now);
+          enqueueThinking(db, "sparring", date, 1, at);
+        } else {
+          // v2 の後は AI は壁打ちの発言をしない。弱点1行の案を作る。
+          deletePendingAiTurns(db, date);
+          enqueueThinking(db, "weakness", date, 1, at);
+        }
+        return detail(date);
+      });
+    },
+
+    postTurn(date, text) {
+      const at = clock.now();
+      const now = formatDateTime(at);
+      return write(() => {
+        if (modeOf(topicOrThrow(date)) !== "sparring") throw stateConflict();
+        const record = findThinkingRecord(db, date);
+        if (
+          record === null ||
+          record.v1LockedAt === null ||
+          record.v2LockedAt !== null ||
+          findPendingAiTurn(db, date) !== null
+        ) {
+          throw stateConflict();
+        }
+        touchThinkingTimer(db, date, at, "self");
+        const touched = findThinkingRecord(db, date);
+        const parts = timerParts(
+          touched ?? record,
+          listThinkingPauses(db, date),
+          at.getTime(),
+        );
+        // 30分を過ぎたら AI は発言しないので、壁打ちはここまで（v2 を書く）。
+        if (parts.counted >= THINKING_TIMER.stopMinutes * MINUTE_MS) {
+          throw stateConflict();
+        }
+        insertThinkingTurn(db, date, "self", text.trim(), now);
+        insertThinkingTurn(db, date, "ai", "", now);
+        enqueueThinking(db, "sparring", date, 1, at);
+        return detail(date);
+      });
+    },
+
+    timer(date, action) {
+      const at = clock.now();
+      const now = formatDateTime(at);
+      return write(() => {
+        if (modeOf(topicOrThrow(date)) !== "sparring") throw stateConflict();
+        const record = findThinkingRecord(db, date);
+        if (record === null || record.v2LockedAt !== null) {
+          throw stateConflict();
+        }
+        const pauses = listThinkingPauses(db, date);
+        const open = pauses.some((pause) => pause.resumedAt === null);
+        if (action === "pause") {
+          if (!open) {
+            // 無入力で止まっていたら、最後の入力の時刻から中断したことにする。
+            const last = record.lastActivityAt ?? record.openedAt;
+            const idle = at.getTime() - Date.parse(last) >= IDLE_MS;
+            insertThinkingPause(db, date, "manual", idle ? last : now, null);
+          }
+        } else {
+          touchThinkingTimer(db, date, at, "self");
+        }
         return detail(date);
       });
     },
@@ -271,8 +570,8 @@ export function createThinking(deps: {
     confirmWeakness(date, text) {
       const now = formatDateTime(clock.now());
       return write(() => {
-        topicOrThrow(date);
-        if (completeThinking(db, date, text.trim(), now) !== 1) {
+        const sparring = modeOf(topicOrThrow(date)) === "sparring";
+        if (completeThinking(db, date, text.trim(), now, sparring) !== 1) {
           throw stateConflict();
         }
         return detail(date);
@@ -282,22 +581,36 @@ export function createThinking(deps: {
     retry(date, step) {
       const at = clock.now();
       return write(() => {
-        topicOrThrow(date);
-        const record = findThinkingRecord(db, date);
-        const run = findLatestThinkingRun(db, date, step);
-        const done =
-          step === "adversary"
-            ? record?.adversaryDoneAt
-            : record?.evaluationDoneAt;
-        if (
-          record === null ||
-          run === null ||
-          run.state !== "failed" ||
-          (done ?? null) !== null
-        ) {
+        const sparring = modeOf(topicOrThrow(date)) === "sparring";
+        if (sparring !== (step === "sparring" || step === "weakness")) {
           throw stateConflict();
         }
-        setThinkingAiText(db, date, step, "");
+        const record = findThinkingRecord(db, date);
+        const run = findLatestThinkingRun(db, date, step);
+        if (record === null || run === null || run.state !== "failed") {
+          throw stateConflict();
+        }
+        if (step === "sparring") {
+          const pending = findPendingAiTurn(db, date);
+          if (pending === null || record.v2LockedAt !== null) {
+            throw stateConflict();
+          }
+          setPendingAiTurnText(db, date, pending.seq, "");
+        } else if (step === "weakness") {
+          if (
+            record.weaknessDraftDoneAt !== null ||
+            record.completedAt !== null
+          ) {
+            throw stateConflict();
+          }
+        } else {
+          const done =
+            step === "adversary"
+              ? record.adversaryDoneAt
+              : record.evaluationDoneAt;
+          if (done !== null) throw stateConflict();
+          setThinkingAiText(db, date, step, "");
+        }
         enqueueThinking(db, step, date, 1, at);
         return detail(date);
       });
@@ -308,12 +621,18 @@ export function createThinking(deps: {
         const topic = findThinkingTopic(db, date);
         if (topic === null) return null;
         const record = findThinkingRecord(db, date);
+        const mode = modeOf(topic);
+        const pauses = listThinkingPauses(db, date);
+        const parts =
+          mode === "sparring" && record !== null
+            ? timerParts(record, pauses, clock.now().getTime())
+            : null;
         return {
           date,
           kind: topic.kind as ThinkingKind,
           theme: topic.theme,
           topicMd: topic.topicMd,
-          status: thinkingStatus(record),
+          status: thinkingStatus(record, mode),
           v1: record?.v1Text ?? null,
           v1Confidence: record?.v1Confidence ?? null,
           v1LockedAt: record?.v1LockedAt ?? null,
@@ -328,6 +647,25 @@ export function createThinking(deps: {
           openedAt: record?.openedAt ?? null,
           completedAt: record?.completedAt ?? null,
           durationMinutes: durationMinutes(record),
+          mode,
+          // できた発言だけ（本人は書いた時刻、AI はできた時刻）。
+          turns: listThinkingTurns(db, date)
+            .filter((turn) => turn.doneAt !== null)
+            .map((turn) => ({
+              seq: turn.seq,
+              speaker: turn.speaker,
+              text: turn.body,
+              at: turn.doneAt ?? turn.createdAt,
+            })),
+          pauses: pauses.map((pause) => ({
+            reason: pause.reason,
+            pausedAt: pause.pausedAt,
+            resumedAt: pause.resumedAt,
+          })),
+          countedSeconds:
+            parts === null ? null : Math.floor(parts.counted / 1000),
+          sparringSeconds:
+            parts === null ? null : Math.floor(parts.sparring / 1000),
         };
       });
     },
@@ -340,14 +678,15 @@ export function thinkingForHome(db: Database, now: Date): HomeThinking {
   const rows = listThinkingRows(db);
   const todayRow = rows.find((row) => row.date === today) ?? null;
   return {
-    isRestDay: isRestDay(now),
+    isRestDay: isRestDay(),
     today:
       todayRow === null
         ? null
         : {
             date: todayRow.date,
             kind: todayRow.kind as ThinkingKind,
-            status: thinkingStatus(todayRow.record),
+            status: thinkingStatus(todayRow.record, todayRow.mode),
+            previousScoreLine: previousScoreLineOf(todayRow.previousScoreMd),
           },
     carryoverCount: rows.filter(
       (row) => row.date < today && row.record?.completedAt == null,
@@ -355,16 +694,96 @@ export function thinkingForHome(db: Database, now: Date): HomeThinking {
   };
 }
 
+// AI の壁打ちの発言を長さの上限で切る。
+export function capAiTurn(text: string): string {
+  const chars = [...text.trim()];
+  return chars.length <= THINKING_AI_TURN_MAX_CHARS
+    ? chars.join("")
+    : chars.slice(0, THINKING_AI_TURN_MAX_CHARS).join("");
+}
+
+// AI の壁打ちの発言をできたことにする（M25 が書き込みのトランザクションの中で呼ぶ。CR-046）。
+// 250字で切り、16分を過ぎていれば最後に「そろそろ v2 を書いてください。」を添え、時計に AI の発言を知らせる。
+export function finishSparringTurn(
+  db: Database,
+  date: string,
+  seq: number,
+  text: string,
+  at: Date,
+): number {
+  const record = findThinkingRecord(db, date);
+  if (record === null) return 0;
+  const parts = timerParts(record, listThinkingPauses(db, date), at.getTime());
+  let body = capAiTurn(text);
+  if (
+    parts.counted >= THINKING_TIMER.nudgeMinutes * MINUTE_MS &&
+    !body.includes(THINKING_NUDGE_TEXT)
+  ) {
+    body = `${body}\n\n${THINKING_NUDGE_TEXT}`;
+  }
+  const changed = completeAiTurn(db, date, seq, body, formatDateTime(at));
+  if (changed === 1) touchThinkingTimer(db, date, at, "ai");
+  return changed;
+}
+
+// できていない AI の発言の途中の文を空に戻す（送り直しの前）。
+export function clearPendingSparringTurn(db: Database, date: string): void {
+  const pending = findPendingAiTurn(db, date);
+  if (pending !== null) setPendingAiTurnText(db, date, pending.seq, "");
+}
+
+export function streamSparringTurn(
+  db: Database,
+  date: string,
+  seq: number,
+  text: string,
+): void {
+  setPendingAiTurnText(db, date, seq, capAiTurn(text));
+}
+
 // 反論と評価の渡す内容（DD-02 3章 P07。RD-03 R55）。M25 が決まりの文と材料を受け取り、組み立てる。
+// 壁打ちの発言と弱点1行の案は CR-046。`turnSeq` は壁打ちの発言で、文を書き込む AI の発言の番号。
 export interface ThinkingPrompt {
   rules: string[];
   materials: { kind: string; body: string }[];
+  turnSeq?: number;
 }
+
+// 壁打ちの記録を「AI（4分）: …」「本人（6分）: …」の形にする。
+function transcriptOf(
+  record: ThinkingRecordRow,
+  pauses: readonly ThinkingPauseRow[],
+  turns: readonly ThinkingTurnRow[],
+): string {
+  const lines = turns
+    .filter((turn) => turn.doneAt !== null && turn.body !== "")
+    .map(
+      (turn) =>
+        `${turn.speaker === "self" ? "本人" : "AI"}（${countedMinutesAt(
+          record,
+          pauses,
+          turn.doneAt ?? turn.createdAt,
+        )}分）: ${turn.body}`,
+    );
+  return lines.length === 0 ? "（まだ発言は無い）" : lines.join("\n\n");
+}
+
+// 壁打ち役の決まりの文（統合設計 3「AI の役」）。sharpen の `sparringRoleMd` の上に、NEXUS が必ず守らせる分を足す。
+export const SPARRING_RULES = [
+  `1回の発言は${THINKING_AI_TURN_MAX_CHARS}字までにしてください。`,
+  "発言の中身は、次のどれか1つだけにしてください。1つの発言で2つ聞かないでください。(1) 問い返し: 本人の言葉のあいまいな所を聞く (2) 反例: 本人の理由が当てはまらない場面を1つ出す (3) 別の説明: 本人の結論と違う説明を1つ出す (4) 見分け方を聞く: 「何が分かれば、今の考えを変えますか」 (5) 確信度を聞く: 確信度が動いた、または動かない理由を聞く",
+  "壁打ちの記録にまだ AI の発言が無いときは、最初の1手として、v1 へのいちばん強い反論を出してください。",
+  "20分の間に、必ず1回「何が分かれば、今の考えを変えますか」と聞いてください。",
+  "自分の結論、お題の答え、原則の名前、研究者、出典、研究の数字は言わないでください。本人の答えをほめたり、「正解に近い」と言ったりしないでください。答えを聞かれても言わず、「あなたはどう考えますか」と返してください。",
+  "使ってよい事実は、お題、証拠パック、役の指示に書かれた原則の中身だけです。",
+  "本人が同じ主張をくり返すときは、反例か別の説明に切り替えてください。本人が考えを変えたときは、変えた理由を聞いてください（変えたこと自体はよいとも悪いとも言わないでください）。",
+];
 
 export function buildThinkingPrompt(
   db: Database,
   date: string,
   step: ThinkingAiStep,
+  now: Date = new Date(),
 ): ThinkingPrompt | null {
   const topic = findThinkingTopic(db, date);
   const record = findThinkingRecord(db, date);
@@ -379,6 +798,74 @@ export function buildThinkingPrompt(
   ].join("\n");
   const answer = (label: string, text: string | null, c: number | null) =>
     `${label}（確信度 ${c ?? "-"}%）:\n${text ?? ""}`;
+  if (step === "sparring" || step === "weakness") {
+    if (topic.sparringRoleMd === null) return null;
+    const pauses = listThinkingPauses(db, date);
+    const turns = listThinkingTurns(db, date);
+    const transcript = transcriptOf(record, pauses, turns);
+    if (step === "sparring") {
+      const pending = findPendingAiTurn(db, date);
+      if (
+        record.v1LockedAt === null ||
+        record.v2LockedAt !== null ||
+        pending === null
+      ) {
+        return null;
+      }
+      const minutes = countedMinutesAt(record, pauses, formatDateTime(now));
+      return {
+        rules: [
+          "あなたは思考トレの壁打ち役です。次の役の指示に従ってください。",
+          topic.sparringRoleMd,
+          "次の決まりも必ず守ってください。",
+          ...SPARRING_RULES,
+          "材料は、お題（kind が topic）、本人の最初の答え（kind が v1）、証拠パック（kind が evidence。無いこともあります）、ここまでの壁打ち（kind が transcript。括弧の中はお題を開いてからの分）、今の経過（kind が elapsed）です。",
+          "日本語で、あなたの次の発言の本文だけを書いてください。",
+        ],
+        materials: [
+          { kind: "topic", body: topicBody },
+          {
+            kind: "v1",
+            body: answer("v1", record.v1Text, record.v1Confidence),
+          },
+          ...(topic.evidenceMd === null
+            ? []
+            : [{ kind: "evidence", body: topic.evidenceMd }]),
+          { kind: "transcript", body: transcript },
+          {
+            kind: "elapsed",
+            body: `お題を開いてから ${minutes}分（20分が目安）`,
+          },
+        ],
+        turnSeq: pending.seq,
+      };
+    }
+    if (record.v2LockedAt === null || record.weaknessDraftDoneAt !== null) {
+      return null;
+    }
+    return {
+      rules: [
+        "あなたは思考トレの記録係です。本人が確定する「弱点1行」の案を作ります。",
+        "v1、壁打ち、v2 の記録から、本人の考え方のつまずき（思考の癖）を1つだけ選び、「弱点: 」で始まる1行（200文字まで）で書いてください。次に同じ場面でどうするかが分かる言い方にしてください。",
+        "本人の答えをほめないでください。原則の名前は、今日の本質（kind が essence）に出てくるものだけ使ってかまいません。",
+        "材料は、お題（kind が topic）、v1、ここまでの壁打ち（kind が transcript）、v2、今日の本質（kind が essence。無いこともあります）、弱点ログの直近の分（kind が weakness_log。無いこともあります）です。",
+        "日本語で、「弱点: 」で始まる1行だけを書いてください。",
+      ],
+      materials: [
+        { kind: "topic", body: topicBody },
+        { kind: "v1", body: answer("v1", record.v1Text, record.v1Confidence) },
+        { kind: "transcript", body: transcript },
+        { kind: "v2", body: answer("v2", record.v2Text, record.v2Confidence) },
+        ...(topic.essenceMd === null
+          ? []
+          : [{ kind: "essence", body: topic.essenceMd }]),
+        ...(topic.weaknessLogMd === null
+          ? []
+          : [{ kind: "weakness_log", body: topic.weaknessLogMd }]),
+      ],
+    };
+  }
+  if (topic.adversaryRoleMd === null || topic.judgeRoleMd === null) return null;
   if (step === "adversary") {
     if (record.v1LockedAt === null || record.adversaryDoneAt !== null) {
       return null;

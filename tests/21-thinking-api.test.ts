@@ -477,10 +477,20 @@ describe("TC207 ホームの Thinking と 0011-thinking.sql（FN-020、DD-03 5�
     await answer(TODAY, "v1", { text: "答え", confidence: 70 });
     expect(home()).toEqual({
       isRestDay: false,
-      today: { date: TODAY, kind: "judgment", status: "awaiting_adversary" },
+      today: {
+        date: TODAY,
+        kind: "judgment",
+        status: "awaiting_adversary",
+        previousScoreLine: null,
+      },
       carryoverCount: 1,
     });
+    // 土日もお休みの日にしない（CR-046）。
     clock.set("2026-12-05T08:00:00.000+09:00");
-    expect(home()).toEqual({ isRestDay: true, today: null, carryoverCount: 2 });
+    expect(home()).toEqual({
+      isRestDay: false,
+      today: null,
+      carryoverCount: 2,
+    });
   });
 });

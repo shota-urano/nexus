@@ -22,6 +22,7 @@ import {
   markRunFailed,
   markRunningRunCancelled,
   requestRunStop,
+  type ThinkingRunPurpose,
 } from "../repositories/ai-run";
 import type { Clock } from "../shared/clock";
 import { formatDateTime } from "../shared/datetime";
@@ -227,7 +228,7 @@ export function requestStop(db: Database, aiRunId: number): boolean {
 // 呼んだ側のトランザクションの中で呼ぶ。作った実行ID を返す。
 export function enqueueThinking(
   db: Database,
-  purpose: "adversary" | "judge",
+  purpose: ThinkingRunPurpose,
   thinkingDate: string,
   attempt: number,
   at: Date,

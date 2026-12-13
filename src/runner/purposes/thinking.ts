@@ -6,23 +6,31 @@ import {
 } from "../../server/db/transaction";
 import {
   completeThinkingAi,
+  completeWeaknessDraft,
   setThinkingAiText,
 } from "../../server/repositories/thinking";
 import type { Clock } from "../../server/shared/clock";
 import { formatDateTime } from "../../server/shared/datetime";
 import { NexusError } from "../../server/shared/errors";
 import type { Logger } from "../../server/shared/logger";
-import { buildThinkingPrompt, weaknessDraftOf } from "../../server/thinking";
+import {
+  buildThinkingPrompt,
+  finishSparringTurn,
+  streamSparringTurn,
+  weaknessDraftOf,
+  weaknessSuggestionOf,
+} from "../../server/thinking";
 import type { AiProvider } from "../ai-provider";
 import type { ExecuteContext } from "./context";
 import { readAiCall } from "./outcome";
 import { buildAiInput } from "./prompt";
 
-// 思考トレの反論と評価（FN-062。DD-02 FN-062、3章 P07。CR-038）の M25 の受け持ち。
+// 思考トレの反論と評価（FN-062。DD-02 FN-062、3章 P07。CR-038）と、壁打ちの発言と弱点1行の案（CR-046）の M25 の受け持ち。
 // 1. M45 で決まりの文（役の指示の全文を含む）と材料を組み立てる。段が終わっていれば、何もせずに完了にする。
 // 2. M26 で呼ぶ（ツール無し、`--model opus`。X-02 ADR-023）。文の続きを手元にため、500 ミリ秒ごとに置き換える。
 // 3. 成功の終わりの出来事で、1つのトランザクションで本文を置き換えて段を完了にし（評価は弱点の下書きも）、
-//    実行を完了にする。
+//    実行を完了にする。壁打ちの発言は 250 字で切り、16分を過ぎていれば「そろそろ v2」を添える。
+//    弱点1行の案は「弱点: …」の行（無ければ最初の行）を残す。
 // 失敗は 3章 P06 の失敗の扱い（purposes/index.ts の fail）に渡す。
 
 export interface ThinkingDeps {
@@ -45,11 +53,17 @@ export async function runThinking(
   const { db, provider, clock, logger } = deps;
   const step = run.purpose;
   const date = run.thinkingDate;
-  if ((step !== "adversary" && step !== "judge") || date === null) {
+  if (
+    (step !== "adversary" &&
+      step !== "judge" &&
+      step !== "sparring" &&
+      step !== "weakness") ||
+    date === null
+  ) {
     throw new NexusError("INTERNAL", "思考トレの実行に日付が無い");
   }
   const prompt = inReadTransaction(db, () =>
-    buildThinkingPrompt(db, date, step),
+    buildThinkingPrompt(db, date, step, clock.now()),
   );
   if (prompt === null) {
     // 段がもう終わっているか、記録が無い。二重に動かさない（DD-02 FN-062 手順 1）。
@@ -70,7 +84,13 @@ export async function runThinking(
     if (text === written) return;
     const snapshot = text;
     try {
-      inWriteTransaction(db, () => setThinkingAiText(db, date, step, snapshot));
+      inWriteTransaction(db, () => {
+        if (step === "sparring") {
+          streamSparringTurn(db, date, prompt.turnSeq ?? 0, snapshot);
+        } else if (step === "adversary" || step === "judge") {
+          setThinkingAiText(db, date, step, snapshot);
+        }
+      });
       written = snapshot;
     } catch (error) {
       logger.log({
@@ -108,14 +128,25 @@ export async function runThinking(
   const now = clock.now();
   try {
     inWriteTransaction(db, () => {
-      completeThinkingAi(
-        db,
-        date,
-        step,
-        body,
-        formatDateTime(now),
-        step === "judge" ? weaknessDraftOf(body) : "",
-      );
+      if (step === "sparring") {
+        finishSparringTurn(db, date, prompt.turnSeq ?? 0, body, now);
+      } else if (step === "weakness") {
+        completeWeaknessDraft(
+          db,
+          date,
+          weaknessSuggestionOf(body),
+          formatDateTime(now),
+        );
+      } else {
+        completeThinkingAi(
+          db,
+          date,
+          step,
+          body,
+          formatDateTime(now),
+          step === "judge" ? weaknessDraftOf(body) : "",
+        );
+      }
       if (!completeRun(db, run.aiRunId, now)) throw new RunNotRunning();
     });
   } catch (error) {

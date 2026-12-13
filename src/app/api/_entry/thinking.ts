@@ -2,7 +2,9 @@ import {
   DATE_PATTERN,
   thinkingAnswerBodySchema,
   thinkingRetryBodySchema,
+  thinkingTimerBodySchema,
   thinkingTopicPayloadSchema,
+  thinkingTurnBodySchema,
   thinkingWeaknessBodySchema,
 } from "../../../contracts/thinking";
 import { NexusError, logLevelOf } from "../../../server/shared/errors";
@@ -23,6 +25,8 @@ import { readJsonBody, type SenderApiContext, senderApi } from "./sender-api";
 //   `putThinkingAnswer`    PUT  `/api/app/thinking/{date}/answers/{step}`  本文 `{ text, confidence }`
 //   `putThinkingWeakness`  PUT  `/api/app/thinking/{date}/weakness`        本文 `{ text }`
 //   `retryThinkingRun`     POST `/api/app/thinking/{date}/retry`           本文 `{ step }`
+//   `postThinkingTurn`     POST `/api/app/thinking/{date}/turns`           本文 `{ text }`（壁打ち。CR-046）
+//   `postThinkingTimer`    POST `/api/app/thinking/{date}/timer`           本文 `{ action }`（時計。CR-046）
 // 段が違えば 409 `state_conflict`（端末は MSG-076、sharpen は MSG-075）。
 
 export const THINKING_TOPIC_MAX_BYTES = 256 * 1024;
@@ -295,6 +299,62 @@ export function retryThinkingRun(
     {
       target,
       messages: { 500: { id: "MSG-003", values: { 操作: "送り直す" } } },
+    },
+  );
+}
+
+// 壁打ちの本人の発言（CR-046）。AI の発言を待ちに入れる。
+export function postThinkingTurn(
+  context: ThinkingApiContext,
+): (request: Request, routeContext: ThinkingRouteContext) => Promise<Response> {
+  const target = "FN-061";
+  const { logger } = context.deviceApi;
+  return deviceApi<ThinkingRouteContext>(
+    context.deviceApi,
+    async (request, { requestId }, routeContext) => {
+      const { date } = await routeContext.params;
+      if (!DATE_PATTERN.test(date)) return notFound();
+      const parsed = thinkingTurnBodySchema.safeParse(await readBody(request));
+      if (!parsed.success) return invalid(logger, target, requestId);
+      try {
+        return Response.json(context.thinking.postTurn(date, parsed.data.text));
+      } catch (error) {
+        const response = conflictOf(error);
+        if (response !== null) return response;
+        throw error;
+      }
+    },
+    {
+      target,
+      messages: { 500: { id: "MSG-003", values: { 操作: "送信" } } },
+    },
+  );
+}
+
+// 時計の中断・再開・入力中の知らせ（CR-046）。
+export function postThinkingTimer(
+  context: ThinkingApiContext,
+): (request: Request, routeContext: ThinkingRouteContext) => Promise<Response> {
+  const target = "FN-061";
+  const { logger } = context.deviceApi;
+  return deviceApi<ThinkingRouteContext>(
+    context.deviceApi,
+    async (request, { requestId }, routeContext) => {
+      const { date } = await routeContext.params;
+      if (!DATE_PATTERN.test(date)) return notFound();
+      const parsed = thinkingTimerBodySchema.safeParse(await readBody(request));
+      if (!parsed.success) return invalid(logger, target, requestId);
+      try {
+        return Response.json(context.thinking.timer(date, parsed.data.action));
+      } catch (error) {
+        const response = conflictOf(error);
+        if (response !== null) return response;
+        throw error;
+      }
+    },
+    {
+      target,
+      messages: { 500: { id: "MSG-003", values: { 操作: "操作" } } },
     },
   );
 }
