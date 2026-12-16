@@ -28,6 +28,7 @@ import {
   readMigrations,
 } from "../src/server/db/migrations";
 import { createHomeView } from "../src/server/home";
+import { capAiTurn } from "../src/server/thinking";
 import { createFakeClock } from "../src/server/shared/clock";
 import { formatDateTime } from "../src/server/shared/datetime";
 import { createLogger } from "../src/server/shared/logger";
@@ -315,16 +316,16 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
     // AI の発言を待つ間は、本人は発言できない。
     expect((await turn(TODAY, "早い")).status).toBe(409);
 
-    // AI の最初の発言（250字で切る）。ツール無しと opus、壁打ち役の指示と決まりの文を渡す。
-    const first = await runAi("反".repeat(300));
+    // AI の最初の発言（400字で切る。文の終わりが無ければ400字ちょうど）。ツール無しと opus、壁打ち役の指示と決まりの文を渡す。
+    const first = await runAi("反".repeat(500));
     expect(first.purpose).toBe("sparring");
     expect(first.args[first.args.indexOf("--model") + 1]).toBe("opus");
     expect(first.args[first.args.indexOf("--tools") + 1]).toBe("");
     for (const part of [
       "あなたは壁打ち役。主の原則 U2-1",
-      "1回の発言は250字まで",
-      "いちばん強い反論",
-      "原則の名前",
+      "1回の発言は400字まで",
+      "お題の結論",
+      "同じ問い",
       "やめる",
       "証拠: 3か月の数",
       "（まだ発言は無い）",
@@ -336,7 +337,7 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
     const afterFirst = thinking().get(TODAY);
     expect(afterFirst.turns[0]).toMatchObject({
       speaker: "ai",
-      text: "反".repeat(250),
+      text: "反".repeat(400),
       at: at(3),
       state: "done",
     });
@@ -354,7 +355,7 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
       at: at(5),
     });
     const second = await runAi("どの数から言えますか");
-    expect(second.stdin).toContain("AI（3分）: " + "反".repeat(250));
+    expect(second.stdin).toContain("AI（3分）: " + "反".repeat(400));
     expect(second.stdin).toContain("本人（5分）: 相談が来ているのはそう");
 
     // 20分: 最後の入力（5分の AI の発言）から15分たったので、5〜20分は止まっていたとみなす。
@@ -396,15 +397,23 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
       state: "running",
       countedSeconds: 900,
     });
-    // 51分（数えた分 17分）: 16分を過ぎた AI の発言の最後に「そろそろ v2 を書いてください。」を添える。
+    // 51分（数えた分 17分）: 16分を過ぎた最初の AI の発言の最後に「そろそろ答えを直す時間です。…」を添える。
+    // AI には、添え書きが付くので同じ意味の促しを書かないよう経過で知らせる（CR-047）。
     clock.set(at(51));
     await turn(TODAY, "40%");
-    const nudged = await runAi("何が分かれば、今の考えを変えますか");
+    const nudged = await runAi("今日の中身をまとめると、こうです。");
     expect(nudged.stdin).toContain("お題を開いてから 17分");
+    expect(nudged.stdin).toContain("1回だけ添えます");
     const last = thinking().get(TODAY).turns.at(-1);
     expect(last?.text).toBe(
-      `何が分かれば、今の考えを変えますか\n\n${THINKING_NUDGE_TEXT}`,
+      `今日の中身をまとめると、こうです。\n\n${THINKING_NUDGE_TEXT}`,
     );
+    // 52分: 次の AI の発言には添えない（添え書きは1回だけ。CR-047）。
+    clock.set(at(52));
+    await turn(TODAY, "質問です");
+    const after = await runAi("質問に答えます。");
+    expect(after.stdin).toContain("もう添えました");
+    expect(thinking().get(TODAY).turns.at(-1)?.text).toBe("質問に答えます。");
 
     // 65分（数えた分 31分）: 30分を過ぎたので、本人の発言を断る（AI は発言しない）。
     clock.set(at(59));
@@ -413,7 +422,7 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
     await timer(TODAY, "activity");
     const late = await turn(TODAY, "もう一言");
     expect(late.status).toBe(409);
-    expect(thinking().get(TODAY).turns).toHaveLength(7);
+    expect(thinking().get(TODAY).turns).toHaveLength(9);
 
     // 66分: v2。時計が止まり、今日の本質が開き、弱点1行の案が待ちに入る。
     clock.set(at(66));
@@ -474,6 +483,8 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
       [5, "ai", at(20)],
       [6, "self", at(51)],
       [7, "ai", at(51)],
+      [8, "self", at(52)],
+      [9, "ai", at(52)],
     ]);
   });
 
@@ -724,5 +735,18 @@ describe("TC234 0015-thinking-sparring.sql（DD-03 5章。CR-046）", () => {
       )
       .run(T);
     other.close();
+  });
+});
+
+// CR-047: AI の発言は 400字の内側の最後の文の終わりで切る（12/16 の最初の発言が文の途中で切れた）。
+describe("capAiTurn", () => {
+  it("上限の内側の最後の文の終わりで切り、文の終わりが前半にしか無ければ上限で切る", () => {
+    const sentence = "あ".repeat(299) + "。";
+    expect(capAiTurn(sentence + "い".repeat(200))).toBe(sentence);
+    expect(capAiTurn("短い。")).toBe("短い。");
+    const early = "あ".repeat(10) + "。";
+    expect(capAiTurn(early + "い".repeat(500))).toBe(
+      early + "い".repeat(400 - early.length),
+    );
   });
 });
