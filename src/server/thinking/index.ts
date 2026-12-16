@@ -56,7 +56,7 @@ import { NexusError } from "../shared/errors";
 // CR-046（教養×Thinking 統合設計 3・9 節）: 壁打ち役の指示 `sparringRoleMd` のあるお題は壁打ちの回。
 // - v1 の後、本人と AI が何往復でも発言する（AI の最初の1手は v1 へのいちばん強い反論）。v2 を確定したら閉じる。
 // - 時計: お題を開いた時刻から数え、中断と、10分の無入力（最後の入力の時刻で止まったとみなす）の間を除く。
-//   30分を過ぎたら AI は発言しない。16分を過ぎた AI の発言の最後に「そろそろ v2 を書いてください。」を添える。
+//   30分を過ぎたら AI は発言しない。16分を過ぎた最初の AI の発言の最後に「そろそろ v2 を書いてください。」を1回だけ添える（CR-047）。
 // - 今日の本質は v2 の確定の後だけ返す。その場の評価はせず、弱点1行の案を AI が壁打ちの記録から出す。
 // - 土日もお題を受け取り、お休みの日は無い（`isRestDay` は互換のために残し、いつも偽）。
 
@@ -710,16 +710,42 @@ export function thinkingForHome(db: Database, now: Date): HomeThinking {
   };
 }
 
-// AI の壁打ちの発言を長さの上限で切る。
+// 文の終わりとみなす文字（ここで切れば文の途中で終わらない）。
+const SENTENCE_ENDS = new Set(["。", "？", "?", "！", "!", "\n"]);
+
+// AI の壁打ちの発言を長さの上限で切る。上限を超えたときは、上限の内側の最後の文の終わりで切る
+// （12/16 の最初の発言が文の途中で切れたため。CR-047）。上限の半分より前にしか文の終わりが無ければ、上限で切る。
 export function capAiTurn(text: string): string {
   const chars = [...text.trim()];
-  return chars.length <= THINKING_AI_TURN_MAX_CHARS
-    ? chars.join("")
-    : chars.slice(0, THINKING_AI_TURN_MAX_CHARS).join("");
+  if (chars.length <= THINKING_AI_TURN_MAX_CHARS) return chars.join("");
+  const head = chars.slice(0, THINKING_AI_TURN_MAX_CHARS);
+  for (let i = head.length - 1; i >= THINKING_AI_TURN_MAX_CHARS / 2; i--) {
+    if (SENTENCE_ENDS.has(head[i]))
+      return head
+        .slice(0, i + 1)
+        .join("")
+        .trimEnd();
+  }
+  return head.join("");
+}
+
+// 「そろそろ答えを直す時間です。…」をもう添えた AI の発言があるか（添え書きは1回だけ。CR-047）。
+function nudgeAdded(
+  turns: readonly ThinkingTurnRow[],
+  exceptSeq?: number,
+): boolean {
+  return turns.some(
+    (turn) =>
+      turn.speaker === "ai" &&
+      turn.seq !== exceptSeq &&
+      turn.doneAt !== null &&
+      turn.body.includes(THINKING_NUDGE_TEXT),
+  );
 }
 
 // AI の壁打ちの発言をできたことにする（M25 が書き込みのトランザクションの中で呼ぶ。CR-046）。
-// 250字で切り、16分を過ぎていれば最後に「そろそろ v2 を書いてください。」を添え、時計に AI の発言を知らせる。
+// 長さの上限で切り、16分を過ぎていて、まだ添えていなければ最後に「そろそろ答えを直す時間です。…」を1回だけ添え、
+// 時計に AI の発言を知らせる（2026-12-16 まで毎回添えていて、AI の問いと重なった。CR-047）。
 // できた時点で30分を過ぎていたら、発言を残さずに消す（統合設計 3「30分を過ぎたら AI は発言せず」）。
 export function finishSparringTurn(
   db: Database,
@@ -740,7 +766,8 @@ export function finishSparringTurn(
   let body = capAiTurn(text);
   if (
     parts.counted >= THINKING_TIMER.nudgeMinutes * MINUTE_MS &&
-    !body.includes(THINKING_NUDGE_TEXT)
+    !body.includes(THINKING_NUDGE_TEXT) &&
+    !nudgeAdded(listThinkingTurns(db, date), seq)
   ) {
     body = `${body}\n\n${THINKING_NUDGE_TEXT}`;
   }
@@ -802,16 +829,25 @@ function transcriptOf(
 }
 
 // 壁打ち役の決まりの文（統合設計 3「AI の役」）。sharpen の `sparringRoleMd` の上に、NEXUS が必ず守らせる分を足す。
+// 2026-12-16 に壁打ち役を「理解させる役」に作り直した（CR-047）。進め方（説明と確かめの問い・3段・締め）は
+// sharpen の `sparringRoleMd` に任せ、ここには NEXUS の都合で外せない決まりだけを置く。
 export const SPARRING_RULES = [
-  `1回の発言は${THINKING_AI_TURN_MAX_CHARS}字までにしてください。`,
-  "発言の中身は、次のどれか1つだけにしてください。1つの発言で2つ聞かないでください。(1) 問い返し: 本人の言葉のあいまいな所を聞く (2) 反例: 本人の理由が当てはまらない場面を1つ出す (3) 別の説明: 本人の結論と違う説明を1つ出す (4) 見分け方を聞く: 「何が分かれば、今の考えを変えますか」 (5) 確信度を聞く: 確信度が動いた、または動かない理由を聞く",
-  "壁打ちの記録にまだ AI の発言が無いときは、最初の1手として、本人の最初の答えへのいちばん強い反論を出してください。",
+  `1回の発言は${THINKING_AI_TURN_MAX_CHARS}字までにしてください。超えた分は NEXUS が文の終わりで切ります。`,
   "本人には「v1」「v2」という言い方が通じません。発言では「最初の答え」「直した答え」と言ってください。",
-  "20分の間に、必ず1回「何が分かれば、今の考えを変えますか」と聞いてください。",
-  "自分の結論、お題の答え、原則の名前、研究者、出典、研究の数字は言わないでください。本人の答えをほめたり、「正解に近い」と言ったりしないでください。答えを聞かれても言わず、「あなたはどう考えますか」と返してください。",
-  "使ってよい事実は、お題、証拠パック、役の指示に書かれた原則の中身だけです。",
-  "本人が同じ主張をくり返すときは、反例か別の説明に切り替えてください。本人が考えを変えたときは、変えた理由を聞いてください（変えたこと自体はよいとも悪いとも言わないでください）。",
+  "お題の結論（主張を採るか、どれを選ぶか、賛成度）は言わないでください。判断は本人がします。",
+  "使ってよい事実は、お題、証拠パック、役の指示に書かれた原則の中身だけです。研究者の名前と出典は言わないでください。",
+  "直前のあなたの発言と同じ問い（言い方を変えただけのものを含む）をくり返さないでください。",
+  "経過（kind が elapsed）に NEXUS の添え書きのことが書いてあれば、それに従ってください。",
 ];
+
+// 今の経過（AI に渡す材料）。16分を過ぎたら、NEXUS の添え書きと重ならないよう AI に知らせる（CR-047）。
+function elapsedBody(minutes: number, nudged: boolean): string {
+  const base = `お題を開いてから ${minutes}分（20分が目安）`;
+  if (minutes < THINKING_TIMER.nudgeMinutes) return base;
+  return nudged
+    ? `${base}。NEXUS は前の発言に「${THINKING_NUDGE_TEXT}」をもう添えました。同じ意味の促しを書かないでください。`
+    : `${base}。この発言の最後に、NEXUS が「${THINKING_NUDGE_TEXT}」を1回だけ添えます。あなたは同じ意味の促しを書かず、この促しと別の問いも足さないでください。`;
+}
 
 export function buildThinkingPrompt(
   db: Database,
@@ -869,7 +905,7 @@ export function buildThinkingPrompt(
           { kind: "transcript", body: transcript },
           {
             kind: "elapsed",
-            body: `お題を開いてから ${minutes}分（20分が目安）`,
+            body: elapsedBody(minutes, nudgeAdded(turns)),
           },
         ],
         turnSeq: pending.seq,

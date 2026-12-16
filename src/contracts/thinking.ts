@@ -46,8 +46,9 @@ export type ThinkingMode = (typeof THINKING_MODES)[number];
 export const THINKING_ANSWER_MAX_CHARS = 4000;
 // 本人の壁打ちの1回の発言（CR-046）。
 export const THINKING_TURN_MAX_CHARS = 2000;
-// AI の壁打ちの1回の発言（統合設計 3「1回の発言は250字まで」）。
-export const THINKING_AI_TURN_MAX_CHARS = 250;
+// AI の壁打ちの1回の発言（統合設計 3。2026-12-16 に壁打ち役を「説明を1つ＋確かめの問いを1つ」の
+// 教える役にしたので 250字から 400字にした。CR-047）。
+export const THINKING_AI_TURN_MAX_CHARS = 400;
 // 時計（統合設計 3「時間の扱い」）。分。
 export const THINKING_TIMER = {
   // 残り時間の引き算のもと
