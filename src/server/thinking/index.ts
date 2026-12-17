@@ -1,5 +1,6 @@
 import {
   type HomeThinking,
+  THINKING_AI_SUMMARY_MAX_CHARS,
   THINKING_AI_TURN_MAX_CHARS,
   THINKING_NUDGE_TEXT,
   THINKING_TIMER,
@@ -297,6 +298,7 @@ function turnsOf(
   db: Database,
   date: string,
   turns: readonly ThinkingTurnRow[],
+  v2LockedAt: string | null,
 ): ThinkingDetail["turns"] {
   const pending = turns.some(
     (turn) => turn.speaker === "ai" && turn.doneAt === null,
@@ -313,7 +315,18 @@ function turnsOf(
         : turn.doneAt !== null
           ? "done"
           : ((run?.state ?? null) as ThinkingRunState | null),
+    ...(isSummaryTurn(turn, v2LockedAt) ? { summary: true as const } : {}),
   }));
+}
+
+// v2 の後の AI のまとめか（v2 の確定と同じトランザクションで作るので、作った時刻が v2 の確定の時刻より前にならない。CR-048）。
+function isSummaryTurn(
+  turn: Pick<ThinkingTurnRow, "speaker" | "createdAt">,
+  v2LockedAt: string | null,
+): boolean {
+  return (
+    v2LockedAt !== null && turn.speaker === "ai" && turn.createdAt >= v2LockedAt
+  );
 }
 
 function toDetail(
@@ -369,7 +382,12 @@ function toDetail(
       record?.evaluationDoneAt ?? null,
     ),
     turns: sparring
-      ? turnsOf(db, topic.date, listThinkingTurns(db, topic.date))
+      ? turnsOf(
+          db,
+          topic.date,
+          listThinkingTurns(db, topic.date),
+          record?.v2LockedAt ?? null,
+        )
       : [],
     timer:
       sparring && record !== null
@@ -514,8 +532,14 @@ export function createThinking(deps: {
           insertThinkingTurn(db, date, "ai", "", now);
           enqueueThinking(db, "sparring", date, 1, at);
         } else {
-          // v2 の後は AI は壁打ちの発言をしない。弱点1行の案を作る。
+          // v2 の後は壁打ちを閉じる。待っていた発言は消し、AI の最後の発言（まとめ）を1回だけ待ちに入れ、
+          // 弱点1行の案を作る（まとめは CR-048。2026-12-17 本人「最後のまとめが会話の中で行われるイメージ」）。
+          // 消した発言の実行が待ちのまま残っていれば、それがまとめを書く（同じまとめを2回呼ばない）。
           deletePendingAiTurns(db, date);
+          insertThinkingTurn(db, date, "ai", "", now);
+          if (findLatestThinkingRun(db, date, "sparring")?.state !== "queued") {
+            enqueueThinking(db, "sparring", date, 1, at);
+          }
           enqueueThinking(db, "weakness", date, 1, at);
         }
         return detail(date);
@@ -604,11 +628,12 @@ export function createThinking(deps: {
         }
         if (step === "sparring") {
           const pending = findPendingAiTurn(db, date);
-          if (pending === null || record.v2LockedAt !== null) {
-            throw stateConflict();
-          }
-          // 30分を過ぎたら AI は発言しないので、送り直さない。
-          if (overStop(record, listThinkingPauses(db, date), at)) {
+          if (pending === null) throw stateConflict();
+          // 30分を過ぎたら AI は発言しないので、送り直さない。v2 の後のまとめは時計に関係なく送り直せる（CR-048）。
+          if (
+            record.v2LockedAt === null &&
+            overStop(record, listThinkingPauses(db, date), at)
+          ) {
             throw stateConflict();
           }
           setPendingAiTurnText(db, date, pending.seq, "");
@@ -715,11 +740,14 @@ const SENTENCE_ENDS = new Set(["。", "？", "?", "！", "!", "\n"]);
 
 // AI の壁打ちの発言を長さの上限で切る。上限を超えたときは、上限の内側の最後の文の終わりで切る
 // （12/16 の最初の発言が文の途中で切れたため。CR-047）。上限の半分より前にしか文の終わりが無ければ、上限で切る。
-export function capAiTurn(text: string): string {
+export function capAiTurn(
+  text: string,
+  max: number = THINKING_AI_TURN_MAX_CHARS,
+): string {
   const chars = [...text.trim()];
-  if (chars.length <= THINKING_AI_TURN_MAX_CHARS) return chars.join("");
-  const head = chars.slice(0, THINKING_AI_TURN_MAX_CHARS);
-  for (let i = head.length - 1; i >= THINKING_AI_TURN_MAX_CHARS / 2; i--) {
+  if (chars.length <= max) return chars.join("");
+  const head = chars.slice(0, max);
+  for (let i = head.length - 1; i >= max / 2; i--) {
     if (SENTENCE_ENDS.has(head[i]))
       return head
         .slice(0, i + 1)
@@ -756,6 +784,16 @@ export function finishSparringTurn(
 ): number {
   const record = findThinkingRecord(db, date);
   if (record === null) return 0;
+  // v2 の後のまとめ（CR-048）。まとめの上限で切り、添え書きは付けず、時計は止まったまま。
+  if (record.v2LockedAt !== null) {
+    return completeAiTurn(
+      db,
+      date,
+      seq,
+      capAiTurn(text, THINKING_AI_SUMMARY_MAX_CHARS),
+      formatDateTime(at),
+    );
+  }
   const pauses = listThinkingPauses(db, date);
   // できた時点で30分を過ぎていたら、AI は発言しないので残さない。
   if (record.v2LockedAt === null && overStop(record, pauses, at)) {
@@ -797,6 +835,15 @@ export function streamSparringTurn(
   // 30分を過ぎたら途中の文も見せない（できた時点で消す）。
   const record = findThinkingRecord(db, date);
   if (record === null) return;
+  if (record.v2LockedAt !== null) {
+    setPendingAiTurnText(
+      db,
+      date,
+      seq,
+      capAiTurn(text, THINKING_AI_SUMMARY_MAX_CHARS),
+    );
+    return;
+  }
   if (overStop(record, listThinkingPauses(db, date), at)) return;
   setPendingAiTurnText(db, date, seq, capAiTurn(text));
 }
@@ -816,7 +863,12 @@ function transcriptOf(
   turns: readonly ThinkingTurnRow[],
 ): string {
   const lines = turns
-    .filter((turn) => turn.doneAt !== null && turn.body !== "")
+    .filter(
+      (turn) =>
+        turn.doneAt !== null &&
+        turn.body !== "" &&
+        !isSummaryTurn(turn, record.v2LockedAt),
+    )
     .map(
       (turn) =>
         `${turn.speaker === "self" ? "本人" : "AI"}（${countedMinutesAt(
@@ -838,6 +890,14 @@ export const SPARRING_RULES = [
   "使ってよい事実は、お題、証拠パック、役の指示に書かれた原則の中身だけです。研究者の名前と出典は言わないでください。",
   "直前のあなたの発言と同じ問い（言い方を変えただけのものを含む）をくり返さないでください。",
   "経過（kind が elapsed）に NEXUS の添え書きのことが書いてあれば、それに従ってください。",
+];
+
+// v2 の後のまとめで NEXUS が必ず守らせる決まり（CR-048）。直した答えは確定済みなので、お題の答えは言ってよい。
+export const SUMMARY_RULES = [
+  `まとめは${THINKING_AI_SUMMARY_MAX_CHARS}字までにしてください。超えた分は NEXUS が文の終わりで切ります。`,
+  "本人には「v1」「v2」という言い方が通じません。「最初の答え」「直した答え」と言ってください。",
+  "使ってよい事実は、お題、証拠パック、役の指示に書かれた原則の中身、今日の本質だけです。研究者の名前と出典は、今日の本質の参考資料を写すときだけ書いてください。",
+  "問いを置かないでください。本人はこのあと発言できません。",
 ];
 
 // 今の経過（AI に渡す材料）。16分を過ぎたら、NEXUS の添え書きと重ならないよう AI に知らせる（CR-047）。
@@ -873,6 +933,43 @@ export function buildThinkingPrompt(
     const pauses = listThinkingPauses(db, date);
     const turns = listThinkingTurns(db, date);
     const transcript = transcriptOf(record, pauses, turns);
+    if (step === "sparring" && record.v2LockedAt !== null) {
+      // v2 の後の AI のまとめ（会話の最後の発言。CR-048）。
+      const pending = findPendingAiTurn(db, date);
+      if (pending === null || !isSummaryTurn(pending, record.v2LockedAt)) {
+        return null;
+      }
+      return {
+        rules: [
+          "あなたは思考トレの壁打ち役です。次の役の指示に従ってください。",
+          topic.sparringRoleMd,
+          "本人が直した答えを確定しました。これが会話の最後のあなたの発言です。役の指示の「まとめ」に従って、今日のまとめを書いてください。",
+          "次の決まりも必ず守ってください。",
+          ...SUMMARY_RULES,
+          "材料は、お題（kind が topic）、本人の最初の答え（kind が v1）、証拠パック（kind が evidence。無いこともあります）、ここまでの壁打ち（kind が transcript。括弧の中はお題を開いてからの分）、本人の直した答え（kind が v2）、朝に用意した今日の本質（kind が essence。無いこともあります）です。",
+          "日本語で、まとめの本文だけを書いてください。",
+        ],
+        materials: [
+          { kind: "topic", body: topicBody },
+          {
+            kind: "v1",
+            body: answer("最初の答え", record.v1Text, record.v1Confidence),
+          },
+          ...(topic.evidenceMd === null
+            ? []
+            : [{ kind: "evidence", body: topic.evidenceMd }]),
+          { kind: "transcript", body: transcript },
+          {
+            kind: "v2",
+            body: answer("直した答え", record.v2Text, record.v2Confidence),
+          },
+          ...(topic.essenceMd === null
+            ? []
+            : [{ kind: "essence", body: topic.essenceMd }]),
+        ],
+        turnSeq: pending.seq,
+      };
+    }
     if (step === "sparring") {
       const pending = findPendingAiTurn(db, date);
       if (

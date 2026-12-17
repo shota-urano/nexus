@@ -3268,6 +3268,7 @@ components:
         text: { type: string, description: AI の発言ができていなければ届いた分 }
         at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: 本人は書いた時刻、AI はできた時刻。AI ができていなければ null }
         state: { $ref: '#/components/schemas/ThinkingRunState' }
+        summary: { type: boolean, enum: [true], description: v2 の後の AI のまとめ（会話の最後の発言）だけに付く（CR-048） }
     ThinkingTimer:
       type: object
       required: [state, countedSeconds, sparringSeconds, lastActivityAt, serverNow]

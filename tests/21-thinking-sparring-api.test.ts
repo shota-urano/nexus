@@ -424,7 +424,7 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
     expect(late.status).toBe(409);
     expect(thinking().get(TODAY).turns).toHaveLength(9);
 
-    // 66分: v2。時計が止まり、今日の本質が開き、弱点1行の案が待ちに入る。
+    // 66分: v2。時計が止まり、今日の本質が開き、AI のまとめ（会話の最後の発言。CR-048）と弱点1行の案が待ちに入る。
     clock.set(at(66));
     const v2 = await answer(TODAY, "v2", { text: "続ける", confidence: 60 });
     expect(v2.json).toMatchObject({
@@ -433,9 +433,47 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
       weaknessAi: { state: "queued", doneAt: null },
       timer: { state: "stopped", countedSeconds: 1920, sparringSeconds: 1740 },
     });
+    expect(turns(v2.json).at(-1)).toEqual({
+      seq: 10,
+      speaker: "ai",
+      text: "",
+      at: null,
+      state: "queued",
+      summary: true,
+    });
     expect((await turn(TODAY, "v2 の後")).status).toBe(409);
     expect((await timer(TODAY, "pause")).status).toBe(409);
-    const draft = await runAi("前置き\n弱点: 印象で数を見積もり、分母を見ない");
+    // まとめ: 30分を過ぎていても書く。まとめの決まりと材料（v2・今日の本質）を渡し、400字でなく2,400字で切り、添え書きを付けない。
+    const closing = runner([
+      { steps: [{ result: "今日のまとめです。" + "あ".repeat(500) + "。" }] },
+      { steps: [{ result: "前置き\n弱点: 印象で数を見積もり、分母を見ない" }] },
+    ]);
+    await closing.aiRunner.runOnce();
+    await closing.aiRunner.runOnce();
+    const [summary, draft] = closing.fake.calls;
+    expect(summary.purpose).toBe("sparring");
+    for (const part of [
+      "これが会話の最後のあなたの発言です",
+      "問いを置かないでください",
+      "2400字まで",
+      ESSENCE,
+      "直した答え（確信度 60%）:\n続ける",
+      "本人（17分）: 40%",
+    ]) {
+      expect(summary.stdin).toContain(part);
+    }
+    const summarized = thinking().get(TODAY).turns.at(-1);
+    expect(summarized).toMatchObject({
+      seq: 10,
+      speaker: "ai",
+      at: at(66),
+      state: "done",
+      summary: true,
+    });
+    expect(summarized?.text).toBe(
+      "今日のまとめです。" + "あ".repeat(500) + "。",
+    );
+    expect(thinking().get(TODAY).timer).toMatchObject({ state: "stopped" });
     expect(draft.purpose).toBe("weakness");
     for (const part of [
       ESSENCE,
@@ -445,6 +483,8 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
     ]) {
       expect(draft.stdin).toContain(part);
     }
+    // 弱点1行の案には、AI のまとめを壁打ちの記録として渡さない。
+    expect(draft.stdin).not.toContain("あああ");
     const drafted = thinking().get(TODAY);
     expect(drafted.weaknessDraft).toBe("印象で数を見積もり、分母を見ない");
     expect(drafted.weaknessAi).toEqual({ state: "done", doneAt: at(66) });
@@ -485,6 +525,7 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
       [7, "ai", at(51)],
       [8, "self", at(52)],
       [9, "ai", at(52)],
+      [10, "ai", at(66)],
     ]);
   });
 
@@ -501,16 +542,35 @@ describe("TC231 壁打ちの1回分の流れ（統合設計 1・3 節。CR-046�
     });
     clock.set(at(16));
     const v2 = await answer(TODAY, "v2", { text: "続ける", confidence: 60 });
-    expect(turns(v2.json)).toEqual([]);
+    // 待っていた発言は消え、代わりに AI のまとめ（CR-048）が待ちに入る。
+    expect(turns(v2.json)).toEqual([
+      {
+        seq: 1,
+        speaker: "ai",
+        text: "",
+        at: null,
+        state: "queued",
+        summary: true,
+      },
+    ]);
     expect(timerOf(v2.json)).toMatchObject({
       state: "stopped",
       countedSeconds: 60,
     });
-    const { fake, aiRunner } = runner({ steps: [{ result: "弱点: 早い" }] });
+    const { fake, aiRunner } = runner([
+      { steps: [{ result: "今日のまとめです。" }] },
+      { steps: [{ result: "弱点: 早い" }] },
+    ]);
     await aiRunner.runOnce();
     await aiRunner.runOnce();
-    expect(fake.calls.map((call) => call.purpose)).toEqual(["weakness"]);
-    expect(thinking().get(TODAY).turns).toEqual([]);
+    await aiRunner.runOnce();
+    expect(fake.calls.map((call) => call.purpose)).toEqual([
+      "sparring",
+      "weakness",
+    ]);
+    expect(thinking().get(TODAY).turns).toMatchObject([
+      { seq: 1, speaker: "ai", text: "今日のまとめです。", summary: true },
+    ]);
   });
 });
 
@@ -552,6 +612,40 @@ describe("TC232 壁打ちの失敗と送り直し（CR-046）", () => {
       status: "done",
       weakness: "自分で書いた",
     });
+  });
+});
+
+describe("TC232d v2 の後の AI のまとめの失敗と送り直し（CR-048）", () => {
+  it("まとめが2回失敗したら、30分を過ぎていても送り直せる。まとめができたら送り直しは断る", async () => {
+    await sendTopic(sparringTopic());
+    await open(TODAY);
+    clock.set(at(1));
+    await answer(TODAY, "v1", { text: "やめる", confidence: 70 });
+    await runAi("反論");
+    clock.set(at(40));
+    await answer(TODAY, "v2", { text: "続ける", confidence: 60 });
+    const failing = runner({
+      steps: [{ raw: "壊れた行" }, { raw: "壊れた行" }],
+    });
+    await failing.aiRunner.runOnce();
+    await failing.aiRunner.runOnce();
+    expect(thinking().get(TODAY).turns.at(-1)).toMatchObject({
+      speaker: "ai",
+      at: null,
+      state: "failed",
+      summary: true,
+    });
+    const retried = await retry(TODAY, "sparring");
+    expect(retried.status).toBe(200);
+    expect(turns(retried.json).at(-1)).toMatchObject({ state: "queued" });
+    const done = await runAi("今日のまとめです。");
+    expect(done.purpose).toBe("sparring");
+    expect(thinking().get(TODAY).turns.at(-1)).toMatchObject({
+      text: "今日のまとめです。",
+      state: "done",
+      summary: true,
+    });
+    expect((await retry(TODAY, "sparring")).status).toBe(409);
   });
 });
 

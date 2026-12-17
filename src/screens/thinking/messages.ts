@@ -18,7 +18,7 @@ export function failedText(
 }
 
 export function aiFailedText(
-  step: "反論" | "評価" | "AI の発言" | "弱点1行の案",
+  step: "反論" | "評価" | "AI の発言" | "弱点1行の案" | "今日のまとめ",
 ): string {
   return THINKING_MESSAGES["MSG-074"].replace("{段}", () => step);
 }
@@ -55,6 +55,7 @@ export const SPARRING_TEXTS = {
   nudge: "そろそろ答えを直す時間",
   over20:
     "20分たちました。打ち切りはしません。区切りのよい所で直した答えを書いてください。",
+  summaryWriting: "AI が今日のまとめを書いています",
   stopped30:
     "30分を過ぎたので、壁打ちはここまでです。直した答えを書いてください。",
   paused: "中断しています",
