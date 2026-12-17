@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -246,6 +247,82 @@ describe("TC235 壁打ちの画面（SCR-020。CR-046）", () => {
     render(<ThinkingScreen />);
     const box = await screen.findByRole("textbox", { name: "弱点1行" });
     expect((box as HTMLInputElement).value).toBe("分母を見ない");
+  });
+
+  it("v2 の後に AI のまとめがあれば、今日の本質の欄の代わりに、直した答えの下に AI の発言の形で出す。失敗したら送り直しと今日の本質を出す（CR-048）", async () => {
+    const base = detail();
+    let current = detail({
+      status: "awaiting_weakness",
+      v2: { text: "続ける", confidence: 60, lockedAt: AT },
+      essenceMd: "## 名前の前に中身\n\n思い出しやすいものを多いと見積もる。",
+      timer: timer(20 * 60, "stopped"),
+      turns: [
+        ...base.turns,
+        {
+          seq: 4,
+          speaker: "ai",
+          text: "今日のまとめです。",
+          at: AT,
+          state: "done",
+          summary: true,
+        },
+      ],
+    });
+    stub((url, init) => {
+      if (url === "/api/app/thinking") return json(LIST);
+      if (
+        url === `/api/app/thinking/${TODAY}/retry` &&
+        init?.method === "POST"
+      ) {
+        current = {
+          ...current,
+          turns: current.turns.map((turn) =>
+            turn.summary === true ? { ...turn, state: "queued" } : turn,
+          ),
+        };
+      }
+      return json(current);
+    });
+    render(<ThinkingScreen />);
+    const summary = await screen.findByRole("region", { name: "今日のまとめ" });
+    expect(within(summary).getByText("AI（今日のまとめ）")).toBeTruthy();
+    expect(within(summary).getByText("今日のまとめです。")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "今日の本質" })).toBeNull();
+    // 壁打ちの記録の数にまとめを入れない。
+    expect(screen.getByText("壁打ちの記録（3件）")).toBeTruthy();
+    cleanup();
+
+    current = {
+      ...current,
+      turns: current.turns.map((turn) =>
+        turn.summary === true
+          ? { ...turn, text: "", at: null, state: "running" }
+          : turn,
+      ),
+    };
+    render(<ThinkingScreen />);
+    expect(
+      await screen.findByText("AI が今日のまとめを書いています"),
+    ).toBeTruthy();
+    cleanup();
+
+    current = {
+      ...current,
+      turns: current.turns.map((turn) =>
+        turn.summary === true ? { ...turn, state: "failed" } : turn,
+      ),
+    };
+    render(<ThinkingScreen />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("今日のまとめ");
+    const failed = screen.getByRole("region", { name: "今日のまとめ" });
+    expect(screen.getByRole("region", { name: "今日の本質" })).toBeTruthy();
+    fireEvent.click(within(failed).getByRole("button", { name: "送り直す" }));
+    await waitFor(() =>
+      expect(bodies(`/api/app/thinking/${TODAY}/retry`)).toEqual([
+        { step: "sparring" },
+      ]),
+    );
   });
 
   it("時計の表示は、受け取ってからの秒を足し、最後の入力から10分で止まったとみなす（数えた秒は最後の入力の時刻まで）", () => {

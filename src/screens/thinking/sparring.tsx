@@ -320,6 +320,59 @@ export function SparringLog({
   );
 }
 
+// v2 の後の AI のまとめ（会話の最後の発言。CR-048。2026-12-17 本人「最後のまとめが会話の中で行われるイメージ」）。
+// まとめがあれば、別の欄の今日の本質の代わりに、AI の発言の形で直した答えの下に出す。
+// まとめが無い回（CR-048 の前の回）と、まとめを作れなかった回は、今までどおり今日の本質を出す。
+export function SummarySection({
+  detail,
+  pending,
+  onRetry,
+}: {
+  detail: ThinkingDetail;
+  pending: boolean;
+  onRetry: () => void;
+}) {
+  const summary = detail.turns.find((turn) => turn.summary === true) ?? null;
+  const essence =
+    detail.essenceMd === null ? null : (
+      <EssenceSection markdown={detail.essenceMd} />
+    );
+  if (summary === null) return essence;
+  const failed = summary.at === null && summary.state === "failed";
+  return (
+    <>
+      <section
+        aria-label="今日のまとめ"
+        className="mr-8 flex flex-col gap-2 rounded-hud border border-hud-amber/60 px-3 py-3"
+      >
+        <p className="text-xs text-hud-muted">AI（今日のまとめ）</p>
+        {summary.text !== "" && <ReceivedText markdown={summary.text} />}
+        {summary.at === null && !failed && (
+          <p role="status" className="text-sm text-hud-muted">
+            {SPARRING_TEXTS.summaryWriting}
+          </p>
+        )}
+        {failed && (
+          <div className="flex flex-col gap-2">
+            <p role="alert" className="text-sm text-hud-warn">
+              {aiFailedText("今日のまとめ")}
+            </p>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={pending}
+              onClick={onRetry}
+            >
+              送り直す
+            </button>
+          </div>
+        )}
+      </section>
+      {failed && essence}
+    </>
+  );
+}
+
 // v2 の後の今日の本質（v2 の確定の前は API が返さない）。
 export function EssenceSection({ markdown }: { markdown: string }) {
   return (

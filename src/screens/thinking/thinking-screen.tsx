@@ -32,7 +32,7 @@ import {
   aiFailedText,
   failedText,
 } from "./messages";
-import { EssenceSection, SparringLog, SparringTimer } from "./sparring";
+import { SparringLog, SparringTimer, SummarySection } from "./sparring";
 
 // SCR-020 Thinking（DD-01 M46。BD-03 SCR-020、BD-02 FN-061〜FN-063。CR-038）。
 // - 開いたら一覧（`listThinking`）を読み、今日のお題、持ち越し（今日より前で完了していない）、過去（完了した）に分ける。
@@ -42,7 +42,8 @@ import { EssenceSection, SparringLog, SparringTimer } from "./sparring";
 // - 反論か評価の実行が待ちか処理中なら、2秒ごとに読み直して届いた分を出す。失敗は MSG-074 と「送り直す」（A06）。
 // - 409 は MSG-076 を出して読み直す。ほかの失敗は MSG-003。チャットの入口は置かない（Q-145 の答え）。
 // 壁打ちの回（CR-046。お題に壁打ち役の指示があるとき）:
-//   v1 → 時計と壁打ち（何往復でも）→「v2 を書く」→ v2 → 今日の本質 → 弱点1行（AI の案）。評価の段は無い。
+//   v1 → 時計と壁打ち（何往復でも）→「v2 を書く」→ v2 → AI の今日のまとめ（会話の最後の発言。CR-048。
+//   まとめが無い回と作れなかった回は今日の本質）→ 弱点1行（AI の案）。評価の段は無い。
 //   入力中は1分に1回まで時計に知らせ、無入力の10分の判定を延ばす。
 // 前の日の採点はページのいちばん下に折りたたんで置く（CR-046）。これまでの Essence の記録へ移る道も置く。
 
@@ -385,6 +386,8 @@ export function ThinkingScreen() {
   const summaryLine = (item: ThinkingSummary) =>
     `${THINKING_KIND_LABELS[item.kind]}・${THINKING_STATUS_LABELS[item.status]}`;
   const weaknessValue = weakness ?? detail?.weaknessDraft ?? "";
+  // 壁打ちの記録（v2 の後の AI のまとめは、直した答えの下に別に出すので除く。CR-048）。
+  const talk = detail?.turns.filter((turn) => turn.summary !== true) ?? [];
   const sparring = detail?.mode === "sparring";
 
   return (
@@ -511,13 +514,13 @@ export function ThinkingScreen() {
                   }
                 />
               )}
-              {detail.v2 !== null && detail.turns.length > 0 && (
+              {detail.v2 !== null && talk.length > 0 && (
                 <details>
                   <summary className="cursor-pointer py-3 text-sm leading-5">
-                    壁打ちの記録（{detail.turns.length}件）
+                    壁打ちの記録（{talk.length}件）
                   </summary>
                   <ol className="flex flex-col gap-2">
-                    {detail.turns.map((turn) => (
+                    {talk.map((turn) => (
                       <li key={turn.seq} className="text-sm">
                         <span className="text-hud-muted">
                           {turn.speaker === "ai" ? "AI" : "あなた"}:{" "}
@@ -551,8 +554,17 @@ export function ThinkingScreen() {
               </section>
             )}
 
-          {sparring && detail.v2 !== null && detail.essenceMd !== null && (
-            <EssenceSection markdown={detail.essenceMd} />
+          {sparring && detail.v2 !== null && (
+            <SummarySection
+              detail={detail}
+              pending={pending}
+              onRetry={() =>
+                void apply(
+                  () => retryThinkingRun(detail.date, "sparring"),
+                  "送り直す",
+                )
+              }
+            />
           )}
 
           {sparring && detail.v2 !== null && (

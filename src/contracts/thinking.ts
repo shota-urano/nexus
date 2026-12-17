@@ -49,6 +49,8 @@ export const THINKING_TURN_MAX_CHARS = 2000;
 // AI の壁打ちの1回の発言（統合設計 3。2026-12-16 に壁打ち役を「説明を1つ＋確かめの問いを1つ」の
 // 教える役にしたので 250字から 400字にした。CR-047）。
 export const THINKING_AI_TURN_MAX_CHARS = 400;
+// v2 の後の AI のまとめ（会話の最後の発言）の上限。今日の本質の中身に本人の発言の引用とお題への当てはめを足すので長い（CR-048）。
+export const THINKING_AI_SUMMARY_MAX_CHARS = 2400;
 // 時計（統合設計 3「時間の扱い」）。分。
 export const THINKING_TIMER = {
   // 残り時間の引き算のもと
@@ -190,6 +192,8 @@ const turnSchema = z.object({
   at: dateTime.nullable(),
   // AI の発言の一番新しい実行の状態。本人の発言は null。
   state: z.enum(THINKING_RUN_STATES).nullable(),
+  // v2 の後の AI のまとめ（会話の最後の発言）だけ true。ほかの発言には付けない（CR-048）。
+  summary: z.literal(true).optional(),
 });
 export type ThinkingTurn = z.infer<typeof turnSchema>;
 
