@@ -5,7 +5,8 @@
 // 同じオリジンの道（`/img/news/…`）にして読む。ほかの URL はそのまま返す。
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
-const OWN_IMAGE_DIR = "/img/news/";
+// `/img/news/` の直下の絵のファイル名だけ（`..`・`%`・下の階層を含む道は直さない）
+const OWN_IMAGE_PATH = /^\/img\/news\/[A-Za-z0-9_-]+\.(svg|png|jpg|webp)$/;
 
 /** 記事の画像の URL を、`<img>` の `src` に入れる値にする */
 export function newsImageSrc(imageUrl: string): string {
@@ -18,8 +19,7 @@ export function newsImageSrc(imageUrl: string): string {
   const own =
     (parsed.protocol === "http:" || parsed.protocol === "https:") &&
     LOOPBACK_HOSTS.has(parsed.hostname) &&
-    parsed.pathname.startsWith(OWN_IMAGE_DIR) &&
-    !parsed.pathname.includes("..") &&
+    OWN_IMAGE_PATH.test(parsed.pathname) &&
     parsed.search === "" &&
     parsed.hash === "";
   return own ? parsed.pathname : imageUrl;

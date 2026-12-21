@@ -55,6 +55,9 @@ describe("X のブックマーク由来の記事の絵", () => {
       "http://127.0.0.1:48400/api/inbox/batches",
       "http://127.0.0.1:48400/img/news/a.svg?x=1",
       "http://127.0.0.1:48400/img/news/a.svg#x",
+      "http://127.0.0.1:48400/img/news/..%2f..%2fapi/inbox/batches",
+      "http://127.0.0.1:48400/img/news/sub/a.svg",
+      "http://127.0.0.1:48400/img/news/a.html",
       "not a url",
     ]) {
       expect(newsImageSrc(url)).toBe(url);
