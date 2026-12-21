@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- X のブックマーク由来の記事の絵（brain-harness が imageUrl に必ず付ける）。ほかのニュースの写真と一目で見分けるため、写真でなく平らな図柄にする。ロゴは使わない -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#101a2e"/>
+      <stop offset="1" stop-color="#0b0f17"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <!-- 投稿のカード（中央の正方形 300〜1300 の中に収める） -->
+  <rect x="440" y="250" width="720" height="500" rx="56" fill="#16213a" stroke="#2f4370" stroke-width="8"/>
+  <circle cx="545" cy="355" r="48" fill="#2f4370"/>
+  <rect x="620" y="325" width="230" height="26" rx="13" fill="#3d5385"/>
+  <rect x="620" y="365" width="150" height="22" rx="11" fill="#2f4370"/>
+  <rect x="505" y="450" width="560" height="28" rx="14" fill="#2f4370"/>
+  <rect x="505" y="510" width="500" height="28" rx="14" fill="#2f4370"/>
+  <rect x="505" y="570" width="380" height="28" rx="14" fill="#2f4370"/>
+  <!-- 保存の印（しおり）。カードの右上から垂らす -->
+  <path d="M930 200 H1110 V620 L1020 540 L930 620 Z" fill="#1d9bf0" stroke="#0b0f17" stroke-width="14" stroke-linejoin="round"/>
+</svg>

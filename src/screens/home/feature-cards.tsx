@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { Home } from "../../contracts/home";
+import { newsImageSrc } from "../../ui/kinds/news/own-image";
 import { narrowSlots, SLOTS } from "./card-slots";
 import { type Feature, FeatureIcon, type FeatureKey } from "./features";
 import { cardOffset } from "./hud-angle";
@@ -164,7 +165,9 @@ function CardBody({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={pick.contentId}
-              src={pick.imageUrl ?? undefined}
+              src={
+                pick.imageUrl === null ? undefined : newsImageSrc(pick.imageUrl)
+              }
               alt=""
               referrerPolicy="no-referrer"
               className="aspect-[16/10] w-[32%] rounded-md border border-white/20 object-cover"
