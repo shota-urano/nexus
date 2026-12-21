@@ -15,13 +15,13 @@ afterEach(() => {
 });
 
 const BOOKMARK_IMAGE_URL =
-  "http://127.0.0.1:48400/img/news/news_x_bookmark_001.svg";
+  "http://127.0.0.1:48400/img/news/news_x_bookmark_001.png";
 
 describe("X のブックマーク由来の記事の絵", () => {
   it("絵は public/img/news/ にある", () => {
     expect(
       existsSync(
-        path.join(process.cwd(), "public/img/news/news_x_bookmark_001.svg"),
+        path.join(process.cwd(), "public/img/news/news_x_bookmark_001.png"),
       ),
     ).toBe(true);
   });
@@ -41,11 +41,11 @@ describe("X のブックマーク由来の記事の絵", () => {
 
   it("ループバックのアドレスで /img/news/ を指す URL は同じオリジンの道にする", () => {
     expect(newsImageSrc(BOOKMARK_IMAGE_URL)).toBe(
-      "/img/news/news_x_bookmark_001.svg",
+      "/img/news/news_x_bookmark_001.png",
     );
     expect(
-      newsImageSrc("http://localhost:3000/img/news/news_x_bookmark_001.svg"),
-    ).toBe("/img/news/news_x_bookmark_001.svg");
+      newsImageSrc("http://localhost:3000/img/news/news_x_bookmark_001.png"),
+    ).toBe("/img/news/news_x_bookmark_001.png");
   });
 
   it("ほかの URL はそのまま", () => {
@@ -69,7 +69,7 @@ describe("X のブックマーク由来の記事の絵", () => {
       <NewsImage imageUrl={BOOKMARK_IMAGE_URL} theme="AI の最新情報" />,
     );
     const img = container.querySelector("img");
-    expect(img?.getAttribute("src")).toBe("/img/news/news_x_bookmark_001.svg");
+    expect(img?.getAttribute("src")).toBe("/img/news/news_x_bookmark_001.png");
     expect(img?.getAttribute("data-news-image")).toBe("article");
   });
 });
