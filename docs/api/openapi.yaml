@@ -780,7 +780,7 @@ paths:
     post:
       operationId: postCapture
       tags: [app]
-      summary: チャットからの書き残し（/memo・/try・/neta）を、AI に渡さずに残す（FN-043。CR-031）
+      summary: チャットからの書き残し（/memo・/kura と、候補に出さない /try・/neta）を、AI に渡さずに残す（FN-043。CR-031、CR-049）
       security: [{ deviceKey: [] }]
       requestBody:
         required: true
@@ -3358,7 +3358,7 @@ components:
         countedSeconds: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }], description: お題を開いてから v2 の確定まで（v2 の前は今まで）の、中断と無入力の間を除いた秒。今までの回は null }
         sparringSeconds: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }], description: そのうち v1 の確定の後（壁打ち）の秒。今までの回は null }
 
-    CaptureKind: { type: string, enum: [memo, try, neta], description: 書き残しの種類（BD-07 4.2。CR-031） }
+    CaptureKind: { type: string, enum: [memo, try, neta, kura], description: 書き残しの種類（BD-07 4.2。CR-031。kura は CR-049） }
     PostCaptureBody:
       type: object
       additionalProperties: false

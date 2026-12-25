@@ -111,7 +111,7 @@ afterEach(() => {
 });
 
 describe("TC170 AI チャットの書き残し（SCR-006-O05、O06、A08、A09。CR-031）", () => {
-  it("/ を打つと3つのコマンドの候補が出て、打った文字に合うものだけ残り、押すと欄に入る", async () => {
+  it("/ を打つと /kura と /memo の候補だけが出て、打った文字に合うものだけ残り、押すと欄に入る（CR-049）", async () => {
     await open(TARGET);
     type("/");
     const list = screen.getByRole("list", { name: "コマンドの候補" });
@@ -120,18 +120,21 @@ describe("TC170 AI チャットの書き残し（SCR-006-O05、O06、A08、A09�
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual([
+      "/kura気になった物を蔵に入れる",
       "/memo読んでいる内容と一言を残す",
-      "/try試したいことを残す",
-      "/neta面白いものを残す",
     ]);
-    type("/n");
+    for (const old of ["/n", "/neta", "/t", "/try"]) {
+      type(old);
+      expect(screen.queryByRole("list", { name: "コマンドの候補" })).toBeNull();
+    }
+    type("/k");
     expect(
       within(screen.getByRole("list", { name: "コマンドの候補" })).getAllByRole(
         "button",
       ),
     ).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: /\/neta/ }));
-    expect((input() as HTMLTextAreaElement).value).toBe("/neta ");
+    fireEvent.click(screen.getByRole("button", { name: /\/kura/ }));
+    expect((input() as HTMLTextAreaElement).value).toBe("/kura ");
     expect(screen.queryByRole("list", { name: "コマンドの候補" })).toBeNull();
   });
 
@@ -169,7 +172,23 @@ describe("TC170 AI チャットの書き残し（SCR-006-O05、O06、A08、A09�
     expect(calls("POST", "/api/app/captures")).toHaveLength(0);
   });
 
-  it("対象の無い会話でも /neta は残せる。残せなければ MSG-056 を出し、文を欄に残す", async () => {
+  it("/kura は対象の無い会話でも残せて、「残した（/kura・蔵）」を出す（CR-049）", async () => {
+    await open(null);
+    type("/kura https://example.com 面白い");
+    send();
+    expect((await screen.findByTestId("capture-item")).textContent).toContain(
+      "残した（/kura・蔵）",
+    );
+    const [[, init]] = calls("POST", "/api/app/captures");
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({
+      kind: "kura",
+      text: "https://example.com 面白い",
+      conversationId: 1,
+    });
+    expect(calls("POST", "/api/app/conversations/1/questions")).toHaveLength(0);
+  });
+
+  it("候補に出さない /neta も、打てば対象の無い会話でも残せる。残せなければ MSG-056 を出し、文を欄に残す", async () => {
     await open(null);
     captureStatus = 500;
     type("/neta https://example.com 面白い");

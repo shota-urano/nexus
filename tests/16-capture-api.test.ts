@@ -15,6 +15,11 @@ import { createSenderKeys } from "../src/server/auth/sender-key";
 import { createCaptures } from "../src/server/captures";
 import { createChat } from "../src/server/chat";
 import { type Database, openDatabase } from "../src/server/db/connection";
+import {
+  applyMigrations,
+  MIGRATIONS_DIR,
+  readMigrations,
+} from "../src/server/db/migrations";
 import { createFakeClock } from "../src/server/shared/clock";
 import { createLogger } from "../src/server/shared/logger";
 import { formatMessage } from "../src/server/shared/messages";
@@ -22,9 +27,9 @@ import { createSecret, hashSecret } from "../src/server/shared/secret";
 import { NOW, insertD1News, migrate } from "./fixtures/news";
 
 // 16-capture の実装単位1〜2: チャットからの書き残し（CR-031）。
-// 書き残しを残す `postCapture`（FN-043）、AI に渡す質問は3つのコマンドを断る（FN-015）、
+// 書き残しを残す `postCapture`（FN-043）、AI に渡す質問は書き残しのコマンドを断る（FN-015）、
 // brain-harness が読む `listCapturesForSender` と受け取りを返す `markCapturesTaken`（FN-044、IF-013）。
-// 受け入れ基準は DD-10 TC166〜TC169。
+// 受け入れ基準は DD-10 TC166〜TC169。/kura（CR-049）は TC236、TC237。
 
 const ORIGIN = "http://localhost:48401";
 
@@ -330,5 +335,161 @@ describe("TC169 DB の移行 0005（DD-03 5章。CR-031）", () => {
       "brain-capture",
     );
     expect(createSenderKeys({ db, clock }).verify(KC, "IF-001")).toBeNull();
+  });
+});
+
+describe("TC236 /kura を書き残しにする（FN-043、FN-044、FN-015。CR-049）", () => {
+  it("/kura を読み分け、似た語はコマンドにしない", () => {
+    expect(parseCaptureCommand(" /kura https://example.com 面白い ")).toEqual({
+      kind: "kura",
+      text: "https://example.com 面白い",
+    });
+    expect(parseCaptureCommand("/kura")).toEqual({ kind: "kura", text: "" });
+    expect(parseCaptureCommand("/kuras 違う")).toBeNull();
+  });
+
+  it("内容を開いていてもいなくても残り、brain-harness に kura で渡り、メモの続きは作らない", async () => {
+    expect((await capture({ kind: "kura", text: "内容なし" })).status).toBe(
+      201,
+    );
+    const saved = await capture({
+      kind: "kura",
+      text: "動きがよい",
+      target: { kind: "article", contentId: A1 },
+    });
+    expect(saved.status).toBe(201);
+    expect(saved.json).toMatchObject({ kind: "kura", text: "動きがよい" });
+    const items = (await readPending()).json.items ?? [];
+    expect(items.map((item) => [item.kind, item.text])).toEqual([
+      ["kura", "内容なし"],
+      ["kura", "動きがよい"],
+    ]);
+    expect(items[0].content).toBeNull();
+    expect(items[1].content).toMatchObject({ contentId: A1 });
+    expect(count("memo_followup")).toBe(0);
+  });
+
+  it("/kura で始まる質問は AI に渡さずに断る", async () => {
+    const chat = createChat({ db, clock });
+    const { conversationId } = chat.createConversation(null).conversation;
+    const response = await postQuestion({ deviceApi: deviceApi(), chat })(
+      new Request(
+        `${ORIGIN}/api/app/conversations/${conversationId}/questions`,
+        {
+          method: "POST",
+          headers: {
+            cookie: `nexus_device=${K1}`,
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ text: "/kura これは AI に渡さない" }),
+        },
+      ),
+      { params: Promise.resolve({ conversationId: String(conversationId) }) },
+    );
+    expect(response.status).toBe(400);
+    expect(count("message")).toBe(0);
+    expect(count("ai_run")).toBe(0);
+  });
+});
+
+describe("TC237 0016-capture-kura.sql（DD-03 5章。CR-049）", () => {
+  const T = "2026-12-01T08:00:00.000+09:00";
+  const all = readMigrations(MIGRATIONS_DIR);
+
+  function old0015(name: string): Database {
+    const old = openDatabase(join(dir, name));
+    applyMigrations(
+      old,
+      all.filter((m) => m.version <= 15),
+      clock,
+    );
+    return old;
+  }
+
+  it("0015 までの DB に当てても、番号、中身、メモの続きの参照、索引、最後の番号が変わらない", () => {
+    const old = old0015("old.db");
+    const contentId = insertD1News(old).A1;
+    const conversationId = createChat({
+      db: old,
+      clock,
+    }).createConversation({ kind: "article", contentId }).conversation
+      .conversationId;
+    const add = old.prepare(
+      "INSERT INTO capture (capture_id, kind, body_text, content_id, content_copy_json, created_at, taken_at, conversation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    add.run(
+      2,
+      "memo",
+      "一言\n2行目",
+      contentId,
+      '{"a":1}',
+      T,
+      T,
+      conversationId,
+    );
+    add.run(5, "try", "試す", null, null, T, null, null);
+    add.run(6, "neta", "面白い", contentId, "{}", T, null, conversationId);
+    add.run(9, "try", "消す行", null, null, T, null, null);
+    old
+      .prepare(
+        "INSERT INTO memo_followup (capture_id, state) VALUES (2, 'awaiting_candidates')",
+      )
+      .run();
+    old.prepare("DELETE FROM capture WHERE capture_id = 9").run();
+    const read = () => ({
+      rows: old.prepare("SELECT * FROM capture ORDER BY capture_id").all(),
+      followups: old.prepare("SELECT * FROM memo_followup").all(),
+      sequence: old
+        .prepare(
+          "SELECT name, seq FROM sqlite_sequence WHERE name LIKE 'capture%'",
+        )
+        .all(),
+      indexes: old
+        .prepare(
+          "SELECT name, sql FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'capture' ORDER BY name",
+        )
+        .all(),
+      references: old.prepare("PRAGMA foreign_key_list(memo_followup)").all(),
+      columns: old.prepare("PRAGMA table_info(capture)").all(),
+    });
+    const before = read();
+    expect(before.rows).toHaveLength(3);
+    expect(before.indexes).toHaveLength(2);
+    expect(before.sequence).toEqual([{ name: "capture", seq: 9 }]);
+
+    expect(applyMigrations(old, all, clock)).toContain(16);
+    expect(read()).toEqual(before);
+    expect(old.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    // 外部キーの検査は元に戻っていて、続きのあるメモは消せない。
+    expect(() =>
+      old.prepare("DELETE FROM capture WHERE capture_id = 2").run(),
+    ).toThrow();
+    // 次の番号は、消した 9 も使い回さない。知らない種類は入らない。
+    const next = createCaptures({ db: old, clock }).add("kura", "蔵へ", null);
+    expect(next.captureId).toBe(10);
+    expect(() =>
+      old
+        .prepare(
+          "INSERT INTO capture (kind, body_text, created_at) VALUES ('other', 'x', ?)",
+        )
+        .run(T),
+    ).toThrow();
+    old.close();
+  });
+
+  it("書き残しが1件も無くても、最後の番号を引き継ぐ", () => {
+    const old = old0015("empty.db");
+    old
+      .prepare(
+        "INSERT INTO capture (capture_id, kind, body_text, created_at) VALUES (7, 'try', 'x', ?)",
+      )
+      .run(T);
+    old.prepare("DELETE FROM capture").run();
+    applyMigrations(old, all, clock);
+    expect(
+      createCaptures({ db: old, clock }).add("kura", "x", null).captureId,
+    ).toBe(8);
+    old.close();
   });
 });
