@@ -72,78 +72,106 @@ OP02 の手順に、順番と番号の引き継ぎを足したもの。**brain-h
 
 ### 10.1 brain-harness（止まる時間は無い）
 
-`bin/nexus-capture.py` は launchd が5分ごとに `~/projects/brain-harness` から直に動かすので、main に取り込めば次の回から新しくなる。
+`bin/nexus-capture.py` は launchd が5分ごとに `~/projects/brain-harness` から直に動かすので、main に取り込めば次の回から新しくなる。1行目で出た版を控えておく。
 
 ```sh
 cd ~/projects/brain-harness
-git rev-parse HEAD                              # 控えておく
+git rev-parse HEAD
 git merge --no-ff shota-urano/capture-kura
 python3 -m unittest tests.test_nexus_capture
-tail -n 3 ~/Library/Logs/brain-harness-capture.log   # 次の回が ✅ であることを見る
 ```
 
-戻すとき: `git revert -m 1 <取り込みのコミット>`。NEXUS を先に戻す（10.3）。NEXUS に渡していない `/kura` が残っていても、消えずに待つ。
+5分たってから `tail -n 3 ~/Library/Logs/brain-harness-capture.log` を見て、次の回が ✅ であることを確かめる。
+
+戻すとき: NEXUS を先に戻し（10.3）、`git revert -m 1 <取り込みのコミット>` を打つ。NEXUS に渡していない `/kura` が残っていても、消えずに待つ。
 
 ### 10.2 NEXUS（止まる時間は1分ほどの見込み）
 
 build は Mac mini で約8秒、移行は本物の DB の写し（約77 MB）で0.01秒だった。残りは止める、控えを取る、起動する時間の見込みで、本番では測っていない。
 
-PR を main にマージしてから行う。
+PR を main にマージしてから、下の3つを順に、同じターミナルで打つ。`( … )` の中は、どれかが失敗したらそこで止まる。
+
+準備。出た版と `C` の値を控えておく（10.3 で使う）。最後の行が何かを出したら、依存が変わっているので、3つ目の `npm run build` の前に `npm ci` を足す。
 
 ```sh
 cd ~/apps/nexus
 export PATH=/opt/homebrew/opt/node@24/bin:$PATH
-git rev-parse HEAD                              # 控えておく（切り戻しで使う）
-git fetch && git diff --stat HEAD origin/main -- package-lock.json   # 何も出なければ npm ci は要らない
-
-launchctl bootout gui/$(id -u)/jp.uslab.nexus.runner
-launchctl bootout gui/$(id -u)/jp.uslab.nexus.web
-
-# 控え。止めた後に取るので、取りこぼしが無い
-umask 077
 D="$HOME/Library/Application Support/nexus"
-C=/Volumes/NEXUSBACKUP/nexus-backup/nexus-pre-0016-$(date +%Y%m%d-%H%M%S).db
-sqlite3 "$D/nexus.db" ".backup '$C'"
-sqlite3 "$C" 'PRAGMA integrity_check; SELECT MAX(version) FROM schema_migration; SELECT COUNT(*), MAX(capture_id) FROM capture;'
-echo "$C"                                       # ok と 15 が出なければ、ここで止めて起動し直す
-
-git checkout main && git pull --ff-only
-npm run build
-
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.nexus.web.plist
-curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:48400/api/health
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.nexus.runner.plist
-
-sqlite3 "$D/nexus.db" 'SELECT MAX(version) FROM schema_migration; SELECT COUNT(*), MAX(capture_id) FROM capture; PRAGMA foreign_key_check;'
+C="/Volumes/NEXUSBACKUP/nexus-backup/nexus-pre-0016-$(date +%Y%m%d-%H%M%S).db"
+git rev-parse HEAD; echo "$C"
+git fetch && git diff --stat HEAD origin/main -- package-lock.json
 ```
 
-最後のコマンドは、16 と、控えと同じ件数と番号を出し、外部キーの違反を出さない。端末で `/` を打って候補が2つ出ること、`/kura` で1件送って次の回（5分以内）に蔵へ入ることを確かめる。
+止めて、控えを取る。止めた後に取るので、取りこぼしが無い。`ok`、`15`、書き残しの件数と最後の番号が出る。最後に「控えを取れた」と出なければ先へ進まず、3つ目の `launchctl bootstrap` の2行で今の版を起動し直す。
+
+```sh
+launchctl bootout gui/$(id -u)/jp.uslab.nexus.runner
+launchctl bootout gui/$(id -u)/jp.uslab.nexus.web
+( set -e; umask 077
+  sqlite3 "$D/nexus.db" ".backup '$C'"
+  test "$(sqlite3 "$C" 'PRAGMA integrity_check;')" = ok
+  sqlite3 "$C" "SELECT 'ok'; SELECT MAX(version) FROM schema_migration; SELECT COUNT(*), MAX(capture_id) FROM capture;"
+  echo 控えを取れた )
+```
+
+新しい版にして起動する。Web サーバの起動で移行が当たる。
+
+```sh
+( set -e
+  git checkout main
+  git pull --ff-only
+  npm run build
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.nexus.web.plist
+  curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:48400/api/health
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.nexus.runner.plist
+  sqlite3 "$D/nexus.db" 'SELECT MAX(version) FROM schema_migration; SELECT COUNT(*), MAX(capture_id) FROM capture; PRAGMA foreign_key_check;' )
+```
+
+最後に `16` と、控えと同じ件数と番号が出て、その後に何も出なければよい。端末で `/` を打って候補が2つ出ること、`/kura` で1件送って次の回（5分以内）に蔵へ入ることを確かめる。
 
 ### 10.3 NEXUS を戻す
 
-移行が途中で失敗したときは、0016 の変更は全部戻り、DB は 15 のままになる。Web サーバは動き出さないので、下の「コードを戻す」だけでよい。
+移行が途中で失敗したときは、0016 の変更は全部戻り、DB は 15 のままになる。下の1つ目と3つ目だけでよい。
 
 移行が済んだ後は、前の版の AI Runner と定期ジョブが番号の違い（E17）で止まるので、コードと DB を両方戻す。控えを取った後に NEXUS に入ったデータ（配信、会話、書き残し）は、戻した DB には無い。使い始めてから時間がたっていれば、戻さずに直した版を入れるほうがよい（0016 は種類を1つ足すだけで、今までの書き残しに影響しない）。
+
+1つ目。止めて、コードを戻す。先に `OLD` と `C` に、10.2 で控えた値を入れる。
 
 ```sh
 cd ~/apps/nexus
 export PATH=/opt/homebrew/opt/node@24/bin:$PATH
+D="$HOME/Library/Application Support/nexus"
+OLD='控えておいた版'
+C='控えのファイル'
 launchctl bootout gui/$(id -u)/jp.uslab.nexus.runner
 launchctl bootout gui/$(id -u)/jp.uslab.nexus.web
+git checkout "$OLD" && npm run build
+```
 
-# コードを戻す
-git checkout <控えておいた版> && npm run build
+2つ目。DB を戻す（`schema_migration` が 16 のときだけ）。控えを確かめて番号を引き継いでから、今の DB と入れ替える。まだ渡していない書き残しは戻すと消えるので、最初に一覧で出す（控えておいて、後で送り直す）。「DB を戻した」と出なければ、3つ目へ進まない。
 
-# DB を戻す（schema_migration が 16 のときだけ）
-umask 077
-D="$HOME/Library/Application Support/nexus"; C=<控えのファイル>
-B="$D/broken-$(date +%Y%m%d-%H%M%S)"; mkdir "$B"
-sqlite3 "$D/nexus.db" "SELECT capture_id, kind, body_text FROM capture WHERE taken_at IS NULL;"  # まだ渡していない書き残し。戻すと消えるので控える
-SEQ=$(sqlite3 "$D/nexus.db" "SELECT seq FROM sqlite_sequence WHERE name='capture'"); echo "$SEQ"
-for f in nexus.db nexus.db-wal nexus.db-shm; do [ -e "$D/$f" ] && mv "$D/$f" "$B/"; done
-cp "$C" "$D/nexus.db"
-sqlite3 "$D/nexus.db" "UPDATE sqlite_sequence SET seq=max(seq,$SEQ) WHERE name='capture'; PRAGMA integrity_check;"
+```sh
+( set -e; umask 077
+  test -s "$C"
+  sqlite3 "$D/nexus.db" "SELECT capture_id, kind, body_text FROM capture WHERE taken_at IS NULL;"
+  SEQ=$(sqlite3 "$D/nexus.db" "SELECT seq FROM sqlite_sequence WHERE name='capture';")
+  test -n "$SEQ"
+  cp "$C" "$D/nexus.db.restore"
+  sqlite3 "$D/nexus.db.restore" "UPDATE sqlite_sequence SET seq=max(seq,$SEQ) WHERE name='capture';"
+  test "$(sqlite3 "$D/nexus.db.restore" "SELECT seq FROM sqlite_sequence WHERE name='capture';")" = "$SEQ"
+  test "$(sqlite3 "$D/nexus.db.restore" 'PRAGMA integrity_check;')" = ok
+  sqlite3 "$D/nexus.db.restore" 'PRAGMA wal_checkpoint(TRUNCATE);'
+  B="$D/broken-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$B"
+  for f in nexus.db nexus.db-wal nexus.db-shm; do if [ -e "$D/$f" ]; then mv "$D/$f" "$B/"; fi; done
+  rm -f "$D/nexus.db.restore-wal" "$D/nexus.db.restore-shm"
+  mv "$D/nexus.db.restore" "$D/nexus.db"
+  echo DB を戻した )
+```
 
+3つ目。起動する。
+
+```sh
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.nexus.web.plist
 curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:48400/api/health
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.nexus.runner.plist
