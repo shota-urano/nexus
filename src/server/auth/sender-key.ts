@@ -36,7 +36,7 @@ export const SENDER_INTERFACES = {
     "IF-020",
   ],
   "brain-research": ["IF-005"],
-  // brain-harness の書き残しを書き足す処理。書き残しを読み、受け取りを返す（CR-031）。
+  // brain-harness の書き残しを書き足す処理。書き残し（CR-049 からは /memo だけ）を読み、受け取りを返す（CR-031）。
   // メモの続きの候補と想起を送り、言い直しを読む（IF-014。CR-032）。
   // 失敗の知らせを送る（IF-015。CR-033。Q-123 の AI の案）。
   "brain-capture": ["IF-013", "IF-014", "IF-015"],
@@ -49,6 +49,9 @@ export const SENDER_INTERFACES = {
   // 解析結果を1件ずつ送る（IF-022。CR-044。Q-161 の AI の案）。
   // パーツ図鑑のパーツを1つずつ送る（IF-023。CR-045。Q-166 の AI の案）。
   vogue: ["IF-021", "IF-022", "IF-023"],
+  // 蔵（Kura）の、書き残しを取りに来る処理。/kura・/try・/neta だけを読み、受け取りを返し（IF-013）、
+  // 失敗の知らせを送る（IF-015）。メモの続き（IF-014）は使えない（CR-049）。
+  "kura-capture": ["IF-013", "IF-015"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Sender = keyof typeof SENDER_INTERFACES;

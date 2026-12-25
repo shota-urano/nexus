@@ -11,7 +11,10 @@ import { postQuestion } from "../src/app/api/_entry/conversation";
 import { createDeviceApiContext } from "../src/app/api/_entry/device-api";
 import { parseCaptureCommand } from "../src/contracts/capture";
 import { createDeviceKeyVerifier } from "../src/server/auth/device-key";
-import { createSenderKeys } from "../src/server/auth/sender-key";
+import {
+  createSenderKeys,
+  SENDER_INTERFACES,
+} from "../src/server/auth/sender-key";
 import { createCaptures } from "../src/server/captures";
 import { createChat } from "../src/server/chat";
 import { type Database, openDatabase } from "../src/server/db/connection";
@@ -29,7 +32,7 @@ import { NOW, insertD1News, migrate } from "./fixtures/news";
 // 16-capture の実装単位1〜2: チャットからの書き残し（CR-031）。
 // 書き残しを残す `postCapture`（FN-043）、AI に渡す質問は書き残しのコマンドを断る（FN-015）、
 // brain-harness が読む `listCapturesForSender` と受け取りを返す `markCapturesTaken`（FN-044、IF-013）。
-// 受け入れ基準は DD-10 TC166〜TC169。/kura（CR-049）は TC236、TC237。
+// 受け入れ基準は DD-10 TC166〜TC169。/kura（CR-049）は TC236〜TC238。
 
 const ORIGIN = "http://localhost:48401";
 
@@ -38,6 +41,7 @@ let db: Database;
 let K1: string;
 let KC: string;
 let KB: string;
+let KU: string;
 let A1: number;
 const clock = createFakeClock(NOW);
 
@@ -50,6 +54,7 @@ beforeEach(() => {
   const keys = createSenderKeys({ db, clock });
   KC = keys.issue("brain-capture").key;
   KB = keys.issue("brain-harness").key;
+  KU = keys.issue("kura-capture").key;
   K1 = createSecret();
   db.prepare(
     "INSERT INTO device (device_name, device_key_hash, registered_at, last_used_at) VALUES ('ipad', ?, ?, ?)",
@@ -211,7 +216,7 @@ describe("TC166 書き残しを残す（FN-043。RD-03 R30〜R32、NFR-016）", 
       (await capture({ kind: "neta", text: "https://example.com 面白い" }))
         .status,
     ).toBe(201);
-    const items = (await readPending()).json.items ?? [];
+    const items = (await readPending(KU)).json.items ?? [];
     expect(items.map((item) => item.kind)).toEqual(["try", "neta"]);
     expect(items[0].content).toMatchObject({
       phrase: "関係",
@@ -280,7 +285,7 @@ describe("TC168 brain-harness が書き残しを読み、受け取りを返す�
     await capture({ kind: "neta", text: "二つ目" });
     clock.set("2026-12-01T08:02:00.000+09:00");
     await capture({ kind: "try", text: "三つ目" });
-    const first = await readPending();
+    const first = await readPending(KU);
     expect(first.status).toBe(200);
     const items = first.json.items ?? [];
     expect(items.map((item) => item.text)).toEqual([
@@ -291,17 +296,17 @@ describe("TC168 brain-harness が書き残しを読み、受け取りを返す�
     const ids = items.map((item) => Number(item.captureId));
 
     clock.set("2026-12-01T09:00:00.000+09:00");
-    expect(await taken({ captureIds: [ids[0], ids[1]] })).toEqual({
+    expect(await taken({ captureIds: [ids[0], ids[1]] }, KU)).toEqual({
       status: 200,
       json: { takenCount: 2 },
     });
     expect(
-      ((await readPending()).json.items ?? []).map((item) => item.text),
+      ((await readPending(KU)).json.items ?? []).map((item) => item.text),
     ).toEqual(["三つ目"]);
     expect(count("capture")).toBe(3);
 
     clock.set("2026-12-01T10:00:00.000+09:00");
-    expect((await taken({ captureIds: [ids[0], 999] })).json).toEqual({
+    expect((await taken({ captureIds: [ids[0], 999] }, KU)).json).toEqual({
       takenCount: 0,
     });
     expect(
@@ -330,7 +335,7 @@ describe("TC169 DB の移行 0005（DD-03 5章。CR-031）", () => {
       .prepare("SELECT sender FROM sender_key ORDER BY sender")
       .all()
       .map((row) => row.sender);
-    expect(senders).toEqual(["brain-capture", "brain-harness"]);
+    expect(senders).toEqual(["brain-capture", "brain-harness", "kura-capture"]);
     expect(createSenderKeys({ db, clock }).verify(KC, "IF-013")).toBe(
       "brain-capture",
     );
@@ -348,7 +353,7 @@ describe("TC236 /kura を書き残しにする（FN-043、FN-044、FN-015。CR-0
     expect(parseCaptureCommand("/kuras 違う")).toBeNull();
   });
 
-  it("内容を開いていてもいなくても残り、brain-harness に kura で渡り、メモの続きは作らない", async () => {
+  it("内容を開いていてもいなくても残り、蔵に kura で渡り、メモの続きは作らない", async () => {
     expect((await capture({ kind: "kura", text: "内容なし" })).status).toBe(
       201,
     );
@@ -359,7 +364,7 @@ describe("TC236 /kura を書き残しにする（FN-043、FN-044、FN-015。CR-0
     });
     expect(saved.status).toBe(201);
     expect(saved.json).toMatchObject({ kind: "kura", text: "動きがよい" });
-    const items = (await readPending()).json.items ?? [];
+    const items = (await readPending(KU)).json.items ?? [];
     expect(items.map((item) => [item.kind, item.text])).toEqual([
       ["kura", "内容なし"],
       ["kura", "動きがよい"],
@@ -437,6 +442,24 @@ describe("TC237 0016-capture-kura.sql（DD-03 5章。CR-049）", () => {
       )
       .run();
     old.prepare("DELETE FROM capture WHERE capture_id = 9").run();
+    const oldKey = createSenderKeys({ db: old, clock }).issue(
+      "brain-capture",
+    ).key;
+    expect(() =>
+      createSenderKeys({ db: old, clock }).issue("kura-capture"),
+    ).toThrow();
+    const noticeId = Number(
+      old
+        .prepare(
+          "INSERT INTO content (kind, title, target_date, received_at) VALUES ('notice', '知らせ', '2026-12-01', ?)",
+        )
+        .run(T).lastInsertRowid,
+    );
+    old
+      .prepare(
+        "INSERT INTO notice (content_id, sender, slug, level, body_md, first_received_at) VALUES (?, 'brain-capture', 's1', 'alert', '本文', ?)",
+      )
+      .run(noticeId, T);
     const read = () => ({
       rows: old.prepare("SELECT * FROM capture ORDER BY capture_id").all(),
       followups: old.prepare("SELECT * FROM memo_followup").all(),
@@ -452,6 +475,14 @@ describe("TC237 0016-capture-kura.sql（DD-03 5章。CR-049）", () => {
         .all(),
       references: old.prepare("PRAGMA foreign_key_list(memo_followup)").all(),
       columns: old.prepare("PRAGMA table_info(capture)").all(),
+      keys: old.prepare("SELECT * FROM sender_key").all(),
+      notices: old.prepare("SELECT * FROM notice").all(),
+      noticeColumns: old.prepare("PRAGMA table_info(notice)").all(),
+      noticeIndexes: old
+        .prepare(
+          "SELECT name, sql FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'notice' ORDER BY name",
+        )
+        .all(),
     });
     const before = read();
     expect(before.rows).toHaveLength(3);
@@ -461,6 +492,12 @@ describe("TC237 0016-capture-kura.sql（DD-03 5章。CR-049）", () => {
     expect(applyMigrations(old, all, clock)).toContain(16);
     expect(read()).toEqual(before);
     expect(old.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    // 前からの鍵はそのまま使え、新しい配信元の鍵を作れる。
+    const keys = createSenderKeys({ db: old, clock });
+    expect(keys.verify(oldKey, "IF-013")).toBe("brain-capture");
+    expect(keys.verify(keys.issue("kura-capture").key, "IF-013")).toBe(
+      "kura-capture",
+    );
     // 外部キーの検査は元に戻っていて、続きのあるメモは消せない。
     expect(() =>
       old.prepare("DELETE FROM capture WHERE capture_id = 2").run(),
@@ -491,5 +528,65 @@ describe("TC237 0016-capture-kura.sql（DD-03 5章。CR-049）", () => {
       createCaptures({ db: old, clock }).add("kura", "x", null).captureId,
     ).toBe(8);
     old.close();
+  });
+});
+
+describe("TC238 書き残しを配信元ごとに種類で分けて渡す（FN-044、IF-013、M12。CR-049）", () => {
+  async function captureAll(): Promise<Record<string, number>> {
+    const ids: Record<string, number> = {};
+    for (const kind of ["neta", "memo", "kura", "try"]) {
+      const saved = await capture({
+        kind,
+        text: `${kind} の文`,
+        target: { kind: "article", contentId: A1 },
+      });
+      expect(saved.status).toBe(201);
+      ids[kind] = Number(saved.json.captureId);
+    }
+    return ids;
+  }
+  const kindsFor = async (key: string) =>
+    ((await readPending(key)).json.items ?? []).map((item) => item.kind);
+
+  it("brain-capture には memo だけ、kura-capture には kura・try・neta だけを渡す", async () => {
+    await captureAll();
+    expect(await kindsFor(KC)).toEqual(["memo"]);
+    expect(await kindsFor(KU)).toEqual(["neta", "kura", "try"]);
+  });
+
+  it("受け持ちでない種類の受け取りは、混ざっていても変えず、数えない", async () => {
+    const ids = await captureAll();
+    const all = { captureIds: Object.values(ids) };
+    expect(await taken({ captureIds: [ids.memo] }, KU)).toEqual({
+      status: 200,
+      json: { takenCount: 0 },
+    });
+    expect((await taken(all, KU)).json).toEqual({ takenCount: 3 });
+    expect(await kindsFor(KU)).toEqual([]);
+    expect(await kindsFor(KC)).toEqual(["memo"]);
+    expect((await taken(all, KC)).json).toEqual({ takenCount: 1 });
+    expect(await kindsFor(KC)).toEqual([]);
+  });
+
+  it("片方に100件より多くたまっていても、もう片方に渡る", async () => {
+    const add = db.prepare(
+      "INSERT INTO capture (kind, body_text, created_at) VALUES ('kura', 'x', ?)",
+    );
+    for (let i = 0; i < 101; i += 1) add.run(NOW);
+    await capture({
+      kind: "memo",
+      text: "一言",
+      target: { kind: "article", contentId: A1 },
+    });
+    expect(await kindsFor(KC)).toEqual(["memo"]);
+    expect(await kindsFor(KU)).toHaveLength(100);
+  });
+
+  it("kura-capture の鍵は、書き残しの受け取りと知らせを送ることだけに使える", () => {
+    const keys = createSenderKeys({ db, clock });
+    const every = [...new Set(Object.values(SENDER_INTERFACES).flat())];
+    expect(
+      every.filter((used) => keys.verify(KU, used) !== null).sort(),
+    ).toEqual(["IF-013", "IF-015"]);
   });
 });

@@ -6,12 +6,13 @@ import { contentStateSchema } from "./news";
 // 送り元の項目の形は、今の cerebellum の汎用口（`inbox_post.py`）の `slug`、`kind`、`title`、`bodyMd` に合わせる。
 // 知らない項目（`options`、`payload` など）は読み捨てる。
 
-// sharpen（学習セットの失敗）、se（/se が質問で止まったとき）は CR-037。
+// sharpen（学習セットの失敗）、se（/se が質問で止まったとき）は CR-037。kura-capture（蔵の取り込みの失敗）は CR-049。
 export const NOTICE_SENDERS = [
   "vuln-watch",
   "brain-capture",
   "sharpen",
   "se",
+  "kura-capture",
 ] as const;
 export type NoticeSender = (typeof NOTICE_SENDERS)[number];
 

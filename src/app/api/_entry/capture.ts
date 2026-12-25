@@ -11,12 +11,13 @@ import { readJsonBody, type SenderApiContext, senderApi } from "./sender-api";
 
 // チャットからの書き残しの API（DD-01 M11。DD-02 FN-043、FN-044、DD-04。CR-031）。
 //   `postCapture`         POST `/api/app/captures`        端末。本文 `{ kind, text, target?, conversationId? }`
-//   `listCapturesForSender` GET  `/api/captures`          brain-capture（IF-013）。まだ渡していない書き残し
-//   `markCapturesTaken`   POST `/api/captures/taken`      brain-capture（IF-013）。本文 `{ captureIds }`
+//   `listCapturesForSender` GET  `/api/captures`          brain-capture と kura-capture（IF-013）。まだ渡していない書き残し
+//   `markCapturesTaken`   POST `/api/captures/taken`      brain-capture と kura-capture（IF-013）。本文 `{ captureIds }`
 // 書き残しは AI に渡さない。AI の待ち行列も会話も触らない（RD-03 R30）。
 // - `postCapture`: 3章 P01 で端末の鍵とオリジンを確かめる。本文の形が違えば 400 と MSG-019。
 //   `/memo` で対象が無ければ 400 と MSG-054。対象の内容か会話が無ければ 404 と MSG-019（会話は CR-032）。失敗は 500 と MSG-056。
-// - IF-013: 3章 P02 で brain-capture の鍵を確かめる（使う連携 IF-013）。通らなければ 401 と MSG-032。
+// - IF-013: 3章 P02 で鍵を確かめる（使う連携 IF-013）。通らなければ 401 と MSG-032。
+//   渡すのも受け取りを受けるのも、その配信元の受け持つ種類だけ（brain-capture は memo、kura-capture は kura・try・neta。CR-049）。
 //   受け取りの本文の形が違えば 400 と MSG-033。
 
 const CAPTURE_TARGET = "FN-043";
@@ -81,7 +82,8 @@ export function listCapturesForSender(
 ): (request: Request) => Promise<Response> {
   const handle = senderApi(
     context,
-    () => Response.json({ items: context.captures.listPending() }),
+    (_request, { sender }) =>
+      Response.json({ items: context.captures.listPending(sender) }),
     { usedInterface: "IF-013", target: SENDER_TARGET },
   );
   return (request) => handle(request, undefined);
@@ -93,7 +95,7 @@ export function markCapturesTaken(
   const { logger } = context;
   const handle = senderApi(
     context,
-    (_request, { requestId, body }) => {
+    (_request, { requestId, body, sender }) => {
       const json = readJsonBody(body ?? new Uint8Array(0));
       const parsed = json.ok
         ? markCapturesTakenBodySchema.safeParse(json.value)
@@ -112,7 +114,7 @@ export function markCapturesTaken(
         });
       }
       return Response.json({
-        takenCount: context.captures.markTaken(parsed.data.captureIds),
+        takenCount: context.captures.markTaken(sender, parsed.data.captureIds),
       });
     },
     {
