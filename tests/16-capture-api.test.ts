@@ -9,6 +9,7 @@ import {
 } from "../src/app/api/_entry/capture";
 import { postQuestion } from "../src/app/api/_entry/conversation";
 import { createDeviceApiContext } from "../src/app/api/_entry/device-api";
+import { listConversationCaptures } from "../src/app/api/_entry/memo-followup";
 import { parseCaptureCommand } from "../src/contracts/capture";
 import { createDeviceKeyVerifier } from "../src/server/auth/device-key";
 import {
@@ -23,6 +24,7 @@ import {
   MIGRATIONS_DIR,
   readMigrations,
 } from "../src/server/db/migrations";
+import { createMemoFollowups } from "../src/server/memo-followups";
 import { createFakeClock } from "../src/server/shared/clock";
 import { createLogger } from "../src/server/shared/logger";
 import { formatMessage } from "../src/server/shared/messages";
@@ -372,6 +374,42 @@ describe("TC236 /kura を書き残しにする（FN-043、FN-044、FN-015。CR-0
     expect(items[0].content).toBeNull();
     expect(items[1].content).toMatchObject({ contentId: A1 });
     expect(count("memo_followup")).toBe(0);
+  });
+
+  it("会話の中で残した /kura は、その会話を開き直したときに読める", async () => {
+    const chat = createChat({ db, clock });
+    const here = chat.createConversation(null).conversation.conversationId;
+    const other = chat.createConversation(null).conversation.conversationId;
+    const saved = await capture({
+      kind: "kura",
+      text: "会話の中",
+      conversationId: here,
+    });
+    expect(saved.status).toBe(201);
+    const readIn = async (conversationId: number) => {
+      const response = await listConversationCaptures({
+        deviceApi: deviceApi(),
+        memoFollowups: createMemoFollowups({ db, clock }),
+      })(
+        new Request(
+          `${ORIGIN}/api/app/conversations/${conversationId}/captures`,
+          { headers: { cookie: `nexus_device=${K1}` } },
+        ),
+        { params: Promise.resolve({ conversationId: String(conversationId) }) },
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { items: Record<string, unknown>[] })
+        .items;
+    };
+    const items = await readIn(here);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      captureId: saved.json.captureId,
+      kind: "kura",
+      text: "会話の中",
+      followup: null,
+    });
+    expect(await readIn(other)).toEqual([]);
   });
 
   it("/kura で始まる質問は AI に渡さずに断る", async () => {

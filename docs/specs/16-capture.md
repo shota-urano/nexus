@@ -100,12 +100,13 @@ git rev-parse HEAD; echo "$C"
 git fetch && git diff --stat HEAD origin/main -- package-lock.json
 ```
 
-止めて、控えを取る。止めた後に取るので、取りこぼしが無い。`ok`、`15`、書き残しの件数と最後の番号が出る。最後に「控えを取れた」と出なければ先へ進まず、3つ目の `launchctl bootstrap` の2行で今の版を起動し直す。
+止めて、控えを取る。止めた後に取るので、取りこぼしが無い。`ok`、`15`、書き残しの件数と最後の番号が出る。「まだ動いている」と出たら、NEXUS が止まっていない（DB を開いたまま）ので、そこで止まる。`launchctl print gui/$(id -u)/jp.uslab.nexus.web` で様子を見て、止めてからやり直す。最後に「控えを取れた」と出なければ先へ進まず、3つ目の `launchctl bootstrap` の2行で今の版を起動し直す。
 
 ```sh
 launchctl bootout gui/$(id -u)/jp.uslab.nexus.runner
 launchctl bootout gui/$(id -u)/jp.uslab.nexus.web
 ( set -e; umask 077
+  n=0; while lsof "$D/nexus.db" >/dev/null 2>&1; do n=$((n+1)); test $n -lt 20 || { echo まだ動いている; exit 1; }; sleep 1; done
   sqlite3 "$D/nexus.db" ".backup '$C'"
   test "$(sqlite3 "$C" 'PRAGMA integrity_check;')" = ok
   sqlite3 "$C" "SELECT 'ok'; SELECT MAX(version) FROM schema_migration; SELECT COUNT(*), MAX(capture_id) FROM capture;"
@@ -225,10 +226,11 @@ launchctl bootout gui/$(id -u)/jp.uslab.nexus.web
 git checkout "$OLD" && npm run build
 ```
 
-2つ目。DB を戻す（`schema_migration` が 16 のときだけ）。控えを確かめて番号を引き継いでから、今の DB と入れ替える。まだ渡していない書き残しは戻すと消えるので、最初に一覧で出す（控えておいて、後で送り直す）。「DB を戻した」と出なければ、3つ目へ進まない。
+2つ目。DB を戻す（`schema_migration` が 16 のときだけ）。控えを確かめて番号を引き継いでから、今の DB と入れ替える。まだ渡していない書き残しは戻すと消えるので、最初に一覧で出す（控えておいて、後で送り直す）。NEXUS が止まっていなければ「まだ動いている」と出て、何も変えずに止まる。「DB を戻した」と出なければ、3つ目へ進まない。
 
 ```sh
 ( set -e; umask 077
+  n=0; while lsof "$D/nexus.db" >/dev/null 2>&1; do n=$((n+1)); test $n -lt 20 || { echo まだ動いている; exit 1; }; sleep 1; done
   test -s "$C"
   sqlite3 "$D/nexus.db" "SELECT capture_id, kind, body_text FROM capture WHERE taken_at IS NULL;"
   SEQ=$(sqlite3 "$D/nexus.db" "SELECT seq FROM sqlite_sequence WHERE name='capture';")
