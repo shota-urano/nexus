@@ -780,7 +780,7 @@ paths:
     post:
       operationId: postCapture
       tags: [app]
-      summary: チャットからの書き残し（/memo・/try・/neta）を、AI に渡さずに残す（FN-043。CR-031）
+      summary: チャットからの書き残し（/memo・/kura と、候補に出さない /try・/neta）を、AI に渡さずに残す（FN-043。CR-031、CR-049）
       security: [{ deviceKey: [] }]
       requestBody:
         required: true
@@ -1478,7 +1478,7 @@ paths:
     get:
       operationId: listCapturesForSender
       tags: [sender]
-      summary: まだ渡していない書き残しを古い順に返す（IF-013、FN-044。CR-031）
+      summary: まだ渡していない書き残しのうち、鍵の配信元が受け持つ種類を古い順に返す（brain-capture は memo、kura-capture は kura・try・neta。IF-013、FN-044。CR-031、CR-049）
       security: [{ senderKey: [] }]
       responses:
         '200':
@@ -1499,7 +1499,7 @@ paths:
     post:
       operationId: markCapturesTaken
       tags: [sender]
-      summary: 受け取った書き残しに渡した日時を入れる（IF-013、FN-044。CR-031）
+      summary: 受け取った書き残しに渡した日時を入れる（鍵の配信元が受け持つ種類だけ。ほかの種類の番号は変えず、数えない。IF-013、FN-044。CR-031、CR-049）
       security: [{ senderKey: [] }]
       requestBody:
         required: true
@@ -3062,7 +3062,7 @@ components:
               word: { type: string, minLength: 1, maxLength: 100 }
               meaning: { type: string, minLength: 1, maxLength: 200 }
               example: { type: string, maxLength: 300 }
-    NoticeSender: { type: string, enum: [vuln-watch, brain-capture, sharpen, se], description: 知らせの送り元（BD-07 4.2。CR-033。sharpen、se は CR-037） }
+    NoticeSender: { type: string, enum: [vuln-watch, brain-capture, sharpen, se, kura-capture], description: 知らせの送り元（BD-07 4.2。CR-033。sharpen、se は CR-037、kura-capture は CR-049） }
     NoticeLevel: { type: string, enum: [alert, read], description: 知らせの重さ。alert は要対応、read は読むだけ（CR-033） }
     NoticeSeverity: { type: string, enum: [critical, high, medium, low], description: 知らせの危険度（任意）。画面の表記は 緊急・高・中・小（CR-033。本人の要望 2026-11-29） }
     NoticeItem:
@@ -3358,7 +3358,7 @@ components:
         countedSeconds: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }], description: お題を開いてから v2 の確定まで（v2 の前は今まで）の、中断と無入力の間を除いた秒。今までの回は null }
         sparringSeconds: { oneOf: [{ type: integer, minimum: 0 }, { type: 'null' }], description: そのうち v1 の確定の後（壁打ち）の秒。今までの回は null }
 
-    CaptureKind: { type: string, enum: [memo, try, neta], description: 書き残しの種類（BD-07 4.2。CR-031） }
+    CaptureKind: { type: string, enum: [memo, try, neta, kura], description: 書き残しの種類（BD-07 4.2。CR-031。kura は CR-049） }
     PostCaptureBody:
       type: object
       additionalProperties: false
@@ -3392,7 +3392,7 @@ components:
     CaptureForSender:
       type: object
       required: [captureId, kind, text, createdAt, content]
-      description: brain-harness に渡す書き残し（BD-06 IF-013 3.2。CR-031）
+      description: 配信元（brain-capture、kura-capture）に渡す書き残し（BD-06 IF-013 3.2。CR-031、CR-049）
       properties:
         captureId: { $ref: '#/components/schemas/Id' }
         kind: { $ref: '#/components/schemas/CaptureKind' }

@@ -18,6 +18,8 @@ const SENDER_LABELS: Record<string, string> = {
   // CR-037。
   sharpen: "sharpen の学習セットの配信",
   se: "software-engineer ハーネスの /se の質問",
+  // CR-049。
+  "kura-capture": "蔵の書き残しの取り込み",
 };
 
 export const noticeChat = {

@@ -1,5 +1,6 @@
 import type { CaptureKind } from "../../contracts/capture";
 import type { QuestionTarget } from "../../contracts/chat";
+import type { Sender } from "../auth/sender-key";
 import type { Database } from "../db/connection";
 import { toDbError } from "../db/errors";
 import { inWriteTransaction } from "../db/transaction";
@@ -21,6 +22,13 @@ import { NexusError } from "../shared/errors";
 // 書き残しの側に持つ（CR-032。Q-113 の答えの変更）。AI に渡す文脈は発言だけから作るので、書き残しは入らない。AI の実行の待ち行列（M20）を
 // 呼ばない。内容の写しは、AI チャットに渡す内容と同じ組み立て（M14 の種類ごとの操作）で DB から作り、
 // 端末が送った文のうち使うのは選んだ語句と文だけにする。
+
+// 配信元ごとの、渡す書き残しの種類（BD-06 IF-013。CR-049）。どの種類も、受け持つ配信元は1つだけにする。
+// ここに無い配信元には何も渡さず、受け取りも受けない。
+const KINDS_BY_SENDER: Partial<Record<Sender, readonly CaptureKind[]>> = {
+  "brain-capture": ["memo"],
+  "kura-capture": ["kura", "try", "neta"],
+};
 
 // 一度に渡す書き残しの数（BD-06 IF-013 3.1）。
 export const CAPTURES_PER_READ = 100;
@@ -65,10 +73,10 @@ export interface Captures {
     target: QuestionTarget | null,
     conversationId?: number | null,
   ): CaptureSaved;
-  // まだ渡していない書き残し（FN-044 手順 1）。
-  listPending(): CaptureForSender[];
-  // 受け取りを残す（FN-044 手順 2）。入れた件数を返す。
-  markTaken(captureIds: number[]): number;
+  // まだ渡していない書き残しのうち、その配信元が受け持つ種類（FN-044 手順 2。CR-049）。
+  listPending(sender: Sender): CaptureForSender[];
+  // 受け取りを残す（FN-044 手順 3）。受け持ちでない種類の番号は変えず、数えない。入れた件数を返す。
+  markTaken(sender: Sender, captureIds: number[]): number;
 }
 
 function clip(text: string, max: number): string {
@@ -139,29 +147,33 @@ export function createCaptures(deps: { db: Database; clock: Clock }): Captures {
       }
     },
 
-    listPending() {
+    listPending(sender) {
+      const kinds = KINDS_BY_SENDER[sender] ?? [];
       try {
-        return listPendingCaptureRows(db, CAPTURES_PER_READ).map((row) => ({
-          captureId: row.captureId,
-          kind: row.kind,
-          text: row.bodyText,
-          createdAt: row.createdAt,
-          content:
-            row.contentCopyJson === null
-              ? null
-              : (JSON.parse(row.contentCopyJson) as CaptureContent),
-        }));
+        return listPendingCaptureRows(db, kinds, CAPTURES_PER_READ).map(
+          (row) => ({
+            captureId: row.captureId,
+            kind: row.kind,
+            text: row.bodyText,
+            createdAt: row.createdAt,
+            content:
+              row.contentCopyJson === null
+                ? null
+                : (JSON.parse(row.contentCopyJson) as CaptureContent),
+          }),
+        );
       } catch (error) {
         throw toDbError(error);
       }
     },
 
-    markTaken(captureIds) {
+    markTaken(sender, captureIds) {
+      const kinds = KINDS_BY_SENDER[sender] ?? [];
       const takenAt = formatDateTime(clock.now());
       try {
         return inWriteTransaction(db, () =>
           captureIds.reduce(
-            (sum, id) => sum + markCaptureTaken(db, id, takenAt),
+            (sum, id) => sum + markCaptureTaken(db, id, kinds, takenAt),
             0,
           ),
         );

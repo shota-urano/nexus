@@ -1,6 +1,6 @@
 # OP03 端末の登録と取り消し、配信元の鍵の用意と取り消し
 
-端末（iPad、Android）を登録し、知らない端末を取り消す。配信元（brain-harness、sharpen、brain-research）の鍵を用意し、漏れたか使わなくなった鍵を取り消す（BD-11 7章、FN-023、FN-024、BD-10 5章、CR-020）。
+端末（iPad、Android）を登録し、知らない端末を取り消す。配信元（brain-harness、sharpen、brain-research、蔵の取り込みなど）の鍵を用意し、漏れたか使わなくなった鍵を取り消す（BD-11 7章、FN-023、FN-024、BD-10 5章、CR-020）。
 
 ## きっかけ
 
@@ -44,7 +44,7 @@ set -a; . "$HOME/Library/Application Support/nexus/env"; set +a
 
 ### 配信元の鍵を用意する
 
-1. 鍵を作る。配信元は `brain-harness`、`sharpen`、`brain-research` のどれか。鍵はこのときに1回だけ出る（DD-09 3章）。
+1. 鍵を作る。配信元の名前は BD-07 4.2 の「配信元」の値（`brain-harness`、`sharpen`、`brain-research`、`kura-capture` など）。鍵はこのときに1回だけ出る（DD-09 3章）。
 
    ```sh
    node src/cli/main.ts sender-key issue <配信元>
@@ -65,6 +65,12 @@ set -a; . "$HOME/Library/Application Support/nexus/env"; set +a
 2. 出た鍵を、研究ループの設定の環境変数 `NEXUS_SENDER_KEY` に入れる。あわせて、送り先の `NEXUS_SEND_URL` に `http://127.0.0.1:48400` を入れる（DD-09 2.7）。研究ループの設定は、環境変数か本人だけが読めるファイルにする。送信のコマンドは NEXUS の `env` のファイルを読まないので、NEXUS の `env` には入れない。鍵を引数、このリポジトリ、手順書、ログに書かない（NFR-019）。
 
 3. brain-research の鍵を作り直したときは、研究ループの `NEXUS_SENDER_KEY` も新しい鍵に替える。
+
+### kura-capture の鍵を用意する（蔵の取り込み。CR-049）
+
+蔵（`~/projects/kura` の `bin/kura-nexus`）が `/kura`・`/try`・`/neta` を取りに来るための鍵である。使えるのは、受け持ちの書き残しの受け取り（IF-013）と、失敗の知らせを送ること（IF-015）だけ。
+
+鍵は画面に出さず、蔵だけが読むファイル（`~/Library/Application Support/kura/nexus/key`）へ直に入れる。打つものは仕様書 16 の 10.2 にある。作り直すときも同じものを打つ。
 
 ### 配信元の鍵を取り消す
 

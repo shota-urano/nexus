@@ -111,6 +111,17 @@ describe("TC200 知らせの送り元に sharpen、se を足す（FN-049、M12�
     }
     expect(after.verify(KS, "IF-002")).toBe("sharpen");
   });
+
+  it("kura-capture の鍵で失敗の知らせを送れる（CR-049）", async () => {
+    applyMigrations(db, readMigrations(MIGRATIONS_DIR), clock);
+    const KU = createSenderKeys({ db, clock }).issue("kura-capture").key;
+    expect(await send(KU, "kura-fail-1")).toBe(200);
+    expect(
+      createNotices({ db, clock })
+        .list()
+        .map((n) => n.sender),
+    ).toEqual(["kura-capture"]);
+  });
 });
 
 function summary(
@@ -138,7 +149,11 @@ describe("TC201 知らせの一覧の送り元の名前（SCR-017-O02。CR-037�
         async () =>
           new Response(
             JSON.stringify({
-              items: [summary(1, "sharpen"), summary(2, "se")],
+              items: [
+                summary(1, "sharpen"),
+                summary(2, "se"),
+                summary(3, "kura-capture"),
+              ],
             }),
             { headers: { "content-type": "application/json" } },
           ),
@@ -147,5 +162,6 @@ describe("TC201 知らせの一覧の送り元の名前（SCR-017-O02。CR-037�
     render(<NoticesScreen />);
     expect(await screen.findByText("sharpen")).toBeTruthy();
     expect(screen.getByText("se")).toBeTruthy();
+    expect(screen.getByText("蔵の取り込み")).toBeTruthy();
   });
 });

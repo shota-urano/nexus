@@ -2,8 +2,8 @@
 id: DD-03
 name: DB 物理設計書
 phase: 詳細設計
-version: 1.13
-updated: 2026-12-12
+version: 1.15
+updated: 2026-12-25
 ---
 
 # DD-03 DB 物理設計書（NEXUS）
@@ -27,6 +27,7 @@ updated: 2026-12-12
 - 1.12: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、`design_link`（ENT-032）と、`sender_key` の配信元に `vogue` を足した。マイグレーション `0012-design-link.sql` を足した。
 - 1.13: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、`design_entry`（ENT-033）と、マイグレーション `0013-design-entry.sql` を足した。
 - 1.14: X-04 CR-045（2026-12-12 RD-01 SH01 の要望。コーディネーター経由。Q-166、Q-167 は AI の案）で、`design_part`（ENT-034）と `design_part_example`（ENT-035）と、マイグレーション `0014-design-part.sql` を足した。
+- 1.15: X-04 CR-049（2026-12-25 RD-01 SH01 の依頼。コーディネーター経由）で、`capture.kind` の検査制約に `kura` を、`sender_key` と `notice` の `sender` の検査制約に `kura-capture` を足し、マイグレーション `0016-capture-kura.sql` を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 物理設計の前提
@@ -150,7 +151,7 @@ updated: 2026-12-12
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
 |---|---|---|---|---|---|
 | `capture_id` | 書き残しの番号 | INTEGER | 不可 | なし | 主キー。自動採番（消した番号を使い回さない） |
-| `kind` | 種類 | TEXT | 不可 | なし | 検査制約 `memo`、`try`、`neta` のどれか |
+| `kind` | 種類 | TEXT | 不可 | なし | 検査制約 `memo`、`try`、`neta`、`kura`（CR-049）のどれか |
 | `body_text` | 本人の文 | TEXT | 不可 | なし | 検査制約 空でなく、4,000 文字まで |
 | `content_id` | 開いていた内容 | INTEGER | 可 | なし | 外部キー `content`。削除と更新は拒否する。検査制約 `kind` が `memo` なら空でない |
 | `content_copy_json` | 内容の写し | TEXT | 可 | なし | 空でなければ JSON の検査。検査制約 `content_id` と両方空か両方空でない |
@@ -179,7 +180,7 @@ updated: 2026-12-12
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
 |---|---|---|---|---|---|
 | `content_id` | 内容ID | INTEGER | 不可 | なし | 主キー。外部キー `content`。削除と更新は拒否する |
-| `sender` | 送り元 | TEXT | 不可 | なし | 検査制約 `vuln-watch`、`brain-capture`、`sharpen`、`se` のどれか（後の2つは CR-037）。一意（`sender`、`slug` の組） |
+| `sender` | 送り元 | TEXT | 不可 | なし | 検査制約 `vuln-watch`、`brain-capture`、`sharpen`、`se`、`kura-capture` のどれか（`sharpen` と `se` は CR-037、`kura-capture` は CR-049）。一意（`sender`、`slug` の組） |
 | `slug` | slug | TEXT | 不可 | なし | 検査制約 空でなく、200 文字まで、改行を含まない。一意（同上） |
 | `level` | 重さ | TEXT | 不可 | なし | 検査制約 `alert`、`read` のどれか（BD-07 4.2） |
 | `severity` | 危険度 | TEXT | 可 | なし | 検査制約 空か、`critical`、`high`、`medium`、`low` のどれか（本人の要望 2026-11-29） |
@@ -443,7 +444,7 @@ updated: 2026-12-12
 
 | カラム名 | 対応する属性 | 型と桁 | NULL | 既定値 | 制約 |
 |---|---|---|---|---|---|
-| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research`、`brain-capture`、`vuln-watch`、`se`、`vogue` のどれか（`brain-research` は CR-020、`brain-capture` は CR-031、`vuln-watch` は CR-033、`se` は CR-037、`vogue` は CR-043） |
+| `sender` | 配信元 | TEXT | 不可 | なし | 主キー。検査制約 `brain-harness`、`sharpen`、`brain-research`、`brain-capture`、`vuln-watch`、`se`、`vogue`、`kura-capture` のどれか（`brain-research` は CR-020、`brain-capture` は CR-031、`vuln-watch` は CR-033、`se` は CR-037、`vogue` は CR-043、`kura-capture` は CR-049） |
 | `key_hash` | 鍵の照合値 | TEXT | 不可 | なし | 一意。検査制約 空でない。作り方は DD-02 |
 | `issued_at` | 用意した日時 | TEXT | 不可 | なし | 日時の検査 |
 
@@ -642,6 +643,7 @@ FTS5 の仮想のテーブルで、分け方は `trigram`（大文字と小文�
 | `0012-design-link.sql` の中身（CR-043） | (1) `sender_key` を、`sender` の検査制約に `vogue` を足した形で作り直す（`0010-notice-senders.sql` と同じ。参照する表は無いので、外部キーの検査は止めない）。値は変えない。(2) `design_link` と、3章の索引 `design_link_pending_ix` を作る |
 | `0013-design-entry.sql` の中身（CR-044） | `design_entry` と、3章の索引 `design_entry_received_ix` を作る。既存の表は変えないので、外部キーの検査は止めない。`sender_key` は変えない（vogue の鍵に連携を足すのは M12 の表だけ） |
 | `0014-design-part.sql` の中身（CR-045） | `design_part` と `design_part_example` を作る。既存の表は変えないので、外部キーの検査は止めない。`sender_key` は変えない（vogue の鍵に IF-023 を足すのは M12 の表だけ） |
+| `0016-capture-kura.sql` の中身（CR-049） | 1行目に `-- nexus:foreign-keys-off` と書く（`memo_followup` が `capture` を参照するため）。(1) `capture` を、`kind` の検査制約に `kura` を足した形で作り直す（新しい表を作り、行を写し、自動採番の最後の番号を `sqlite_sequence` に引き継ぎ、古い表を消し、名前を替え、索引 `capture_pending_ix` と `capture_conversation_ix` を作り直す）。(2) `sender_key` を、`sender` の検査制約に `kura-capture` を足した形で作り直す。(3) `notice` を、`sender` の検査制約に `kura-capture` を足した形で作り直し、索引 `notice_level_ix` を作り直す。値は変えない。件数は数件〜数千件で、当てる時間は1秒未満の見込み |
 | 既存データの変換 | `0002-research-report.sql`（CR-020）と `0003-research-roadmap.sql`（CR-024）は表を作り直して行を写すだけで、値は変えない。`0004-essence.sql`（CR-026）は表を足すだけで、`0005-capture.sql`（CR-031）は `sender_key` を作り直して行を写すだけで値は変えず、`0006-memo-followup.sql`（CR-032）は既存の値を変えずに行を足すだけで、`0007-notice.sql`（CR-033）は `sender_key` を作り直して行を写すだけで値は変えず、`0008-vocab.sql`（CR-034）と `0009-books.sql`（CR-036）は表を足すだけで、`0010-notice-senders.sql`（CR-037）は `sender_key` と `notice` を、`0011-thinking.sql`（CR-038）は `ai_run` を作り直して行を写すだけで値は変えず、cerebellum にある今までの教養の記録は取り込まない（Q-110 の答え）。それより前は該当なし（最初の版）。これまでのニュースと教材は取り込まない（Q-011 の答え）。後の版でデータの値を変えるときは、そのマイグレーションの中に変換の SQL を書き、件数と時間の見込みをそのファイルの先頭のコメントに書く |
 
 ## 6. 上流との対応

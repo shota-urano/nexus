@@ -55,7 +55,7 @@ import { CHAT_MESSAGES } from "./messages";
 // - 応答の状態ごとに「止める」（作成中）、「送り直す」（失敗か中止）、「やめる」（失敗）を出し、
 //   押してから結果が出るまで押せなくする。
 // - 401（MSG-020）のときは何も出さない。全面の知らせは M01 の枠が出す。
-// - 書き残し（CR-031。BD-03 SCR-006-O05、O06、A08、A09）: 欄の文が `/memo`、`/try`、`/neta` で始まるときは、
+// - 書き残し（CR-031。BD-03 SCR-006-O05、O06、A08、A09）: 欄の文が `/memo`、`/try`、`/neta`、`/kura` で始まるときは、
 //   質問として送らず（AI に渡さず）`postCapture` で書き残しにする。`/memo` は出している会話の対象を添え、
 //   対象が無ければ送らずに MSG-054 を出す。コマンドの後に文が無ければ送らずに MSG-055 を出す。
 //   残したら会話の中に「残した」の行を出す。書き残しは残した会話に結びつけて残し（`conversationId`）、
@@ -73,17 +73,17 @@ const SNIPPET_CHARS = 30;
 
 type Phase = "loading" | "ready" | "failed" | "unauthorized";
 
-// 書き残しのコマンドの候補（BD-03 SCR-006-O05）。
+// 書き残しのコマンドの候補（BD-03 SCR-006-O05）。`/try` と `/neta` は出さない（打てば受ける。CR-049）。
 const CAPTURE_COMMANDS: { kind: CaptureKind; hint: string }[] = [
+  { kind: "kura", hint: "気になった物を蔵に入れる" },
   { kind: "memo", hint: "読んでいる内容と一言を残す" },
-  { kind: "try", hint: "試したいことを残す" },
-  { kind: "neta", hint: "面白いものを残す" },
 ];
 
 const CAPTURE_LABELS: Record<CaptureKind, string> = {
   memo: "メモ",
   try: "試したいこと",
   neta: "ネタ",
+  kura: "蔵",
 };
 
 interface ConversationOption {

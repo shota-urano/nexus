@@ -11,6 +11,9 @@ export interface CaptureRow {
   createdAt: string;
 }
 
+const placeholders = (values: readonly string[]): string =>
+  values.map(() => "?").join(", ");
+
 export function insertCaptureRow(
   db: Database,
   values: Omit<CaptureRow, "captureId"> & { conversationId: number | null },
@@ -32,17 +35,18 @@ export function insertCaptureRow(
   );
 }
 
-// まだ渡していない書き残しを古い順に `limit` 件まで（DD-02 FN-044 手順 1）。
+// まだ渡していない書き残しのうち、`kinds` の種類を古い順に `limit` 件まで（DD-02 FN-044 手順 2。CR-049）。
 export function listPendingCaptureRows(
   db: Database,
+  kinds: readonly string[],
   limit: number,
 ): CaptureRow[] {
   return db
     .prepare(
       `SELECT capture_id, kind, body_text, content_id, content_copy_json, created_at
-         FROM capture WHERE taken_at IS NULL ORDER BY capture_id LIMIT ?`,
+         FROM capture WHERE taken_at IS NULL AND kind IN (${placeholders(kinds)}) ORDER BY capture_id LIMIT ?`,
     )
-    .all(limit)
+    .all(...kinds, limit)
     .map((row) => ({
       captureId: Number(row.capture_id),
       kind: String(row.kind),
@@ -53,18 +57,19 @@ export function listPendingCaptureRows(
     }));
 }
 
-// 渡した日時を、まだ空の行にだけ入れる（DD-02 FN-044 手順 2）。入れた件数を返す。
+// 渡した日時を、`kinds` の種類でまだ空の行にだけ入れる（DD-02 FN-044 手順 3。CR-049）。入れた件数を返す。
 export function markCaptureTaken(
   db: Database,
   captureId: number,
+  kinds: readonly string[],
   takenAt: string,
 ): number {
   return Number(
     db
       .prepare(
-        "UPDATE capture SET taken_at = ? WHERE capture_id = ? AND taken_at IS NULL",
+        `UPDATE capture SET taken_at = ? WHERE capture_id = ? AND taken_at IS NULL AND kind IN (${placeholders(kinds)})`,
       )
-      .run(takenAt, captureId).changes,
+      .run(takenAt, captureId, ...kinds).changes,
   );
 }
 
