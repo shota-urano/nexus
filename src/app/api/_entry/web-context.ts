@@ -10,6 +10,10 @@ import {
   type SenderKeys,
 } from "../../../server/auth/sender-key";
 import { type Captures, createCaptures } from "../../../server/captures";
+import {
+  createKuraKeeps,
+  type KuraKeeps,
+} from "../../../server/captures/keeps";
 import { createDesigns, type Designs } from "../../../server/designs";
 import { type Chat, createChat } from "../../../server/chat";
 import {
@@ -81,6 +85,8 @@ export interface WebContext {
   essence: EssenceLearning;
   // チャットからの書き残し（DD-01 M37。FN-043、FN-044。CR-031）。
   captures: Captures;
+  // 記事の画面のアイコンから蔵に入れる（DD-01 M37。FN-072、FN-073。CR-050）。
+  kuraKeeps: KuraKeeps;
   // メモの続き（DD-01 M38。FN-045〜FN-048。CR-032）。
   memoFollowups: MemoFollowups;
   notices: Notices;
@@ -135,6 +141,7 @@ export function createWebContext(
     const research = createResearchView({ db, clock });
     const essence = createEssenceLearning({ db, clock });
     const captures = createCaptures({ db, clock });
+    const kuraKeeps = createKuraKeeps({ db, clock });
     const memoFollowups = createMemoFollowups({ db, clock });
     const notices = createNotices({ db, clock });
     const vocab = createVocab({ db, clock });
@@ -158,6 +165,7 @@ export function createWebContext(
       research,
       essence,
       captures,
+      kuraKeeps,
       memoFollowups,
       notices,
       vocab,

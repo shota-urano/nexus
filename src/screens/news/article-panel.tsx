@@ -22,6 +22,7 @@ import {
   type StateOperation,
   stateFailedMessage,
 } from "./messages";
+import { KuraKeepButton } from "../kura/keep-button";
 import { AskAiButton } from "./ask-ai-button";
 import { WaitMark } from "./wait-mark";
 
@@ -42,7 +43,7 @@ import { WaitMark } from "./wait-mark";
 //   10-chat.md の範囲。
 // - 「読んだ」とブックマーク（A02〜A04）、「AI に質問」（A05）、元の記事を開く（A07）は、置く画面が
 //   `headerSlot` で渡した上の帯の場所に出す（CR-041）。
-//   上の帯は固定なので、スクロールしても押せる。`headerSlot` が null の間（場所がまだ無い）は出さない。
+//   蔵に入れるアイコン（A09。CR-050）も同じ所に並べる。上の帯は固定なので、スクロールしても押せる。`headerSlot` が null の間（場所がまだ無い）は出さない。
 //   `headerSlot` を渡さないときは、これまでどおり案内の操作の並びに置く。
 
 type Phase = "loading" | "ready" | "notFound" | "failed" | "unauthorized";
@@ -245,6 +246,7 @@ export function ArticlePanel({
         >
           <BookmarkIcon filled={state.isSaved} />
         </button>
+        <KuraKeepButton key={article.contentId} contentId={article.contentId} />
       </>
     );
     body = (

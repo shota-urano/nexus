@@ -17,6 +17,7 @@ export function TopBar({
   accent = true,
   back,
   sticky = false,
+  hideTitleOnNarrow = false,
 }: {
   title: string;
   action?: ReactNode;
@@ -25,6 +26,8 @@ export function TopBar({
   back?: { href: string; label: string };
   /** スクロールしても上の帯を画面の上に残すか（CR-041） */
   sticky?: boolean;
+  /** 操作が多く題名が読めない長さに切れる画面で、幅 640 ピクセル未満のとき題名の文字を隠すか（読み上げには残る。CR-050） */
+  hideTitleOnNarrow?: boolean;
 }) {
   // 題名の最後の語（「News Galaxy」なら「Galaxy」）をアンバーにする（BD-03 SCR-002、CR-018）。
   const cut = title.lastIndexOf(" ");
@@ -60,7 +63,9 @@ export function TopBar({
           {back.label}
         </Link>
       )}
-      <h1 className="flex-1 truncate text-base font-semibold">
+      <h1
+        className={`flex-1 truncate text-base font-semibold ${hideTitleOnNarrow ? "max-sm:sr-only" : ""}`}
+      >
         {accent ? (
           <>
             {head}

@@ -231,6 +231,12 @@ async function loadRoutes() {
     captures: await import("../src/app/api/app/captures/route"),
     capturesForSender: await import("../src/app/api/captures/route"),
     capturesTaken: await import("../src/app/api/captures/taken/route"),
+    kuraKeep:
+      await import("../src/app/api/app/contents/[contentId]/kura/route"),
+    kuraNotes:
+      await import("../src/app/api/app/contents/[contentId]/kura/notes/route"),
+    keepsForSender: await import("../src/app/api/captures/keeps/route"),
+    keepsTaken: await import("../src/app/api/captures/keeps/taken/route"),
     // 知らせ（CR-033）。
     noticesForSender: await import("../src/app/api/notices/route"),
     notices: await import("../src/app/api/app/notices/route"),
@@ -313,6 +319,8 @@ interface Seed {
   KR: string;
   // brain-capture の鍵（CR-031）。
   KC: string;
+  // kura-capture の鍵（CR-050）。
+  KU: string;
   // vuln-watch の鍵と、知らせ N1（CR-033）。
   KV: string;
   // vogue の鍵（CR-043）。
@@ -447,6 +455,7 @@ function seedD1(db: Database, logDir: string): Seed {
   const KS = senderKeys.issue("sharpen").key;
   const KR = senderKeys.issue("brain-research").key;
   const KC = senderKeys.issue("brain-capture").key;
+  const KU = senderKeys.issue("kura-capture").key;
   const KV = senderKeys.issue("vuln-watch").key;
   const KT = senderKeys.issue("vogue").key;
   // デザインの解析結果 DE1（vogue が集めた。JPEG のスクリーンショット付き。CR-044）。
@@ -746,6 +755,7 @@ function seedD1(db: Database, logDir: string): Seed {
     KS,
     KR,
     KC,
+    KU,
     KV,
     KT,
     DE1,
@@ -1807,6 +1817,127 @@ const CASES: Record<string, OperationCases> = {
       ];
     })(),
   },
+  // ---- 記事のアイコンから蔵に入れる（CR-050） ----
+  ...((): Record<
+    | "getKuraKeep"
+    | "putKuraKeep"
+    | "addKuraKeepNote"
+    | "listKuraKeepsForSender"
+    | "markKuraKeepsTaken",
+    OperationCases
+  > => {
+    const send =
+      (
+        method: "GET" | "PUT" | "POST",
+        body?: unknown,
+        call: Call = {},
+        id = (s: Server) => s.seed.A1,
+      ) =>
+      (s: Server) => {
+        const notes = method === "POST" ? "/notes" : "";
+        const target = request(
+          s,
+          method,
+          `/api/app/contents/${id(s)}/kura${notes}`,
+          body === undefined ? call : { ...call, body: json(body) },
+        );
+        const route = params({ contentId: String(id(s)) });
+        if (method === "POST") return s.routes.kuraNotes.POST(target, route);
+        return s.routes.kuraKeep[method](target, route);
+      };
+    const none = () => MISSING_ID;
+    const writes = (method: "PUT" | "POST", ok: number, body: unknown) => [
+      { status: ok, label: "A1", call: send(method, body) },
+      { status: 400, label: "形が違う本文", call: send(method, {}) },
+      { status: 401, label: "鍵なし", call: send(method, body, NO_COOKIE) },
+      {
+        status: 403,
+        label: "オリジンが違う",
+        call: send(method, body, OTHER_ORIGIN),
+      },
+      { status: 404, label: "無い内容", call: send(method, body, {}, none) },
+    ];
+    const taken =
+      (body: string, bearer = (s: Server) => s.seed.KU) =>
+      (s: Server) =>
+        s.routes.keepsTaken.POST(
+          request(s, "POST", "/api/captures/keeps/taken", {
+            cookie: null,
+            origin: null,
+            bearer: bearer(s),
+            body,
+          }),
+        );
+    const list = (bearer: (s: Server) => string) => async (s: Server) => {
+      await send("POST", { text: "ここが気になった" })(s);
+      return s.routes.keepsForSender.GET(
+        request(s, "GET", "/api/captures/keeps", {
+          cookie: null,
+          bearer: bearer(s),
+        }),
+      );
+    };
+    const one = { items: [{ key: "abcdefghijklmnop", revision: 1 }] };
+    return {
+      getKuraKeep: {
+        failure: "afterDeviceKey",
+        cases: [
+          { status: 200, label: "A1", call: send("GET") },
+          {
+            status: 400,
+            label: "英語の教材",
+            call: send("GET", undefined, {}, (s) => s.seed.E1),
+          },
+          {
+            status: 401,
+            label: "鍵なし",
+            call: send("GET", undefined, NO_COOKIE),
+          },
+          {
+            status: 404,
+            label: "無い内容",
+            call: send("GET", undefined, {}, none),
+          },
+        ],
+      },
+      putKuraKeep: {
+        failure: "afterDeviceKey",
+        cases: writes("PUT", 200, { isKept: true }),
+      },
+      addKuraKeepNote: {
+        failure: "afterDeviceKey",
+        cases: writes("POST", 201, { text: "一言" }),
+      },
+      listKuraKeepsForSender: {
+        failure: "afterSenderKey",
+        cases: [
+          { status: 200, label: "入れた A1", call: list((s) => s.seed.KU) },
+          {
+            status: 401,
+            label: "brain-capture の鍵",
+            call: list((s) => s.seed.KC),
+          },
+        ],
+      },
+      markKuraKeepsTaken: {
+        failure: "afterSenderKey",
+        cases: [
+          { status: 200, label: "知らない名前", call: taken(json(one)) },
+          { status: 400, label: "空の並び", call: taken(json({ items: [] })) },
+          {
+            status: 401,
+            label: "brain-capture の鍵",
+            call: taken(json(one), (s) => s.seed.KC),
+          },
+          {
+            status: 413,
+            label: "16 KiB を超える本文",
+            call: taken(oversized(one, 16 * 1024)),
+          },
+        ],
+      },
+    };
+  })(),
   // ---- デザインのリンク（CR-043） ----
   listDesignLinks: {
     failure: "afterDeviceKey",
@@ -3592,7 +3723,8 @@ describe("TC102 全ての operation の応答が openapi.yaml に合う（DD-04 
     // putDesignEntry）を足した。
     // CR-045 でパーツ図鑑の3つ（listDesignParts、getDesignPartImage、putDesignPart）を足した。
     // CR-046 で思考トレの壁打ちの2つ（postThinkingTurn、postThinkingTimer）を足した。
-    expect(OPERATIONS.size).toBe(84);
+    // CR-050 で記事のアイコンから蔵に入れる5つを足した。
+    expect(OPERATIONS.size).toBe(89);
     expect(OPERATIONS.get("postResearchReport")).toMatchObject({
       method: "post",
       path: "/api/research/reports",

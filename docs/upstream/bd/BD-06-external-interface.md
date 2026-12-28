@@ -2,8 +2,8 @@
 id: BD-06
 name: 外部インタフェース設計書
 phase: 基本設計
-version: 1.14
-updated: 2026-12-12
+version: 1.17
+updated: 2026-12-28
 ---
 
 # BD-06 外部インタフェース設計書（NEXUS）
@@ -29,6 +29,8 @@ updated: 2026-12-12
 - 1.13: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、IF-021（デザインのリンクを vogue が NEXUS から読み、解析済みの印を返す）と、外部システム vogue を足した（Q-156 の AI の案）。
 - 1.14: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、IF-022（vogue がデザインの解析結果を1件ずつ NEXUS に送る）を足した（Q-161、Q-162 の AI の案）。
 - 1.15: X-04 CR-045（2026-12-12 RD-01 SH01 の要望。コーディネーター経由。Q-166、Q-167 は AI の案）で、IF-023（vogue がパーツ図鑑のパーツ1つを送る）を足した（Q-166 の AI の案）。
+- 1.16: X-04 CR-049（2026-12-25 RD-01 SH01 の依頼。コーディネーター経由）で、IF-013 の種類に `kura` を足し、相手先に蔵（配信元 kura-capture）を足して、渡す種類を配信元ごとに分けた。IF-015 の送り元に kura-capture を足した。
+- 1.17: X-04 CR-050（2026-12-28 RD-01 SH01 の承諾。コーディネーター経由）で、IF-024（記事のアイコンから蔵に入れた物を、蔵が NEXUS から読む）を足した。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 外部システム関連図
@@ -66,9 +68,9 @@ flowchart LR
 | IF-004 | 渡す内容を AI に渡し、応答を受け取る | Claude Code の CLI | 要求を送って応答を受ける | 新しく作る | その他（同じ Mac mini の上で子のプロセスとして起動し、標準入力で渡し、標準出力で受ける）。Q-066 | 本人が質問したとき、記事を受け取ったとき、会話が長くなったとき |
 | IF-005 | 調査の週報を NEXUS が受け取る | brain-harness の研究ループ（配信元 brain-research） | 受信 | 新しく作る（CR-020） | 同期の API（HTTP。Mac mini の中から 127.0.0.1 へ。送り手は FN-028 のコマンドで送る） | 週次（研究課題ごとに週1回。曜日と時刻は決まっていない）。送り直しのとき |
 | IF-006 | 採点を sharpen が NEXUS に返す | sharpen | 受信 | 新しく作る（CR-026。今は cerebellum の成績に書き戻している） | 同期の API（HTTP。Mac mini の中から 127.0.0.1 へ） | 本人が `/grade-today` を打ったときと、翌朝の study-set の採点のとき |
-| IF-013 | 書き残しを brain-harness が NEXUS から読む（CR-031） | brain-harness の書き残しを書き足す処理（配信元 brain-capture） | 要求を受けて応答する | 新しく作る（CR-031） | 同期の API（HTTP。Mac mini の中から 127.0.0.1 へ） | 数分ごと |
+| IF-013 | 書き残しを brain-harness と蔵が NEXUS から読む（CR-031、CR-049） | brain-harness の書き残しを書き足す処理（配信元 brain-capture。`/memo` だけ）と、蔵の取り込み（配信元 kura-capture。`/kura`・`/try`・`/neta` だけ。CR-049） | 要求を受けて応答する | 新しく作る（CR-031） | 同期の API（HTTP。Mac mini の中から 127.0.0.1 へ） | 数分ごと |
 | IF-014 | メモの続きを brain-harness と受け渡す（CR-032） | brain-harness の書き残しを書き足す処理（配信元 brain-capture） | 双方向（受信と、要求を受けて応答する） | 新しく作る（CR-032） | 同期の API（HTTP。127.0.0.1 へ） | 数分ごと |
-| IF-015 | 知らせを NEXUS が受け取る（CR-033） | vuln-watch、brain-harness の書き残しを書き足す処理、sharpen、software-engineer ハーネスの /se（配信元 vuln-watch、brain-capture、sharpen、se。後の2つは CR-037） | 受信 | 新しく作る（CR-033。今は cerebellum の汎用口に送っている） | 同期の API（HTTP。127.0.0.1 へ） | 新着のある回と失敗したとき |
+| IF-015 | 知らせを NEXUS が受け取る（CR-033） | vuln-watch、brain-harness の書き残しを書き足す処理、sharpen、software-engineer ハーネスの /se、蔵の取り込み（配信元 vuln-watch、brain-capture、sharpen、se、kura-capture。sharpen と se は CR-037、kura-capture は CR-049） | 受信 | 新しく作る（CR-033。今は cerebellum の汎用口に送っている） | 同期の API（HTTP。127.0.0.1 へ） | 新着のある回と失敗したとき |
 | IF-016 | 単語の補充と語の一覧（CR-034） | sharpen（study-set） | 双方向（要求を受けて応答する、受信） | 新しく作る（CR-034。今は sharpen が台帳の md を直接読み書きしている） | 同期の API（HTTP。127.0.0.1 へ） | 毎朝 |
 | IF-017 | 教材の候補の一覧を NEXUS が受け取る（CR-036） | sharpen（book-select） | 受信 | 新しく作る（CR-036。今は book-select を本人が手で打ったときだけ候補が出る） | 同期の API（HTTP。127.0.0.1 へ） | 月に1回と送り直し |
 | IF-018 | 本人の選択を sharpen が NEXUS から読む（CR-036） | sharpen（書棚に反映する処理） | 要求を受けて応答する | 新しく作る（CR-036） | 同期の API（HTTP。127.0.0.1 へ） | sharpen が求めたとき |
@@ -77,6 +79,7 @@ flowchart LR
 | IF-021 | デザインのリンクを vogue が NEXUS から読み、解析済みの印を返す（CR-043） | vogue（本人のデザイン集の仕組み） | 要求を受けて応答する、受信 | 新しく作る（CR-043） | 同期の API（HTTP。127.0.0.1 へ） | vogue が解析するとき |
 | IF-022 | vogue がデザインの解析結果を1件ずつ NEXUS に送る（CR-044） | vogue（本人のデザイン集の仕組み） | 受信 | 新しく作る（CR-044） | 同期の API（HTTP。127.0.0.1 へ） | vogue が解析するとき。初めは集めた約1,000件 |
 | IF-023 | vogue がパーツ図鑑のパーツ1つを NEXUS に送る（CR-045） | vogue（本人のデザイン集の仕組み） | 受信 | 新しく作る（CR-045） | 同期の API（HTTP。127.0.0.1 へ） | vogue がパーツの実例を選び直したとき。初めは約30パーツ |
+| IF-024 | 記事のアイコンから蔵に入れた物を、蔵が NEXUS から読む（CR-050） | 蔵の取り込み（配信元 kura-capture） | 要求を受けて応答する、受信 | 新しく作る（CR-050） | 同期の API（HTTP。127.0.0.1 へ） | 5分ごと |
 
 ## 3. 連携ごとの定義
 
@@ -280,15 +283,15 @@ NEXUS が配信元に API を公開するので、リソース一覧、リソー
 
 | 項目 | 内容 |
 |---|---|
-| 接続先プラットフォーム | brain-harness の、書き残しを書き足す処理（新設。数分ごとに動く。作るのは brain-harness の側） |
+| 接続先プラットフォーム | (1) brain-harness の、書き残しを書き足す処理（数分ごとに動く。作るのは brain-harness の側）。`/memo` だけを受け持つ。(2) 蔵（`~/projects/kura`）の取り込み `bin/kura-nexus`（launchd で5分ごと。作るのは蔵の側。CR-049）。`/kura`・`/try`・`/neta` だけを受け持つ |
 | データ量 | 1回あたり、まだ渡していない書き残し（1日数件の見込み）。100件まで |
 | 保存期間と保存場所 | NEXUS の DB に消さずに残す（BD-07 ENT-023。Q-116 の答え） |
-| 事前条件 | NEXUS が動いている。brain-harness が配信元 brain-capture の鍵を持っている |
-| 本処理 | 1. brain-harness が鍵を付けて、まだ渡していない書き残しを読む。2. NEXUS が鍵を確かめ、渡した日時の無い書き残しを古い順に返す（BD-02 FN-044）。3. brain-harness が書き足した後、受け取った番号を鍵を付けて送る。4. NEXUS がその書き残しに渡した日時を入れ、入れた件数を返す |
+| 事前条件 | NEXUS が動いている。brain-harness が配信元 brain-capture の鍵を、蔵が配信元 kura-capture の鍵を持っている（CR-049） |
+| 本処理 | 1. 相手先が鍵を付けて、まだ渡していない書き残しを読む。2. NEXUS が鍵を確かめ、その配信元が受け持つ種類（BD-07 4.2）のうち、渡した日時の無い書き残しを古い順に返す（BD-02 FN-044）。3. 相手先が書き足した後、受け取った番号を鍵を付けて送る。4. NEXUS が、受け持つ種類の書き残しにだけ渡した日時を入れ、入れた件数を返す。ほかの種類の番号は変えず、数えない（CR-049） |
 | 終了条件 | 読むときは返したら終わる。受け取りは件数を返したら終わる |
-| 例外条件 | 鍵が正しくないとき: MSG-032（401）。受け取りの番号の形が正しくないとき: MSG-033（400）。NEXUS が止まっているとき: brain-harness は次の回にもう一度読む |
+| 例外条件 | 鍵が正しくないとき: MSG-032（401）。受け取りの番号の形が正しくないとき: MSG-033（400）。NEXUS が止まっているとき: 相手先は次の回にもう一度読む |
 | 再送と重複 | 読むのは何度でも同じ結果（受け取りを返すまで同じ書き残しを返す）。受け取りは何度送っても、最初に入れた渡した日時を変えない |
-| 接続に必要な準備 | 本人が FN-024 で配信元 brain-capture の鍵を作り（`sender-key issue brain-capture`）、brain-harness の設定に入れる |
+| 接続に必要な準備 | 本人が FN-024 で配信元 brain-capture の鍵を作り（`sender-key issue brain-capture`）、brain-harness の設定に入れる。蔵は、配信元 kura-capture の鍵を作り、値を画面に出さずに蔵の鍵のファイルへ入れる（OP03。CR-049） |
 
 #### 3.2 IF 項目説明
 
@@ -300,7 +303,7 @@ NEXUS が配信元に API を公開するので、リソース一覧、リソー
 |---|---|---|---|---|
 | items | 1。0〜100件 | 並び | ENT-023 | まだ渡していない書き残し |
 | captureId | items の下 | 整数 | ENT-023 書き残しの番号 | 受け取りを返すときに使う |
-| kind | items の下 | 文字 | `memo`、`try`、`neta` | どのコマンドか |
+| kind | items の下 | 文字 | `memo`、`try`、`neta`、`kura`（CR-049） | どのコマンドか |
 | text | items の下 | 文字、4,000文字まで | ENT-023 本人の文 | コマンドを除いた本人の文 |
 | createdAt | items の下 | 日時 | ENT-023 書いた日時 | 本人が残した日時 |
 | content | items の下 | 構造か null | ENT-023 内容の写し | 開いていた内容。無ければ null |
@@ -342,15 +345,15 @@ NEXUS が配信元に API を公開するので、リソース一覧、リソー
 
 | 項目 | 内容 |
 |---|---|
-| 接続先プラットフォーム | vuln-watch（`~/projects/vuln-watch`。Orca の automation で毎時）と、brain-harness の書き残しを書き足す処理（`bin/nexus-capture.py`。launchd で5分ごと）。送る処理を作るのはそれぞれの側 |
+| 接続先プラットフォーム | vuln-watch（`~/projects/vuln-watch`。Orca の automation で毎時）と、brain-harness の書き残しを書き足す処理（`bin/nexus-capture.py`。launchd で5分ごと）。蔵の取り込み `bin/kura-nexus`（CR-049。書き残しを蔵に入れられなかったとき。本文は書き残しの番号と理由だけ）も送る。送る処理を作るのはそれぞれの側 |
 | データ量 | 1回に1〜100件。1件は見出し200文字、本文100,000文字まで。1回の本文は 1 MiB まで。絞った後の vuln-watch は1日数件の見込み（確かめていない） |
 | 保存期間と保存場所 | NEXUS の DB に内容の種類「知らせ」として消さずに残す（BD-07 ENT-025。Q-124 の AI の案） |
-| 事前条件 | NEXUS が動いている。送り元が自分の配信元の鍵（vuln-watch、brain-capture、sharpen、se のどれか。後の2つは CR-037）を持っている |
+| 事前条件 | NEXUS が動いている。送り元が自分の配信元の鍵（vuln-watch、brain-capture、sharpen、se、kura-capture のどれか。sharpen と se は CR-037、kura-capture は CR-049）を持っている |
 | 本処理 | 1. 送り元が鍵を付けて知らせの並びを送る。2. NEXUS が大きさ、鍵、形を確かめる（BD-02 FN-049）。3. NEXUS が1つのトランザクションで残す（同じ送り元の同じ slug は置き換える）。4. NEXUS が作った件数と置き換えた件数を返す |
 | 終了条件 | 件数を返したら終わる |
 | 例外条件 | 鍵が正しくないとき: MSG-032（401）。本文が大きすぎるとき: MSG-034（413）。形が正しくないとき: MSG-033（400。1件も残さない）。残せなかったとき: MSG-061（500）。NEXUS が止まっているとき: 送り元は次の回に送り直す（送れなかったことは送り元のログに残す） |
 | 再送と重複 | 同じ送り元の同じ slug は置き換えるので、送り直しても増えない（既読と保存は残る。RD-03 R39） |
-| 接続に必要な準備 | 本人が FN-024 で配信元 vuln-watch の鍵を作り（`sender-key issue vuln-watch`）、vuln-watch の設定に入れる。brain-capture は今の鍵をそのまま使う（Q-123 の AI の案）。CR-037: sharpen は今の鍵をそのまま使う（IF-015 を足した）。se は本人が `sender-key issue se` で鍵を作り、software-engineer ハーネスの設定に入れる |
+| 接続に必要な準備 | 本人が FN-024 で配信元 vuln-watch の鍵を作り（`sender-key issue vuln-watch`）、vuln-watch の設定に入れる。brain-capture は今の鍵をそのまま使う（Q-123 の AI の案）。CR-037: sharpen は今の鍵をそのまま使う（IF-015 を足した）。se は本人が `sender-key issue se` で鍵を作り、software-engineer ハーネスの設定に入れる。CR-049: kura-capture は IF-013 と同じ鍵を使う |
 
 #### 3.2 IF 項目説明
 
@@ -758,6 +761,39 @@ CR-038: 思考トレの反論と評価（FN-062）にも使う。ツールを渡
 
 応答: `partKey` と `created`（作ったら真、置き換えたら偽）。作ったら 201、置き換えたら 200。
 
+### IF-024 記事のアイコンから蔵に入れた物を、蔵が NEXUS から読む（CR-050）
+
+#### 3.1 IF 処理説明
+
+| 項目 | 内容 |
+|---|---|
+| 接続先プラットフォーム | 蔵（`~/projects/kura`）の `bin/kura-nexus`。IF-013 と同じ回の中で、続けて読む |
+| データ量 | 1日数件の見込み。1回に100件まで。受け取りの本文は 16 KiB まで |
+| 保存期間と保存場所 | NEXUS の DB に残す（BD-07 ENT-036、ENT-037）。渡した後も消さない |
+| 事前条件 | NEXUS が動いている。蔵が配信元 kura-capture の鍵を持っている（IF-013 と同じ鍵） |
+| 本処理 | 1. 蔵が、まだ渡していない変更を読む（`GET /api/captures/keeps`）。NEXUS は、その物の今の姿（入れてあるか、題、元の URL、内容の写し、一言の全部）と版の番号を返し、渡した版を残す。2. 蔵が1件ずつ入れる。3. 蔵に入った分だけ、名前と版の番号をそのまま返す（`POST /api/captures/keeps/taken`） |
+| 終了条件 | 受け取った件数を返したら終わる |
+| 例外条件 | 鍵が正しくないとき: MSG-032（401）。形が正しくないとき: MSG-033（400）。本文が 16 KiB を超えるとき: MSG-034（413）。NEXUS が止まっているとき: 蔵は次の回にやり直す |
+| 再送と重複 | 蔵は `key` で同じ物を見分ける。受け取りが返らなかった物は次の回にまた渡るが、蔵では1件のまま。渡してから受け取りが返るまでに本人が変えた分は、版が進むので次の回に渡る |
+| 取り消し | 1度も渡していない物は、渡さない。渡した後の取り消しは、`isKept` を偽、`content` を null、`notes` を空にして渡す。蔵は消さずに状態を「やめた」にする。アイコンより前から蔵にあった同じ URL の物の状態は変えない |
+| 接続に必要な準備 | NEXUS の側で、kura-capture の鍵で IF-024 を使えるようにする（M12 の表）。鍵は IF-013 と同じものを使う |
+
+#### 3.2 IF 項目説明
+
+データ形式は JSON（UTF-8）。
+
+| 項目名 | 階層レベルと繰り返し数 | 型 | 設定元データ | 項目説明 |
+|---|---|---|---|---|
+| items | 1。0〜100個 | 並び | ENT-036 | まだ渡していない変更 |
+| key | items の下 | 文字、16文字 | ENT-036 見分ける名前 | 蔵が同じ物だと見分ける名前。乱数で、変わらない |
+| revision | items の下 | 整数、1以上 | ENT-036 版 | 変わるたびに増える。受け取りにそのまま返す |
+| isKept | items の下 | 真偽 | ENT-036 入れてあるか | 偽なら取り消した |
+| keptAt | items の下 | 日時 | ENT-036 入れた日時 | - |
+| content | items の下 | 組か null | ENT-036 内容の写し | IF-013 の `content` と同じ形（題、種類、元の URL、内容の写しなど）。元の URL は無いことがある（週報） |
+| notes | items の下。0個以上 | 並び | ENT-037 | 本人の一言の全部を、古い順に、書いたとおりに渡す |
+
+受け取りの求め: `items`（1〜100個。`key` と `revision`。`key` は重ならない）。応答: `takenCount`（受け取りを残した件数。渡していない版と、もう受け取った版は数えない）。
+
 ## 4. 外部インタフェース共通ルール
 
 ### 4.1 リソースモデル（IF-001〜IF-003、IF-005、IF-006、IF-013）
@@ -784,8 +820,8 @@ flowchart TB
 | 英語の答え | ENT-005 | date、grades、feeling、completedAt | 取得（`GET /api/learning/sets/{date}/result?lane=en`）。作成は端末の画面だけ（FN-012）で、配信元には公開しない | sharpen |
 | 本質のセット（CR-026） | ENT-001、ENT-016 | date、theme、lessonMd、problems、closingMd（3.3） | 作成（英語と同じ道で `lane` を `liberal`）、取得（`GET /api/learning/sets/{date}?lane=liberal`） | sharpen |
 | 4コマの画像（CR-026） | ENT-016 | 画像の中身、種類 | 置き換え（日付ごとに1枚。道は DD-04）。取得は公開しない | sharpen |
-| 書き残し（CR-031） | ENT-023 | captureId、kind、text、createdAt、content | 一覧（まだ渡していないもの）と、受け取りの印。作成は端末の画面だけ（FN-043） | brain-capture |
-| 知らせ（CR-033） | ENT-001、ENT-025 | slug、kind、title、bodyMd（IF-015 3.2） | 作成と置き換え（`POST /api/notices`）。取得と一覧は配信元に公開しない（送り元は読み戻さない） | vuln-watch、brain-capture、sharpen、se（後の2つは CR-037） |
+| 書き残し（CR-031） | ENT-023 | captureId、kind、text、createdAt、content | 一覧（まだ渡していないもの）と、受け取りの印。作成は端末の画面だけ（FN-043） | brain-capture（memo だけ）、kura-capture（kura、try、neta だけ。CR-049） |
+| 知らせ（CR-033） | ENT-001、ENT-025 | slug、kind、title、bodyMd（IF-015 3.2） | 作成と置き換え（`POST /api/notices`）。取得と一覧は配信元に公開しない（送り元は読み戻さない） | vuln-watch、brain-capture、sharpen、se、kura-capture（sharpen と se は CR-037、kura-capture は CR-049） |
 | 単語（CR-034） | ENT-026 | word、meaning、example、state | 一覧（全部）と作成（未学習の補充）。直す、消す、答えるは端末の画面だけ | sharpen |
 | 教材の候補の一覧（CR-036） | ENT-001、ENT-028、ENT-029 | month、groups（IF-017 3.2） | 作成と置き換え（`POST /api/books`）。一覧と取得は配信元に公開しない | sharpen |
 | 教材の選択（CR-036） | ENT-029 | month、selections（IF-018 3.2） | 取得（`GET /api/books/{month}/selections`）。選択を付けるのは端末の画面だけ（FN-058） | sharpen |
@@ -794,6 +830,7 @@ flowchart TB
 | デザインのリンク（CR-043） | ENT-032 | designId、url、note、kind、createdAt（IF-021 3.2） | 一覧（まだ解析していないもの）と、解析済みの印。作成と削除は端末の画面だけ（FN-065、FN-066） | vogue |
 | デザインの解析結果（CR-044） | ENT-033 | entryKey、source、designId、url、title、kind、tastes、summary、parts、screenshot（IF-022 3.2） | 作成と置き換え（`PUT /api/designs/entries/{entryKey}`）。取得と一覧は配信元に公開しない（vogue は読み戻さない） | vogue |
 | パーツ図鑑のパーツ（CR-045） | ENT-034、ENT-035 | partKey、nameJa、nameEn、description、group、order、examples（IF-023 3.2） | 作成と置き換え（`PUT /api/designs/parts/{partKey}`）。取得と一覧は配信元に公開しない | vogue |
+| 記事のアイコンから蔵に入れた物（CR-050） | ENT-036、ENT-037 | key、revision、isKept、keptAt、content、notes（IF-024 3.2） | 一覧（まだ渡していない変更）と、受け取った印。入れる、取り消す、一言を足すのは端末の画面だけ（FN-072） | kura-capture |
 | 本質の答えと採点（CR-026） | ENT-017 | date、grades、completedAt、gradedAt | 答えの取得（`GET /api/learning/sets/{date}/result?lane=liberal`）。採点の置き換え（IF-006。道は DD-04）。答えの作成は端末の画面だけ（FN-033） | sharpen |
 | 週報の送信 | ENT-010、ENT-001、ENT-014、ENT-015 | topicId、week、approaches ほか（IF-005 3.2） | 作成（週報専用の道。名前は DD-04）。取得と一覧は公開しない（研究ループは読み戻さない） | brain-research |
 
@@ -804,7 +841,7 @@ flowchart TB
 | 項目 | 決まり |
 |---|---|
 | 文字コードと日時の書式 | UTF-8。日付は `YYYY-MM-DD`（日本時間の日付）。日時は時差付き（例 `2026-11-24T05:00:00+09:00`）。`today` は NEXUS の日本時間の今日にする（今の cerebellum と同じ） |
-| 鍵 | 全ての IF-001〜IF-003、IF-005、IF-006、IF-013〜IF-021 の求めに、配信元の鍵を付ける。鍵が無い、正しくない、取り消した、その連携を使えない、のどれかなら MSG-032 を返し、何もしない（NFR-014）。鍵を付ける欄と応答の状態の番号は BD-10 と DD-04 |
+| 鍵 | 全ての IF-001〜IF-003、IF-005、IF-006、IF-013〜IF-024 の求めに、配信元の鍵を付ける。鍵が無い、正しくない、取り消した、その連携を使えない、のどれかなら MSG-032 を返し、何もしない（NFR-014）。鍵を付ける欄と応答の状態の番号は BD-10 と DD-04 |
 | 応答の形 | 成功は今の cerebellum と同じ形。失敗は、今の cerebellum と同じ状態の番号（形が正しくないは 400、無いは 404）に、BD-09 1.2 の MSG の番号と文を足して返す。鍵の失敗の状態の番号は DD-04 |
 | 連携の停止と再開 | NEXUS を止めるときに配信元へ知らせる手順は持たない（配信元も本人のもの。RD-13 1章）。止まっている間に送れなかった分は、直った後に配信元が送り直す（Q-032 の答え）。cerebellum への送信は、切り替えのときに3日間両方に送った後にやめる（RD-10 3章、Q-062、Q-065 の答え）。両方に送るのは配信元の改修で行う |
 | 変更と互換性 | 配信元は本人のものだけなので、版は付けない。項目を足すときは、NEXUS が先に「あってもなくてもよい」として受け、配信元が後から送る順にする。項目を変えるときは、NEXUS と配信元を同じ日に変える |
@@ -850,6 +887,7 @@ flowchart TB
 | IF-019 | IF-019 お題の受信 | FN-060 | REQ-054、NFR-014、NFR-015 |
 | IF-020 | IF-020 記録の提供 | FN-064 | REQ-054、NFR-014 |
 | IF-021 | IF-021 デザインのリンクの提供と解析済みの受信 | FN-067 | REQ-056、NFR-014、NFR-015 |
+| IF-024 | IF-024 記事のアイコンから蔵に入れた物の提供 | FN-073 | NFR-014（CR-050） |
 
 - RD-10 の IF-001〜IF-005 は、全てこの書類の一覧にある。
 - 外部とやり取りする FN（FN-001、FN-002、FN-007、FN-013、FN-015、FN-016、FN-025、FN-028）は、全てどれかの IF に現れる。BAT-001、BAT-002 は外部とやり取りしない（別のディスクは Mac mini につないだ装置で、外部のシステムではない）。

@@ -25,8 +25,9 @@ export function ArticleRoute({ contentId }: { contentId: number | null }) {
       <TopBar
         title="記事の詳細"
         sticky
+        hideTitleOnNarrow
         action={
-          <div className="flex shrink-0 gap-1">
+          <div className="ml-auto flex shrink-0 gap-1">
             <div ref={setHeaderSlot} className="flex gap-1" />
             <button
               type="button"
