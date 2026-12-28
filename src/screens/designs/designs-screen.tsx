@@ -35,10 +35,12 @@ import { dateOfDateTime } from "../lists/content-list";
 import { WaitMark } from "../notices/notices-screen";
 import { DESIGN_MESSAGES, designFailedMessage } from "./messages";
 import { PartsTab } from "./parts-tab";
+import { PromptsTab } from "./prompts-tab";
 
 // SCR-021 Designs（DD-01 M48。BD-03 SCR-021、BD-02 FN-065、FN-066、FN-069。CR-043、CR-044）。
 // 「テイスト別」（A06。初めに開く）と「入れたリンク」（A08）の2つのタブにする（CR-044。Q-163 の AI の案）。
 // 3つ目に「パーツ図鑑」（A12）を置く（CR-045。Q-167 の AI の案）。道の `tab=parts` で開くと、初めからこれを開く。
+// 4つ目に「頼み方」を置く。道の `tab=prompts` で開くと、初めからこれを開く。
 // 共有かブックマークレットで URL を付けて開いたときは「入れたリンク」を開く。
 // 「テイスト別」: テイストの名前と数（O08）で絞り、スクリーンショットの並び（O09）から1件を開く（A07。SCR-022）。
 // 「入れたリンク」:
@@ -77,7 +79,7 @@ type EntriesState =
   | { phase: "failed" }
   | { phase: "unauthorized" };
 
-export type DesignsTab = "tastes" | "links" | "parts";
+export type DesignsTab = "tastes" | "links" | "parts" | "prompts";
 
 // 場所の名前（O02）。URL のホストの名前から `www.` を除く。読めなければ URL のまま。
 export function hostOf(url: string): string {
@@ -126,8 +128,9 @@ export function DesignsScreen({
     setTab(next);
     setOpened((current) => new Set(current).add(next));
   };
+  // 幅 390 で4つの名前がそれぞれ1行に収まるよう、狭い幅では名前の長さに合わせて幅を分ける。
   const tabClass = (selected: boolean) =>
-    `min-h-11 flex-1 rounded-hud border px-3 text-sm ${
+    `min-h-11 flex-auto rounded-hud border px-1 text-sm sm:flex-1 sm:px-3 ${
       selected
         ? "border-hud-amber bg-hud-amber/20 font-bold text-hud-amber"
         : "border-hud-line text-hud-muted"
@@ -137,7 +140,7 @@ export function DesignsScreen({
       <div
         role="tablist"
         aria-label="Designs の見方"
-        className="mx-auto flex w-full max-w-[720px] gap-2"
+        className="mx-auto flex w-full max-w-[720px] gap-1 sm:gap-2"
       >
         <button
           type="button"
@@ -171,6 +174,17 @@ export function DesignsScreen({
           className={tabClass(tab === "parts")}
         >
           パーツ図鑑
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="designs-tab-prompts"
+          aria-selected={tab === "prompts"}
+          aria-controls="designs-panel-prompts"
+          onClick={() => open("prompts")}
+          className={tabClass(tab === "prompts")}
+        >
+          頼み方
         </button>
       </div>
       {opened.has("tastes") && (
@@ -206,6 +220,16 @@ export function DesignsScreen({
           hidden={tab !== "parts"}
         >
           <PartsTab />
+        </div>
+      )}
+      {opened.has("prompts") && (
+        <div
+          role="tabpanel"
+          id="designs-panel-prompts"
+          aria-labelledby="designs-tab-prompts"
+          hidden={tab !== "prompts"}
+        >
+          <PromptsTab />
         </div>
       )}
     </div>

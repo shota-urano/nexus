@@ -15,6 +15,8 @@ export const DESIGN_MESSAGES = {
     "パーツ図鑑はまだありません。vogue がパーツの実例を送ると、ここにパーツごとに並びます。",
 } as const;
 
-export function designFailedMessage(operation: "残す" | "消す"): string {
+export function designFailedMessage(
+  operation: "残す" | "消す" | "コピー",
+): string {
   return DESIGN_MESSAGES["MSG-003"].replace("{操作}", () => operation);
 }
