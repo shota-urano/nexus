@@ -227,6 +227,19 @@ export const MESSAGES = {
     kind: "info",
     text: "パーツ図鑑はまだありません。vogue がパーツの実例を送ると、ここにパーツごとに並びます。",
   },
+  // MSG-084〜MSG-086 は記事の画面のアイコンから蔵に入れる（CR-050）。
+  "MSG-084": {
+    kind: "error",
+    text: "蔵に入れられませんでした。もう一度押してください。",
+  },
+  "MSG-085": {
+    kind: "error",
+    text: "取り消せませんでした。もう一度押してください。",
+  },
+  "MSG-086": {
+    kind: "error",
+    text: "一言を送れませんでした。書いた文は欄に残っています。もう一度送ってください。",
+  },
 } as const satisfies Record<string, { kind: MessageKind; text: string }>;
 
 export type MessageId = keyof typeof MESSAGES;

@@ -148,6 +148,81 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenOrigin' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
+  /api/app/contents/{contentId}/kura:
+    get:
+      operationId: getKuraKeep
+      tags: [app]
+      summary: 記事を蔵に入れてあるかと、付けた一言（FN-072。CR-050）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      responses:
+        '200':
+          description: 今の印と一言
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KuraKeep' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+    put:
+      operationId: putKuraKeep
+      tags: [app]
+      summary: 記事を蔵に入れる、取り消す。何度送っても同じ（FN-072。CR-050）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [isKept]
+              properties:
+                isKept: { type: boolean }
+      responses:
+        '200':
+          description: 変えた後の印と一言
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KuraKeep' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /api/app/contents/{contentId}/kura/notes:
+    post:
+      operationId: addKuraKeepNote
+      tags: [app]
+      summary: 蔵に入れた記事に一言を足す。入っていなければ入れてから足す（FN-072。CR-050）
+      security: [{ deviceKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 4000, description: 本人の文のまま（前後の空白も取らない） }
+      responses:
+        '201':
+          description: 足した後の印と一言
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KuraKeep' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/DeviceUnauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenOrigin' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
   /api/app/english/sets:
     get:
       operationId: listEnglishSets
@@ -1519,6 +1594,67 @@ paths:
       responses:
         '200':
           description: 渡した日時を入れた件数（もう渡した番号と無い番号は数えない）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [takenCount]
+                properties:
+                  takenCount: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/SenderBadRequest' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '413': { $ref: '#/components/responses/SenderTooLarge' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/captures/keeps:
+    get:
+      operationId: listKuraKeepsForSender
+      tags: [sender]
+      summary: 記事のアイコンから蔵に入れた物のうち、まだ渡していない変更を返す（kura-capture だけ。IF-024、FN-073。CR-050）
+      security: [{ senderKey: [] }]
+      responses:
+        '200':
+          description: まだ渡していない変更（100件まで）。1度も渡さないうちに取り消した物は入らない
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/KuraKeepForSender' }
+        '401': { $ref: '#/components/responses/SenderUnauthorized' }
+        '500': { $ref: '#/components/responses/SenderInternal' }
+  /api/captures/keeps/taken:
+    post:
+      operationId: markKuraKeepsTaken
+      tags: [sender]
+      summary: 蔵が受け取った版を残す（kura-capture だけ。IF-024、FN-073。CR-050）
+      security: [{ senderKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [key, revision]
+                    properties:
+                      key: { type: string, pattern: '^[A-Za-z0-9_-]{16}$' }
+                      revision: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: 受け取りを残した件数（渡していない版と、もう受け取った版は数えない）
           content:
             application/json:
               schema:
@@ -3389,6 +3525,35 @@ components:
         materialMd: { type: string, description: NEXUS が持っている内容から組み立てた文（AI チャットに渡す内容と同じ組み立て） }
         phrase: { oneOf: [{ type: string }, { type: 'null' }] }
         sentence: { oneOf: [{ type: string }, { type: 'null' }] }
+    KuraKeepNote:
+      type: object
+      additionalProperties: false
+      required: [noteId, text, createdAt]
+      properties:
+        noteId: { $ref: '#/components/schemas/Id' }
+        text: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    KuraKeep:
+      type: object
+      additionalProperties: false
+      required: [contentId, isKept, notes]
+      description: 記事を蔵に入れてあるかと、本人の一言（古い順。取り消した後も残る。CR-050）
+      properties:
+        contentId: { $ref: '#/components/schemas/Id' }
+        isKept: { type: boolean }
+        notes: { type: array, items: { $ref: '#/components/schemas/KuraKeepNote' } }
+    KuraKeepForSender:
+      type: object
+      additionalProperties: false
+      required: [key, revision, isKept, keptAt, content, notes]
+      description: 蔵に渡す変更（BD-06 IF-024 3.2。CR-050）。取り消した物は content が null、notes が空
+      properties:
+        key: { type: string, pattern: '^[A-Za-z0-9_-]{16}$', description: 蔵が同じ物だと見分ける名前。内容ごとに1つで、変わらない }
+        revision: { type: integer, minimum: 1, description: 変わるたびに増える番号。受け取りにそのまま返す }
+        isKept: { type: boolean }
+        keptAt: { $ref: '#/components/schemas/DateTime' }
+        content: { oneOf: [{ $ref: '#/components/schemas/CaptureContent' }, { type: 'null' }] }
+        notes: { type: array, items: { $ref: '#/components/schemas/KuraKeepNote' } }
     CaptureForSender:
       type: object
       required: [captureId, kind, text, createdAt, content]

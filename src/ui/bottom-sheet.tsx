@@ -129,7 +129,9 @@ function SheetPanel({
     >
       <header
         onPointerDown={(event) => dragControls.start(event)}
-        className={`flex touch-none items-center gap-2 ${colors.header}`}
+        className={`flex touch-none items-center gap-2 ${colors.header} ${
+          actions !== undefined ? "max-sm:gap-0.5 max-sm:px-1" : ""
+        }`}
       >
         <button
           type="button"
@@ -140,7 +142,7 @@ function SheetPanel({
           <span className={`block h-1.5 w-10 rounded-full ${colors.handle}`} />
         </button>
         {/* `actions` を置くときは、幅の狭い画面（640 ピクセル未満）で題名の文字を隠し、操作の幅を空ける
-            （面の名前は aria-label で残る。CR-041）。 */}
+            （面の名前は aria-label で残る。CR-041）。余白も詰め、操作が5つ並んでも幅 360 ピクセルに収める（CR-050）。 */}
         <h2
           className={`flex-1 truncate text-base font-semibold ${
             actions !== undefined ? "max-sm:sr-only" : ""
@@ -160,7 +162,9 @@ function SheetPanel({
         <button
           type="button"
           onClick={onClose}
-          className={`inline-flex min-h-11 min-w-11 items-center justify-center ${colors.closeButton}`}
+          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center ${colors.closeButton} ${
+            actions !== undefined ? "max-sm:px-1" : ""
+          }`}
         >
           閉じる
         </button>

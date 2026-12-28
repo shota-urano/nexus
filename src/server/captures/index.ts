@@ -84,7 +84,8 @@ function clip(text: string, max: number): string {
   return chars.length <= max ? text : `${chars.slice(0, max).join("")}…`;
 }
 
-function copyOf(db: Database, target: QuestionTarget): CaptureContent {
+// 内容の写しを作る。アイコンから蔵に入れるとき（`./keeps`。CR-050）も同じ写しを使う。
+export function copyOf(db: Database, target: QuestionTarget): CaptureContent {
   const content = findCaptureContent(db, target.contentId);
   if (content === null) {
     throw new NexusError("NOT_FOUND", "書き残しに添える内容が無い");

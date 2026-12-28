@@ -620,11 +620,11 @@ describe("TC238 書き残しを配信元ごとに種類で分けて渡す（FN-0
     expect(await kindsFor(KU)).toHaveLength(100);
   });
 
-  it("kura-capture の鍵は、書き残しの受け取りと知らせを送ることだけに使える", () => {
+  it("kura-capture の鍵は、書き残しとアイコンから入れた物の受け取りと、知らせを送ることだけに使える", () => {
     const keys = createSenderKeys({ db, clock });
     const every = [...new Set(Object.values(SENDER_INTERFACES).flat())];
     expect(
       every.filter((used) => keys.verify(KU, used) !== null).sort(),
-    ).toEqual(["IF-013", "IF-015"]);
+    ).toEqual(["IF-013", "IF-015", "IF-024"]);
   });
 });

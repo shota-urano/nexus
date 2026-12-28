@@ -51,7 +51,8 @@ export const SENDER_INTERFACES = {
   vogue: ["IF-021", "IF-022", "IF-023"],
   // 蔵（Kura）の、書き残しを取りに来る処理。/kura・/try・/neta だけを読み、受け取りを返し（IF-013）、
   // 失敗の知らせを送る（IF-015）。メモの続き（IF-014）は使えない（CR-049）。
-  "kura-capture": ["IF-013", "IF-015"],
+  // 記事の画面のアイコンから入れた物も同じ鍵で読む（IF-024。CR-050）。
+  "kura-capture": ["IF-013", "IF-015", "IF-024"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Sender = keyof typeof SENDER_INTERFACES;

@@ -1,11 +1,11 @@
 ---
 status: draft
-範囲: チャットからの書き残し（/memo・/kura。前の名前の /try・/neta も受ける。FN-043）、brain-harness と蔵が読む口（IF-013。FN-044）、AI チャットの画面の書き残し（SCR-006）。CR-031、CR-049
+範囲: チャットからの書き残し（/memo・/kura。前の名前の /try・/neta も受ける。FN-043）、brain-harness と蔵が読む口（IF-013。FN-044）、AI チャットの画面の書き残し（SCR-006）、記事を蔵に入れるアイコン（FN-072、FN-073、IF-024。11章）。CR-031、CR-049、CR-050
 ---
 
 # 16. チャットからの書き残し 仕様
 
-**親**: [`00-overview.md`](./00-overview.md) ｜ **担当**: Backend、Frontend ｜ **範囲**: チャットからの書き残し（/memo・/kura。前の名前の /try・/neta も受ける。FN-043）、brain-harness と蔵が読む口（IF-013。FN-044）、AI チャットの画面の書き残し（SCR-006）。CR-031、CR-049
+**親**: [`00-overview.md`](./00-overview.md) ｜ **担当**: Backend、Frontend ｜ **範囲**: チャットからの書き残し（/memo・/kura。前の名前の /try・/neta も受ける。FN-043）、brain-harness と蔵が読む口（IF-013。FN-044）、AI チャットの画面の書き残し（SCR-006）、記事を蔵に入れるアイコン（FN-072、FN-073、IF-024。11章）。CR-031、CR-049、CR-050
 
 設計の正本は `docs/upstream/` の上流工程の書類である。この仕様書は、DD-11 実装単位一覧が書き出した実装への引き渡しで、設計の中身を書き写さず、書類と節で指す。CR-031（2026-11-29 RD-01 SH01 が承認）で足した。
 
@@ -35,7 +35,7 @@ status: draft
   | 配信元 | 受け持つ種類 | 使える連携 |
   |---|---|---|
   | brain-capture（brain-harness） | memo | IF-013、IF-014、IF-015 |
-  | kura-capture（蔵） | kura、try、neta | IF-013、IF-015（蔵に入れられなかったときの知らせを送る） |
+  | kura-capture（蔵） | kura、try、neta | IF-013、IF-015（蔵に入れられなかったときの知らせを送る）、IF-024（記事のアイコンから入れた物。CR-050） |
 
 - 鍵は本人が FN-024（`sender-key issue <配信元>`）で作る。
 
@@ -71,13 +71,17 @@ MSG-019、MSG-032〜MSG-034、MSG-054〜MSG-056（BD-09 1.1）。DD-06 E01〜E05
   - 受け入れ基準: DD-10 TC170 が通る; 幅 390 と 1280 で撮った画面（`prototype/shots/cr049-*`）を本人が見る
 - [x] [Backend] 書き残しを渡す先を配信元ごとに種類で分け、配信元 kura-capture（IF-013 と IF-015 だけ）を足す。`0016-capture-kura.sql` で `sender_key` と `notice` の検査制約にも足す（FN-044、FN-049、DD-01 M12・M37・M39、DD-03、BD-06 IF-013・IF-015、CR-049）
   - 受け入れ基準: DD-10 TC168、TC237、TC238 が通る
-- [ ] [人間] 10章の順で NEXUS、鍵、蔵の取り込みを本番に入れ、`/kura` が蔵に入ることを確かめる（CR-049）
+- [x] [Backend] マイグレーション `0017-kura-keep.sql`、M37 の `keeps.ts`、入口 `getKuraKeep`・`putKuraKeep`・`addKuraKeepNote`・`listKuraKeepsForSender`・`markKuraKeepsTaken`、kura-capture の IF-024、`docs/api/openapi.yaml`（FN-072、FN-073、BD-06 IF-024、DD-03、CR-050）
+  - 受け入れ基準: DD-10 TC239、TC240 が通る
+- [x] [Frontend] 記事の詳細と課題の週報に、蔵に入れるアイコンと一言の欄（M49）を置く（BD-03 SCR-003-A09〜A11、SCR-011-A09、CR-050）
+  - 受け入れ基準: DD-10 TC241 が通る; 幅 390、820、1280 で撮った画面（`prototype/shots/cr050-*`）を本人が見る
+- [ ] [人間] 10章の順で NEXUS、鍵、蔵の取り込みを本番に入れ、`/kura` と記事のアイコンから蔵に入ることを確かめる（CR-049、CR-050）
 
-## 10. `/kura` を本番に入れる手順（CR-049）
+## 10. `/kura` と記事のアイコンを本番に入れる手順（CR-049、CR-050）
 
-順番は、控え、NEXUS の入れ替え、鍵、蔵の取り込み（launchd）、`/kura` を1件送って確かめる、の5つ。brain-harness は変えない。
+順番は、控え、NEXUS の入れ替え、鍵、蔵の取り込み（launchd）、`/kura` を1件送り、記事のアイコンを1件押して確かめる、の5つ。CR-049 と CR-050 は一緒に入れる（鍵も launchd も1つで足りる）。brain-harness は変えない。
 
-- **途中で送った `/kura`・`/try`・`/neta` は失われない。** NEXUS を入れ替えた後は蔵の鍵にだけ渡すので、鍵を置いて蔵の取り込みが動くまで、NEXUS に「渡していない」まま残る。急がなくてよい。
+- **途中で送った `/kura`・`/try`・`/neta` と、押したアイコンは失われない。** NEXUS を入れ替えた後は蔵の鍵にだけ渡すので、鍵を置いて蔵の取り込みが動くまで、NEXUS に「渡していない」まま残る。急がなくてよい。
 - **2回入らない。** 蔵は `NEXUS#番号` で見分ける。入れ替えの前に brain-harness が蔵に入れた分も同じ番号なので、重ならない。
 - `/memo` は今までどおり brain-harness に渡る。
 
@@ -85,7 +89,7 @@ MSG-019、MSG-032〜MSG-034、MSG-054〜MSG-056（BD-09 1.1）。DD-06 E01〜E05
 
 ### 10.1 控えを取り、NEXUS を入れ替える（止まる時間は1分ほどの見込み）
 
-build は Mac mini で約8秒、移行は本物の DB の写し（約77 MB）で0.01秒だった。残りは止める、控えを取る、起動する時間の見込みで、本番では測っていない。
+build は Mac mini で約8秒、0016 の移行は本物の DB の写し（約77 MB）で0.01秒だった。0017 は空の表を2つ作るだけで、本物の写しでは測っていない。残りは止める、控えを取る、起動する時間の見込みで、本番では測っていない。
 
 PR を main にマージしてから、下の3つを順に、同じターミナルで打つ。
 
@@ -95,7 +99,7 @@ PR を main にマージしてから、下の3つを順に、同じターミナ�
 cd ~/apps/nexus
 export PATH=/opt/homebrew/opt/node@24/bin:$PATH
 D="$HOME/Library/Application Support/nexus"
-C="/Volumes/NEXUSBACKUP/nexus-backup/nexus-pre-0016-$(date +%Y%m%d-%H%M%S).db"
+C="/Volumes/NEXUSBACKUP/nexus-backup/nexus-pre-0017-$(date +%Y%m%d-%H%M%S).db"
 git rev-parse HEAD; echo "$C"
 git fetch && git diff --stat HEAD origin/main -- package-lock.json
 ```
@@ -126,7 +130,7 @@ launchctl bootout gui/$(id -u)/jp.uslab.nexus.web
   sqlite3 "$D/nexus.db" 'SELECT MAX(version) FROM schema_migration; SELECT COUNT(*), MAX(capture_id) FROM capture; PRAGMA foreign_key_check;' )
 ```
 
-最後に `16` と、控えと同じ件数と番号が出て、その後に何も出なければよい。端末で `/` を打って候補が2つ出ることも確かめる。
+最後に `17` と、控えと同じ件数と番号が出て、その後に何も出なければよい。端末で `/` を打って候補が2つ出ることと、記事を開いて上の帯に蔵のアイコンが出ることも確かめる。
 
 ### 10.2 鍵を作って置く（本人が1回だけ）
 
@@ -150,12 +154,12 @@ cd ~/apps/nexus
 
 ### 10.3 蔵の取り込みを入れる
 
-蔵のブランチを main に取り込む。launchd は `~/projects/kura` から直に動かす。
+蔵のブランチを main に取り込む（`/kura` の分の `shota-urano/nexus-capture` も入っている）。launchd は `~/projects/kura` から直に動かす。
 
 ```sh
 cd ~/projects/kura
 git rev-parse HEAD
-git merge --no-ff shota-urano/nexus-capture
+git merge --no-ff shota-urano/nexus-article-keep
 ```
 
 先に、launchd から Google ドライブの置き場に書けるかを1回だけ確かめる。試しのファイルを1つ書いて消すだけで、書き残しは受け取らない。
@@ -182,9 +186,9 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.kura.nexus.plis
 sleep 25; tail -n 5 ~/Library/Logs/kura-nexus.log
 ```
 
-入れるとすぐに1回動く。「kura-nexus ✅」が出ればよい。10.1 の後に送った分があれば、この回で入る。
+入れるとすぐに1回動く。「kura-nexus ✅」が出ればよい。10.1 の後に送った分と押した分があれば、この回で入る。
 
-### 10.4 `/kura` を1件送って確かめる
+### 10.4 `/kura` を1件送り、アイコンを1件押して確かめる
 
 端末の AI チャットで `/kura 本番の確かめ` を送り、5分待つか、下で1回動かす。
 
@@ -196,9 +200,11 @@ sleep 10; tail -n 3 ~/Library/Logs/kura-nexus.log
 
 「蔵に入れた」と出て、`本番の確かめ` が一覧に出ればよい。次の回の「書き残し=0/0」で、2回入らないことも分かる。`tail -n 2 ~/Library/Logs/brain-harness-capture.log` が ✅ のままであることも見る。
 
+続けて、端末で記事を1つ開き、蔵のアイコンを押して、一言を1つ送る。上の3行をもう一度打つ。`NEXUSの記事#…: 蔵に入れた` と出て、記事の題が一覧に出ればよい。同じ URL の物が前から蔵にあれば、新しい1件はできず、その物に一言が足される。翌朝の取り込みの後に `~/projects/kura/bin/kura show <出た番号>` を打ち、元の記事の全文が残ったことも見る。
+
 ### 10.5 戻す
 
-**蔵の取り込みだけを止める**（ふつうはこれで足りる）。書き残しは NEXUS にたまり、また入れれば続きから入る。消えない。
+**蔵の取り込みだけを止める**（ふつうはこれで足りる）。書き残しと押したアイコンは NEXUS にたまり、また入れれば続きから入る。消えない。
 
 ```sh
 launchctl bootout gui/$(id -u)/jp.uslab.kura.nexus
@@ -207,11 +213,11 @@ rm ~/Library/LaunchAgents/jp.uslab.kura.nexus.plist
 
 鍵が漏れたと思ったら、10.2 をもう一度打つ（前の鍵が使えなくなる）。蔵のコードを戻すときは、止めた後に `git revert -m 1 <取り込みのコミット>` を打つ。
 
-**NEXUS も戻す。** 先に上の2行で蔵の取り込みを止める。戻した NEXUS は蔵の鍵を知らず、`/try` と `/neta` は前のとおり brain-harness が受け取って蔵に入れる（同じ番号なので重ならない）。`/kura` は使えなくなる。入れ直すときは 10.1 から全部やり直す（戻した DB に蔵の鍵は無いので、10.2 も要る）。
+**NEXUS も戻す。** 先に上の2行で蔵の取り込みを止める。戻した NEXUS は蔵の鍵を知らず、`/try` と `/neta` は前のとおり brain-harness が受け取って蔵に入れる（同じ番号なので重ならない）。`/kura` と記事のアイコンは使えなくなる（もう蔵に入った物は残る）。入れ直すときは 10.1 から全部やり直す（戻した DB に蔵の鍵は無いので、10.2 も要る）。
 
-移行が途中で失敗したときは、0016 の変更は全部戻り、DB は 15 のままになる。下の1つ目と3つ目だけでよい。
+移行は1つずつ当たり、失敗した分だけが戻る。まず `sqlite3 "$D/nexus.db" "SELECT MAX(version) FROM schema_migration;"` を見る。`15` なら DB は元のままなので、下の1つ目と3つ目だけでよい。`16` なら 0016 だけが当たっているので、3つとも打つ。
 
-移行が済んだ後は、前の版の AI Runner と定期ジョブが番号の違い（E17）で止まるので、コードと DB を両方戻す。控えを取った後に NEXUS に入ったデータ（配信、会話、書き残し）は、戻した DB には無い。使い始めてから時間がたっていれば、戻さずに直した版を入れるほうがよい（0016 は種類と配信元を1つずつ足すだけで、今までの書き残しに影響しない）。
+移行が済んだ後は、前の版の AI Runner と定期ジョブが番号の違い（E17）で止まるので、コードと DB を両方戻す。控えを取った後に NEXUS に入ったデータ（配信、会話、書き残し）は、戻した DB には無い。使い始めてから時間がたっていれば、戻さずに直した版を入れるほうがよい（0016 は種類と配信元を1つずつ、0017 は新しい表を2つ足すだけで、今までの書き残しに影響しない）。
 
 1つ目。止めて、コードを戻す。先に `OLD` と `C` に、10.1 で控えた値を入れる。
 
@@ -226,13 +232,16 @@ launchctl bootout gui/$(id -u)/jp.uslab.nexus.web
 git checkout "$OLD" && npm run build
 ```
 
-2つ目。DB を戻す（`schema_migration` が 16 のときだけ）。控えを確かめて番号を引き継いでから、今の DB と入れ替える。まだ渡していない書き残しは戻すと消えるので、最初に一覧で出す（控えておいて、後で送り直す）。NEXUS が止まっていなければ「まだ動いている」と出て、何も変えずに止まる。「DB を戻した」と出なければ、3つ目へ進まない。
+2つ目。DB を戻す（`schema_migration` が 16 か 17 のときだけ）。控えを確かめて番号を引き継いでから、今の DB と入れ替える。まだ渡していない書き残しと、記事のアイコンの印と一言は、戻すと消えるので、最初に一覧で出す（控えておいて、後で送り直す）。アイコンの一覧は、17 のときだけ出る。NEXUS が止まっていなければ「まだ動いている」と出て、何も変えずに止まる。「DB を戻した」と出なければ、3つ目へ進まない。
 
 ```sh
 ( set -e; umask 077
   n=0; while lsof "$D/nexus.db" >/dev/null 2>&1; do n=$((n+1)); test $n -lt 20 || { echo まだ動いている; exit 1; }; sleep 1; done
   test -s "$C"
   sqlite3 "$D/nexus.db" "SELECT capture_id, kind, body_text FROM capture WHERE taken_at IS NULL;"
+  if [ "$(sqlite3 "$D/nexus.db" 'SELECT MAX(version) FROM schema_migration;')" = 17 ]; then
+    sqlite3 "$D/nexus.db" "SELECT k.content_id, json_extract(k.content_copy_json,'\$.title'), k.is_kept, n.body_text FROM kura_keep k LEFT JOIN kura_keep_note n USING (content_id);"
+  fi
   SEQ=$(sqlite3 "$D/nexus.db" "SELECT seq FROM sqlite_sequence WHERE name='capture';")
   test -n "$SEQ"
   cp "$C" "$D/nexus.db.restore"
@@ -259,3 +268,43 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/jp.uslab.nexus.runner.pl
 `capture` の最後の番号を引き継ぐのは、蔵と `memo/` が `NEXUS#番号` で「もう入れた物」を見分けるため。引き継がないと、戻した後の新しい書き残しが前の番号と重なり、蔵に入らないまま受け取り済みになる。
 
 控えを取ってから端末や鍵を取り消していなければ、OP07 の手順 5（端末と鍵を全て消す）は要らない。`broken-…` は、要らないことを確かめてから本人が消す。
+
+記事のアイコンの分は、蔵が乱数の名前で見分けるので、番号の引き継ぎは要らない。戻した後に同じ記事をもう一度押しても、元の URL が同じなら蔵では1件のままになる。URL の無い週報だけは、2件目になる。
+
+## 11. 記事を蔵に入れるアイコン（CR-050）
+
+記事を読んでいて気になったときに、打たずに押すだけで蔵に入れる。AI は使わない。AI チャットの `/kura` はそのまま残す（一言だけでも、記事を開いていなくても使えるため）。
+
+### 11.1 置く所
+
+| 内容 | 置くか | 理由 |
+|---|---|---|
+| ニュースの記事（SCR-003。`news`） | 置く | 1件ずつ開いて読む記事で、元の URL がある |
+| 調査の週報（SCR-011。`research`） | 置く | 1週分ずつ開いて読む記事。元の URL は無いので、NEXUS の内容の写しを蔵の資料にする |
+| 英語、Essence | 置かない | 学ぶための教材と問題で、記事ではない |
+| 知らせ | 置かない | 仕組みの失敗や警告の連絡で、蔵の失敗の知らせも来る |
+| Books | 置かない | 1か月分の本の一覧で、1件ずつ開く画面が無い |
+| 思考トレ、単語帳、Designs | 置かない | 記事ではない |
+
+置く種類は `src/contracts/kura-keep.ts` の `KURA_KEEP_KINDS` で決まり、ほかの種類は API も断る。
+
+### 11.2 動き
+
+- 押した瞬間に色が付き、画面の下に「蔵に入れました」と一言の欄（薄い文字「どこが気になった？」）が出る。確認の面は出さない。触らなければ6秒で消え、欄に触っている間と書いた文がある間は消えない。
+- 色が付いた物を押すと、入れ直さずに欄が開く。前の一言が見え、後から足すことと、取り消すことができる。
+- 色は NEXUS の DB から読むので、開き直しても、ほかの端末でも付いている。
+- 失敗したら色を戻し、MSG-084〜MSG-086 を出す。書いた一言は欄に残す。
+
+### 11.3 蔵に渡す形
+
+- 書き残し（1回の出来事）と違い、記事1つにつき1行で今の姿を持ち、変わったら渡す（DD-02 FN-073）。だから何度押しても1件で、取り消しも一言の追加も同じ1件に届く。
+- 蔵は `NEXUSの記事#<16文字の名前>` で見分ける。元の URL の無い物も、これで重ならない。
+- 蔵には、題、元の URL、内容の写し（本文）、一言（書いたとおり）が、種類「情報」、タグ「未整理」で入る。URL のある物は、毎朝の `kura-wiki sync` が元の記事の全文と画像を残す対象になる。
+- 前から蔵に同じ URL の物があれば、新しく作らず、一言だけを書き足す。
+
+### 11.4 取り消し
+
+- 蔵が取りに来る前なら、渡さない。
+- 取りに来た後なら、蔵で状態を「やめた」にする（消さない）。入れ直すと、前の状態に戻す。
+- アイコンより前から蔵にあった物と、本人が蔵で状態を決めた物は、状態を変えない。
+- 一言は NEXUS に残り、入れ直すとまた渡る。

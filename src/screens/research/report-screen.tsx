@@ -28,6 +28,7 @@ import { ApproachItem } from "../../ui/kinds/research/approach";
 import { Roadmap, isUnseenNew } from "../../ui/kinds/research/roadmap";
 import { ReceivedText } from "../../ui/received-text";
 import { ChatSheet } from "../chat/chat-sheet";
+import { KuraKeepButton } from "../kura/keep-button";
 import {
   RESEARCH_MESSAGES,
   type StateOperation,
@@ -315,6 +316,12 @@ export function ResearchReportScreen({
             >
               <BookmarkIcon filled={state.isSaved} />
             </button>
+            {/* その週の週報を蔵に入れる（A09。CR-050）。 */}
+            <KuraKeepButton
+              key={report.contentId}
+              contentId={report.contentId}
+              disabled={loading}
+            />
           </div>
         </header>
         {loading ? (

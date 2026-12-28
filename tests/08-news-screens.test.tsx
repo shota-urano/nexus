@@ -241,6 +241,8 @@ describe("TC21 テーマで絞り、ノードを押すと記事を中心にし�
       "GET /api/app/news/galaxy",
       "GET /api/app/news/articles/1",
       "POST /api/app/contents/1/opened",
+      // 蔵に入れてあるか（アイコンの色）。CR-050。
+      "GET /api/app/contents/1/kura",
     ]);
     expect(nodeElement("今日の記事 A1").dataset.center).toBe("true");
     expect(nodeElement("今日の記事 A2").dataset.center).toBe("false");

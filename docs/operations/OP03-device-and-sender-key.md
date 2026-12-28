@@ -68,7 +68,7 @@ set -a; . "$HOME/Library/Application Support/nexus/env"; set +a
 
 ### kura-capture の鍵を用意する（蔵の取り込み。CR-049）
 
-蔵（`~/projects/kura` の `bin/kura-nexus`）が `/kura`・`/try`・`/neta` を取りに来るための鍵である。使えるのは、受け持ちの書き残しの受け取り（IF-013）と、失敗の知らせを送ること（IF-015）だけ。
+蔵（`~/projects/kura` の `bin/kura-nexus`）が `/kura`・`/try`・`/neta` と、記事のアイコンから入れた物（CR-050）を取りに来るための鍵である。使えるのは、受け持ちの書き残しの受け取り（IF-013）、記事のアイコンから入れた物の受け取り（IF-024）と、失敗の知らせを送ること（IF-015）だけ。
 
 鍵は画面に出さず、蔵だけが読むファイル（`~/Library/Application Support/kura/nexus/key`）へ直に入れる。打つものは仕様書 16 の 10.2 にある。作り直すときも同じものを打つ。
 

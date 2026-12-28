@@ -2,8 +2,8 @@
 id: DD-04
 name: API 詳細設計書
 phase: 詳細設計
-version: 1.18
-updated: 2026-12-12
+version: 1.20
+updated: 2026-12-28
 ---
 
 # DD-04 API 詳細設計書（NEXUS）
@@ -33,6 +33,7 @@ updated: 2026-12-12
 - 1.17: X-04 CR-043（2026-12-11 RD-01 SH01 が決定。コーディネーター経由）で、デザインのリンクの operation（`listDesignLinks`、`postDesignLink`、`deleteDesignLink`、`listDesignLinksForSender`、`markDesignLinksAnalyzed`）を足した（`openapi.yaml`）。
 - 1.18: X-04 CR-044（2026-12-12 RD-01 SH01 が決定。コーディネーター経由）で、デザインの解析結果の operation（`listDesignEntries`、`getDesignEntry`、`getDesignEntryScreenshot`、`putDesignEntry`）を足し、`DesignLink` に `entryId` を足した（`openapi.yaml`）。
 - 1.19: X-04 CR-045（2026-12-12 RD-01 SH01 の要望。コーディネーター経由。Q-166、Q-167 は AI の案）で、パーツ図鑑の operation（`listDesignParts`、`getDesignPartImage`、`putDesignPart`）を足した（`openapi.yaml`）。
+- 1.20: X-04 CR-050（2026-12-28 RD-01 SH01 の承諾。コーディネーター経由）で、記事を蔵に入れる operation（`getKuraKeep`、`putKuraKeep`、`addKuraKeepNote`、`listKuraKeepsForSender`、`markKuraKeepsTaken`）を足した（`openapi.yaml`）。
 - 書いた AI: Claude（Opus 5.5）。人の承認の前の案である。
 
 ## 1. 正本の定義ファイル
@@ -82,6 +83,11 @@ updated: 2026-12-12
 | `postCapture` | POST `/api/app/captures` | 端末に公開（CR-031） | Create（書き残しを1件作る。AI に渡さない） | E01、E03、E04、E05、E07、E08、E16 |
 | `listCapturesForSender` | GET `/api/captures` | 配信元に公開（CR-031。使う連携 IF-013） | List（まだ渡していないものを古い順に100件まで。続きは受け取りを返した後に読む） | E03、E08、E16 |
 | `markCapturesTaken` | POST `/api/captures/taken` | 配信元に公開（CR-031。使う連携 IF-013） | 独自（渡した日時を一度だけ入れる。何度送っても同じ） | E01、E02、E03、E08、E16 |
+| `getKuraKeep` | GET `/api/app/contents/{contentId}/kura` | 端末に公開（CR-050） | Get（入れてあるかと一言） | E03、E04、E05、E08、E16 |
+| `putKuraKeep` | PUT `/api/app/contents/{contentId}/kura` | 端末に公開（CR-050） | Update（入れる、取り消す。何度送っても同じ） | E01、E03、E04、E05、E08、E16 |
+| `addKuraKeepNote` | POST `/api/app/contents/{contentId}/kura/notes` | 端末に公開（CR-050） | Create（一言を足す。同じ文は1回だけ） | E01、E03、E04、E05、E08、E16 |
+| `listKuraKeepsForSender` | GET `/api/captures/keeps` | 配信元に公開（CR-050。使う連携 IF-024） | List（まだ渡していない変更を100件まで。渡した版を残す） | E03、E08、E16 |
+| `markKuraKeepsTaken` | POST `/api/captures/keeps/taken` | 配信元に公開（CR-050。使う連携 IF-024） | 独自（受け取られた版を残す。何度送っても同じ） | E01、E02、E03、E08、E16 |
 | `listConversationCaptures` | GET `/api/app/conversations/{conversationId}/captures` | 端末に公開（CR-032） | List（会話の書き残しとメモの続きを書いた順に200件まで。続きは持たない。Q-117 の答え） | E03、E05、E08、E16 |
 | `putMemoRestatement` | PUT `/api/app/memo-followups/{captureId}/restatement` | 端末に公開（CR-032） | Update（言い直しか今回は概念なしを置き換える。受け取られた後は 409） | E01、E03、E04、E05、E06、E08、E16 |
 | `putMemoCandidates` | PUT `/api/captures/{captureId}/candidates` | 配信元に公開（CR-032。使う連携 IF-014） | Update（候補を置き換える） | E01、E02、E03、E05、E06、E08、E16 |
@@ -158,6 +164,7 @@ updated: 2026-12-12
 | `listDesignLinksForSender`、`markDesignLinksAnalyzed` | 配信元の鍵が vogue のもの（IF-021。CR-043）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `putDesignEntry` | 配信元の鍵が vogue のもの（IF-022。CR-044）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `putDesignPart` | 配信元の鍵が vogue のもの（IF-023。CR-045）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
+| `listKuraKeepsForSender`、`markKuraKeepsTaken` | 配信元の鍵が kura-capture のもの（IF-024。CR-050）。ほかの配信元の鍵では通らない | 401 `unauthorized`、MSG-032（DD-06 E03） |
 | `getHealth` | 鍵を求めない（Q-084 の答え、BD-10 2章。CR-011）。返すのは待ちの数と処理中の数と一番古い待ちの日時だけにし、内容と鍵は返さない | - |
 
 - 鍵が無い、正しくない、取り消した、その連携を使えない、を応答で分けない。どれも 401 と MSG-032（配信元）か MSG-020（端末）にする。どの鍵が生きているかを外から分からなくするためである（BD-06 4.2、BD-10 T02）。
@@ -309,6 +316,11 @@ updated: 2026-12-12
 | `listDesignParts` | なし（CR-045） | NFR-001 |
 | `getDesignPartImage` | なし（CR-045） | NFR-001 |
 | `putDesignPart` | `design_part`（作るか置き換える）、`design_part_example`（そのパーツの行を全部入れ替える。CR-045） | - |
+| `getKuraKeep` | なし（CR-050） | NFR-001 |
+| `putKuraKeep` | `kura_keep`（CR-050） | - |
+| `addKuraKeepNote` | `kura_keep`、`kura_keep_note`（CR-050） | - |
+| `listKuraKeepsForSender` | `kura_keep`（`handed_revision`。CR-050） | - |
+| `markKuraKeepsTaken` | `kura_keep`（`taken_revision`。CR-050） | - |
 
 - 端末の鍵が通るたびに `device` の `last_used_at` を変える。この更新は全ての `/api/app/` の操作に共通で、表の各行には書かない（BD-02 1章）。
 - 監査ログは残さない（Q-059 の答え）。AI の実行と受け取りの記録は表の `ai_run` と `delivery` に残す（NFR-020）。
@@ -368,6 +380,11 @@ IF-004 は HTTP の API ではないが、BD-06 3.2 で「出来事の項目の�
 | `postCapture` | FN-043、SCR-006-A09 | 本人 | ENT-001、ENT-023 |
 | `listCapturesForSender` | IF-013、FN-044 | 配信元 brain-capture | ENT-013、ENT-023 |
 | `markCapturesTaken` | IF-013、FN-044 | 配信元 brain-capture | ENT-013、ENT-023 |
+| `getKuraKeep` | FN-072、SCR-003-O08、SCR-011-A09（CR-050） | 本人 | ENT-001、ENT-036、ENT-037 |
+| `putKuraKeep` | FN-072、SCR-003-A09、A11、SCR-011-A09（CR-050） | 本人 | ENT-001、ENT-036 |
+| `addKuraKeepNote` | FN-072、SCR-003-A10、SCR-011-A09（CR-050） | 本人 | ENT-001、ENT-036、ENT-037 |
+| `listKuraKeepsForSender` | IF-024、FN-073（CR-050） | 配信元 kura-capture | ENT-013、ENT-036、ENT-037 |
+| `markKuraKeepsTaken` | IF-024、FN-073（CR-050） | 配信元 kura-capture | ENT-013、ENT-036 |
 | `listConversationCaptures` | FN-045、SCR-006-A10 | 本人 | ENT-007、ENT-023、ENT-024 |
 | `putMemoRestatement` | FN-046、SCR-006-A11、SCR-006-A12 | 本人 | ENT-024 |
 | `putMemoCandidates` | IF-014、FN-047 | 配信元 brain-capture | ENT-013、ENT-024 |
